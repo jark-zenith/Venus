@@ -1,0 +1,9 @@
+project_id = "xfaiafiftivdekhuqwnz"
+
+# Authentication is done inside each function (user token or shared secret), so platform JWT checks are off.
+[functions.mpesa-stk-push]
+verify_jwt = false
+[functions.mpesa-query]
+verify_jwt = false
+[functions.mpesa-callback]
+verify_jwt = false

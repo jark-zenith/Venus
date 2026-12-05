@@ -1,0 +1,45 @@
+// Receives Safaricom's result. Protected by a secret token in the URL, idempotent, and checks the amount.
+import { createClient } from "jsr:@supabase/supabase-js@2";
+import { timingSafeEqual } from "../_shared/mpesa.ts";
+
+const ack = () => new Response(JSON.stringify({ ResultCode: 0, ResultDesc: "Accepted" }), { headers: { "Content-Type": "application/json" } });
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  const token = new URL(req.url).searchParams.get("token") ?? "";
+  const expected = Deno.env.get("MPESA_CALLBACK_TOKEN") ?? "";
+  if (!expected || !timingSafeEqual(token, expected)) return new Response("Forbidden", { status: 403 });
+
+  // deno-lint-ignore no-explicit-any
+  let body: any;
+  try { body = await req.json(); } catch { return ack(); }
+  const cb = body?.Body?.stkCallback;
+  if (!cb?.CheckoutRequestID) return ack();
+
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  await admin.from("mpesa_callbacks").insert({ checkout_request_id: cb.CheckoutRequestID, payload: body });
+
+  const { data: pay } = await admin.from("payments").select("id,contract_id,amount_kes,status")
+    .eq("checkout_request_id", cb.CheckoutRequestID).maybeSingle();
+  if (!pay || pay.status === "succeeded") return ack(); // unknown or already processed
+
+  if (cb.ResultCode === 0) {
+    // deno-lint-ignore no-explicit-any
+    const items: any[] = cb.CallbackMetadata?.Item ?? [];
+    const val = (n: string) => items.find((i) => i.Name === n)?.Value;
+    const amount = Number(val("Amount"));
+    const receipt = String(val("MpesaReceiptNumber") ?? "");
+    if (amount !== pay.amount_kes || !receipt) {
+      await admin.from("payments").update({ status: "failed", result_code: 0, result_desc: "amount or receipt mismatch: manual review" }).eq("id", pay.id);
+      await admin.from("audit_log").insert({ action: "MPESA_MISMATCH", entity: "payments", entity_id: pay.id, meta: { expected: pay.amount_kes, received: amount } });
+      return ack();
+    }
+    await admin.from("payments").update({ status: "succeeded", mpesa_receipt: receipt, result_code: 0, result_desc: String(cb.ResultDesc).slice(0, 200) }).eq("id", pay.id);
+    await admin.from("contracts").update({ status: "active" }).eq("id", pay.contract_id).eq("status", "pending");
+    await admin.from("audit_log").insert({ action: "PAYMENT_SUCCEEDED", entity: "payments", entity_id: pay.id, meta: { receipt } });
+  } else {
+    const status = cb.ResultCode === 1032 ? "cancelled" : cb.ResultCode === 1037 ? "timeout" : "failed";
+    await admin.from("payments").update({ status, result_code: cb.ResultCode, result_desc: String(cb.ResultDesc).slice(0, 200) }).eq("id", pay.id);
+  }
+  return ack();
+});
