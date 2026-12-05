@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Venus – Hire talent and find freelance work</title>
 <style>
-:root{--bg:#fff;--ink:#1c1917;--mut:#5e5a55;--line:#e6e0d8;--card:#faf6ef;--acc:#ec7d43;--accd:#d4672f;--on:#1a0f08;--hero:#141414;--hi:#f5f3ef;--hm:#b9b4ad;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+:root{--bg:#fff;--ink:#1c1917;--mut:#5e5a55;--line:#e6e0d8;--card:#faf6ef;--acc:#3d7bff;--accd:#2f63d9;--on:#fff;--hero:#141414;--hi:#f5f3ef;--hm:#b9b4ad;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141414;--ink:#f5f3ef;--mut:#aaa7a3;--line:#2c2a28;--card:#1d1c1b;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#141414;--ink:#f5f3ef;--mut:#aaa7a3;--line:#2c2a28;--card:#1d1c1b;color-scheme:dark}
 *{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:calc(80px + env(safe-area-inset-top,0px))}
@@ -18,7 +18,7 @@ h1,h2,h3{line-height:1.15;margin:0;letter-spacing:-.02em}h2{font-size:clamp(26px
 header{position:sticky;top:env(safe-area-inset-top,0px);z-index:50;background:var(--bg);border-bottom:1px solid var(--line)}
 .nav{display:flex;align-items:center;gap:8px;height:68px}
 .logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:25px;text-decoration:none;letter-spacing:-.04em}
-.logo i{width:28px;height:28px;border-radius:50%;background:var(--acc);display:grid;place-items:center;color:var(--on);font-style:normal;font-size:15px}
+.logo{gap:0;color:#3d7bff}.vs{position:relative;display:inline-block}.vs i{position:absolute;font-style:normal;line-height:1;color:#8ec5ff}.vs i:first-child{font-size:12px;top:-4px;left:-6px}.vs i:last-child{font-size:8px;top:-6px;right:-3px}
 .menu{display:none;list-style:none;margin:0 0 0 12px;padding:0;gap:2px}
 .menu>li{position:relative}.menu>li>button{background:none;border:0;padding:10px 12px;border-radius:8px;font-size:15px;font-weight:500}
 .menu>li>button:hover,.menu>li.open>button{background:var(--card)}
@@ -31,8 +31,8 @@ header{position:sticky;top:env(safe-area-inset-top,0px);z-index:50;background:va
 .drawer{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.5);display:none}.drawer.on{display:block}
 .drawer nav{position:absolute;right:0;top:0;bottom:0;width:min(340px,88vw);background:var(--bg);padding:calc(16px + env(safe-area-inset-top,0px)) 20px 24px;overflow:auto}
 .drawer details{border-bottom:1px solid var(--line)}.drawer summary{padding:14px 0;font-weight:600;cursor:pointer}.drawer details a,.drawer>nav>a{display:block;padding:8px 0;text-decoration:none;color:var(--mut)}
-.hero{background:var(--hero);color:var(--hi);position:relative;overflow:hidden;isolation:isolate}
-.hero::before{content:"";position:absolute;inset:-20% 30% 20% -20%;background:radial-gradient(closest-side,rgba(255,150,90,.28),transparent);z-index:-1}
+.hero{background:linear-gradient(100deg,rgba(8,12,26,.93) 8%,rgba(8,12,26,.6)),url(https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1800&q=70) center/cover,var(--hero);color:var(--hi);position:relative;overflow:hidden;isolation:isolate}
+.hero::before{content:"";position:absolute;inset:-20% 30% 20% -20%;background:radial-gradient(closest-side,rgba(80,140,255,.28),transparent);z-index:-1}
 .hero .w{padding-top:56px;padding-bottom:64px}.hero h1{font-size:clamp(38px,7.5vw,72px);font-weight:760;max-width:14ch}
 .hero h1 em{font-style:normal;color:var(--acc)}.hero p{color:var(--hm);font-size:18px;max-width:34rem;margin:18px 0 26px}
 .tabs{display:inline-flex;background:#242220;border-radius:999px;padding:4px;margin-bottom:12px}
@@ -63,7 +63,7 @@ section.s{padding:64px 0}.sh{display:flex;justify-content:space-between;align-it
 .qn{display:flex;gap:8px;margin-top:22px}.qn button{width:42px;height:42px;border-radius:50%;border:1px solid #4a4642;background:none;color:var(--hi);font-size:18px}.qn button:hover{border-color:var(--acc);color:var(--acc)}
 details.q{border-bottom:1px solid var(--line)}details.q summary{padding:18px 0;font-weight:600;font-size:17px;cursor:pointer}details.q p{margin:0 0 18px;color:var(--mut)}
 .cta{background:var(--acc);color:var(--on);border-radius:24px;padding:40px 24px;display:flex;flex-direction:column;gap:20px;align-items:flex-start}
-.cta .btn{background:var(--on);border-color:var(--on);color:#fff}.cta .btn.o{background:none;color:var(--on)}
+.cta .btn{background:#0b1b3d;border-color:#0b1b3d;color:#fff}.cta .btn.o{background:none;color:#fff;border-color:#fff}
 footer{border-top:1px solid var(--line);padding:48px 0 32px}.fc{display:grid;gap:28px;grid-template-columns:repeat(2,1fr)}
 footer h4{margin:0 0 12px;font-size:15px}footer .fc a{display:block;color:var(--mut);text-decoration:none;padding:4px 0;font-size:14.5px}footer a:hover{color:var(--acc)}
 .fb{display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;margin-top:36px;padding-top:20px;border-top:1px solid var(--line);color:var(--mut);font-size:14px}
@@ -80,9 +80,10 @@ dialog input[type="checkbox"]{height:16px;width:16px;padding:0;accent-color:var(
 @media(min-width:640px){.grid.c{grid-template-columns:repeat(3,1fr)}.plans,.how{grid-template-columns:1fr 1fr}.cta{flex-direction:row;align-items:center;justify-content:space-between;padding:48px}.fc{grid-template-columns:repeat(4,1fr)}}
 @media(min-width:1024px){.menu{display:flex}.srch{display:flex}.lnk{display:block}.burger{display:none}.grid.c{grid-template-columns:repeat(4,1fr)}.grid.t{grid-template-columns:repeat(3,1fr)}.hero .w{padding-top:90px;padding-bottom:100px}.quote{padding:56px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@keyframes mq{to{transform:translateX(calc(-50% - .75rem))}}.mq{display:flex;gap:1.5rem;width:max-content;animation:mq 40s linear infinite}.mqw{overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}.mqw:hover .mq{animation-play-state:paused}.tm{width:230px;height:290px;border-radius:20px;position:relative;overflow:hidden;filter:grayscale(1);transition:.3s;flex:none}.tm:hover{filter:none}.tm b{position:absolute;inset:0;display:grid;place-items:center;font-size:64px;color:rgba(255,255,255,.85)}.tm div{position:absolute;bottom:0;left:0;right:0;padding:10px 14px;background:rgba(0,0,0,.55);color:#fff;font-size:14px}.tm strong{display:block;font-size:16px}@media(prefers-reduced-motion:reduce){.mq{animation:none!important}}
 </style></head><body>
 <header><div class="w nav">
-<a class="logo" href="#top"><i>♀</i>venus</a>
+<a class="logo" href="#top"><span class="vs">V<i>✦</i><i>✧</i></span>enus</a>
 <ul class="menu" id="menu"></ul><span class="sp"></span>
 <form class="srch" id="hsrch" role="search"><span aria-hidden="true">⌕</span><input aria-label="Search talent" placeholder="Search"></form>
 <button class="lnk" id="login-link" data-auth="in">Log in</button><a class="btn o" id="signup-link" href="#" data-auth="up" style="height:40px">Sign up</a>
@@ -104,6 +105,7 @@ dialog input[type="checkbox"]{height:16px;width:16px;padding:0;accent-color:var(
 <div class="pl"><h3>Basic</h3><p style="color:var(--mut)">For occasional hiring and one-off projects.</p><ul><li>Post jobs for free</li><li>Get proposals within hours</li><li>Pay securely through Venus</li></ul><a class="btn o" href="#" data-auth="up">Get started</a></div>
 <div class="pl h"><h3>Premium</h3><p style="color:var(--mut)">For ongoing work, repeat hiring, and teams.</p><ul><li>Everything in Basic</li><li>Vetted talent and team controls</li><li>Dedicated account support</li></ul><a class="btn" href="#" data-auth="up">Talk to sales</a></div></div></div></section>
 <section class="s"><div class="w"><div class="quote"><blockquote id="qt"></blockquote><cite id="qc"></cite><div class="qn"><button id="qp" aria-label="Previous story">←</button><button id="qn" aria-label="Next story">→</button></div></div></div></section>
+<section class="s band" id="team"><div class="w"><div class="sh"><h2>Meet the Venus team</h2></div></div><div class="mqw"><div class="mq" id="mq"></div></div></section>
 <section class="s" id="faq" style="padding-top:0"><div class="w" style="max-width:860px"><h2 style="margin-bottom:18px">Frequently asked questions</h2>
 <details class="q" open><summary>How do I hire on Venus?</summary><p>Post a job, review proposals from skilled freelancers, interview your favourites and hire. Funds are released when you approve the work.</p></details>
 <details class="q"><summary>What does it cost to join?</summary><p>Joining is free. Clients only pay for the work they approve, and freelancers keep most of what they earn.</p></details>
@@ -153,7 +155,7 @@ const hw=k=>{const d=HW[k];$('#hh').textContent=d[0];$('#hp').textContent=d[1];$
 $$('[data-h]').forEach(b=>b.onclick=()=>{$$('[data-h]').forEach(x=>x.classList.remove('on'));b.classList.add('on');hw(b.dataset.h)});
 const TAL=[["Amina Wanjiru","Full-stack developer","Nairobi, Kenya","$45/hr","98%",["React","Node.js","AWS"],"#ec7d43"],["Tomás Reyes","Brand & UI designer","Madrid, Spain","$60/hr","100%",["Figma","Branding","Web design"],"#f0b36b"],["Ines Halvorsen","Copywriter & editor","Oslo, Norway","$38/hr","97%",["Writing","SEO","Editing"],"#e9a58a"],["Dev Raman","AI & data engineer","Bengaluru, India","$70/hr","99%",["Python","AI chatbot","ML"],"#f4a261"],["Aiko Brandt","Mobile app developer","Berlin, Germany","$65/hr","96%",["Flutter","iOS","Android"],"#e8946a"],["Noor Al-Sayed","Video editor","Dubai, UAE","$42/hr","98%",["Video","Motion","Audio"],"#f2c08f"]];
 const rt=q=>{q=(q||'').toLowerCase().trim();const r=TAL.filter(t=>!q||(t.join(' ')).toLowerCase().includes(q)||(q==='development'&&/develop|engineer/i.test(t[1]))||(q==='design'&&/design/i.test(t[1])));
-$('#tg').innerHTML=r.map(t=>`<article class="tc"><div class="t"><div class="av" style="background:${t[6]}">${t[0].split(' ').map(x=>x[0]).join('')}</div><div><h3>${t[0]}</h3><small>${t[1]} · ${t[2]}</small></div></div><p>Experienced freelancer ready to bring your project to life with clear communication and on-time delivery.</p><div class="tags">${t[5].map(s=>`<span>${s}</span>`).join('')}</div><div class="f"><span><b>${t[3]}</b> · ${t[4]} job success</span><button class="btn o" style="height:36px;padding:0 16px" data-hire="${t[0]}">Hire</button></div></article>`).join('');
+$('#tg').innerHTML=r.map(t=>`<article class="tc"><div class="t"><div class="av" style="background:hsl(${215+TAL.indexOf(t)*12} 70% 45%)">${t[0].split(' ').map(x=>x[0]).join('')}</div><div><h3>${t[0]}</h3><small>${t[1]} · ${t[2]}</small></div></div><p>Experienced freelancer ready to bring your project to life with clear communication and on-time delivery.</p><div class="tags">${t[5].map(s=>`<span>${s}</span>`).join('')}</div><div class="f"><span><b>${t[3]}</b> · ${t[4]} job success</span><button class="btn o" style="height:36px;padding:0 16px" data-hire="${t[0]}">Hire</button></div></article>`).join('');
 $('#te').hidden=r.length>0;$('#tr').hidden=!q;$('#th').textContent=q?`Talent matching “${q}”`:'Featured talent'};rt();
 $('#tr').onclick=()=>rt('');
 let mode='t';$$('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;$$('[data-m]').forEach(x=>x.classList.toggle('on',x===b));$('#hq').placeholder=mode==='t'?'Search by role, skill or keyword':'Search for jobs'});
@@ -182,6 +184,8 @@ $('#qp').onclick=()=>{qi=(qi+2)%3;rq()};$('#qn').onclick=()=>{qi=(qi+1)%3;rq()};
 const FC={"For clients":["How to hire","Talent marketplace","Project catalog","Venus Business","Enterprise"],"For talent":["How to find work","Direct contracts","Find freelance jobs","Venus Academy","Success stories"],"Resources":["Help & support","Blog","Community","Affiliate program","Free business tools"],"Company":["About us","Leadership","Careers","Trust, safety & security","Contact us"]};
 $('#fc').innerHTML=Object.entries(FC).map(([k,v])=>`<div><h4>${k}</h4>${v.map(i=>`<a href="#">${i}</a>`).join('')}</div>`).join('')+'';
 const f=$('.fb');f.insertAdjacentHTML('beforebegin','<div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:28px"><a href="#" style="text-decoration:none">LinkedIn</a><a href="#" style="text-decoration:none">Facebook</a><a href="#" style="text-decoration:none">X</a><a href="#" style="text-decoration:none">Instagram</a><a href="#" style="text-decoration:none">YouTube</a></div>');
+const TM=[["Jark Pruden","Founder & CEO"],["Amina Wanjiru","Engineering Lead"],["Tomás Reyes","Head of Design"],["Ines Halvorsen","Director of Content"],["Dev Raman","AI Lead"],["Aiko Brandt","Mobile Lead"]];
+$('#mq').innerHTML=[...TM,...TM].map((t,i)=>`<div class="tm" style="background:hsl(${215+i%6*14} 65% 40%)"><b>${t[0].split(' ').map(x=>x[0]).join('')}</b><div><strong>${t[0]}</strong>${t[1]}</div></div>`).join('');
 const ck=$('#ck');try{if(localStorage.getItem('v-ck'))ck.remove()}catch(e){}
 ['cy','cn'].forEach(i=>$('#'+i).onclick=()=>{try{localStorage.setItem('v-ck','1')}catch(e){}ck.remove()});
 </script></body></html>
