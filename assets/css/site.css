@@ -76,3 +76,12 @@ dialog input[type="checkbox"]{height:16px;width:16px;padding:0;accent-color:var(
 @media(min-width:1024px){.menu{display:flex}.srch{display:flex}.lnk{display:block}.burger{display:none}.grid.c{grid-template-columns:repeat(4,1fr)}.grid.t{grid-template-columns:repeat(3,1fr)}.hero .w{padding-top:90px;padding-bottom:100px}.quote{padding:56px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 @keyframes mq{to{transform:translateX(calc(-50% - .75rem))}}.mq{display:flex;gap:1.5rem;width:max-content;animation:mq 40s linear infinite}.mqw{overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}.mqw:hover .mq{animation-play-state:paused}.tm{width:230px;height:290px;border-radius:20px;position:relative;overflow:hidden;filter:grayscale(1);transition:.3s;flex:none}.tm:hover{filter:none}.tm b{position:absolute;inset:0;display:grid;place-items:center;font-size:64px;color:rgba(255,255,255,.85)}.tm div{position:absolute;bottom:0;left:0;right:0;padding:10px 14px;background:rgba(0,0,0,.55);color:#fff;font-size:14px}.tm strong{display:block;font-size:16px}@media(prefers-reduced-motion:reduce){.mq{animation:none!important}}
+
+/* Responsive authentication dialog and account forms */
+dialog{box-sizing:border-box;width:min(480px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;margin:auto;padding:clamp(18px,3.5vw,26px)}
+dialog form,#af,.auth-name,.auth-field,.auth-password{min-width:0;max-width:100%}
+dialog input:not([type="checkbox"]){display:block;width:100%;min-width:0;max-width:100%}
+.auth-name{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rl{min-width:0}.rl label{min-width:0;overflow-wrap:anywhere}
+@media(max-width:520px){.auth-name{grid-template-columns:minmax(0,1fr)}dialog{border-radius:18px}}
+@media(max-height:700px){dialog{max-height:calc(100dvh - 16px);padding:18px}dialog form{gap:9px;margin-top:12px}dialog input:not([type="checkbox"]){height:42px}}
