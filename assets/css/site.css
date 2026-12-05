@@ -26,7 +26,7 @@ header{position:sticky;top:env(safe-area-inset-top,0px);z-index:50;background:va
 .drawer{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.5);display:none}.drawer.on{display:block}
 .drawer nav{position:absolute;right:0;top:0;bottom:0;width:min(340px,88vw);background:var(--bg);padding:calc(16px + env(safe-area-inset-top,0px)) 20px 24px;overflow:auto}
 .drawer details{border-bottom:1px solid var(--line)}.drawer summary{padding:14px 0;font-weight:600;cursor:pointer}.drawer details a,.drawer>nav>a{display:block;padding:8px 0;text-decoration:none;color:var(--mut)}
-.hero{background:linear-gradient(100deg,rgba(8,12,26,.93) 8%,rgba(8,12,26,.6)),url(https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1800&q=70) center/cover,var(--hero);color:var(--hi);position:relative;overflow:hidden;isolation:isolate}
+.hero{background:var(--hero);color:var(--hi);position:relative;overflow:hidden;isolation:isolate}
 .hero::before{content:"";position:absolute;inset:-20% 30% 20% -20%;background:radial-gradient(closest-side,rgba(80,140,255,.28),transparent);z-index:-1}
 .hero .w{padding-top:56px;padding-bottom:64px}.hero h1{font-size:clamp(38px,7.5vw,72px);font-weight:760;max-width:14ch}
 .hero h1 em{font-style:normal;color:var(--acc)}.hero p{color:var(--hm);font-size:18px;max-width:34rem;margin:18px 0 26px}
@@ -79,3 +79,15 @@ dialog input[type="checkbox"]{height:16px;width:16px;padding:0;accent-color:var(
 
 /* Signed-in profile avatar replaces the signup/logout control */
 .nav-profile-avatar{width:40px;height:40px;min-width:40px;padding:0!important;border:1px solid rgba(75,125,230,.45)!important;border-radius:50%!important;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:#edf3ff;color:#285fc4;font-size:13px;font-weight:800;text-decoration:none;line-height:1}.nav-profile-avatar img{width:100%;height:100%;display:block;object-fit:cover;border-radius:50%}.nav-profile-avatar:focus-visible{outline:3px solid rgba(64,120,240,.35);outline-offset:2px}
+
+/* Slow sliding background photos (4 slides x 8s). Photos: Unsplash. */
+.slides{position:absolute;inset:0;z-index:-2;overflow:hidden;background:#0b1224}
+.slides img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.04);animation:venus-slide 32s infinite}
+.slides img:nth-child(1){opacity:1}.slides img:nth-child(2){animation-delay:8s}.slides img:nth-child(3){animation-delay:16s}.slides img:nth-child(4){animation-delay:24s}
+.slides::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,rgba(8,12,26,.93) 8%,rgba(8,12,26,.6))}
+@keyframes venus-slide{0%{opacity:0;transform:scale(1.04)}6%{opacity:1}25%{opacity:1}31%{opacity:0}100%{opacity:0;transform:scale(1.14)}}
+@media (prefers-reduced-motion:reduce){.slides img{animation:none!important;opacity:0}.slides img:nth-child(1){opacity:1;transform:none}}
+
+.cta{background:linear-gradient(100deg,rgba(33,80,200,.93),rgba(61,123,255,.78)),url(https://images.unsplash.com/photo-1521737604893-d14cc237f11d?auto=format&fit=crop&w=1600&q=50) center/cover}
+.quote{background:linear-gradient(rgba(8,12,26,.9),rgba(8,12,26,.82)),url(https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1600&q=50) center/cover}
+.how .hw:first-child{background:linear-gradient(rgba(8,12,26,.82),rgba(8,12,26,.88)),url(https://images.unsplash.com/photo-1556761175-5973dc0f32e7?auto=format&fit=crop&w=1200&q=50) center/cover}

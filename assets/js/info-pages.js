@@ -29,4 +29,14 @@ toggle.addEventListener("click",()=>{const opening=mobileNav.hidden;mobileNav.hi
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!mobileNav.hidden){mobileNav.hidden=true;toggle.setAttribute("aria-expanded","false");toggle.setAttribute("aria-label","Open navigation");toggle.textContent="☰";toggle.focus();}});
 }
 document.querySelectorAll(".desktop-nav details").forEach(item=>item.addEventListener("toggle",()=>{if(item.open)document.querySelectorAll(".desktop-nav details").forEach(other=>{if(other!==item)other.open=false;});}));
+
+// Slow sliding background photos in the page hero (Unsplash), chosen per section.
+const SLIDES={"For clients": ["f", "d", "c", "g"], "For talent": ["j", "h", "b", "i"], "Resources": ["i", "b", "g", "a"], "Company": ["e", "g", "f", "a"]};
+const U=(id,w)=>"https://images.unsplash.com/"+id+"?auto=format&fit=crop&w="+w+"&q=55";
+const IDS={"a": "photo-1522071820081-009f0129c71c", "b": "photo-1519389950473-47ba0277781c", "c": "photo-1531482615713-2afd69097998", "d": "photo-1553877522-43269d4ea984", "e": "photo-1521737604893-d14cc237f11d", "f": "photo-1556761175-5973dc0f32e7", "g": "photo-1497366216548-37526070297c", "h": "photo-1551434678-e076c223a692", "i": "photo-1460925895917-afdab827c52f", "j": "photo-1573164713988-8665fc963095"};
+const hero=document.querySelector(".page-hero"),set=SLIDES[document.body.dataset.pageGroup];
+if(hero&&set){const wrap=document.createElement("div");wrap.className="slides";wrap.setAttribute("aria-hidden","true");
+wrap.innerHTML=set.map((k,n)=>'<img src="'+U(IDS[k],1280)+'" srcset="'+U(IDS[k],640)+' 640w, '+U(IDS[k],1280)+' 1280w, '+U(IDS[k],1920)+' 1920w" sizes="100vw" alt="" width="1600" height="1000" decoding="async"'+(n?' loading="lazy"':'')+'>').join("");
+hero.prepend(wrap);hero.classList.add("has-slides");}
+const icon=document.createElement("link");icon.rel="icon";icon.type="image/svg+xml";icon.href="../assets/favicon.svg";document.head.appendChild(icon);
 })();

@@ -48,3 +48,17 @@ a { color:inherit; } button { font:inherit; cursor:pointer; color:inherit; } :fo
 @media(max-width:700px) { .page-wrap { width:min(100% - 32px,1240px); } .site-nav { min-height:62px; gap:12px; } .site-nav > .nav-action:not(.primary) { display:none; } .page-hero { padding:45px 0 28px; } .page-main { padding-top:32px; padding-bottom:48px; } .content-layout { grid-template-columns:1fr; } .page-aside { position:static; grid-template-columns:1fr 1fr; } .aside-card { padding:18px; } .bottom-cta { align-items:flex-start; flex-direction:column; padding:25px; } .footer-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px 18px; } }
 @media(max-width:460px) { .nav-action.primary { padding-inline:12px; font-size:13px; } .page-aside { grid-template-columns:1fr; } .footer-grid { gap:22px 14px; } .footer-socials { gap:12px 14px; } }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; transition-duration:.01ms!important; } }
+
+/* Slow sliding background photos (4 slides x 8s). Photos: Unsplash. */
+.slides{position:absolute;inset:0;z-index:-2;overflow:hidden;background:#0b1224}
+.slides img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.04);animation:venus-slide 32s infinite}
+.slides img:nth-child(1){opacity:1}.slides img:nth-child(2){animation-delay:8s}.slides img:nth-child(3){animation-delay:16s}.slides img:nth-child(4){animation-delay:24s}
+.slides::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,rgba(8,12,26,.93) 8%,rgba(8,12,26,.6))}
+@keyframes venus-slide{0%{opacity:0;transform:scale(1.04)}6%{opacity:1}25%{opacity:1}31%{opacity:0}100%{opacity:0;transform:scale(1.14)}}
+@media (prefers-reduced-motion:reduce){.slides img{animation:none!important;opacity:0}.slides img:nth-child(1){opacity:1;transform:none}}
+
+.page-hero{position:relative;isolation:isolate;overflow:hidden}
+.page-hero.has-slides{color:#f5f3ef;border-bottom-color:transparent}
+.page-hero.has-slides h1{color:#fff}.page-hero.has-slides .page-lede,.page-hero.has-slides .breadcrumbs{color:#d3dbec}
+.page-hero.has-slides .eyebrow,.page-hero.has-slides .breadcrumbs a:hover{color:#8ec5ff}
+.page-hero.has-slides .breadcrumbs a{color:#fff}

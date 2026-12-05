@@ -17,3 +17,7 @@
 **Hosting**: deploy with `_headers`/`vercel.json`, HTTPS-only, custom domain, replace `[your-domain]` in `robots.txt`, `sitemap.xml`, `security.txt`.
 
 **Monitoring**: Supabase logs alerts for auth failures and Edge Function errors; uptime check on `/`.
+
+**Status notes (5 Dec 2026)**
+- Supabase security advisor: only "leaked password protection disabled" (turn on in Authentication → Providers → Email; may need a paid plan) and an intentional "no policy" note on `mpesa_callbacks`.
+- Photos are loaded from Unsplash; for production consider downloading them into `assets/img/` (or a CDN you control) and removing the Unsplash domain from the CSP.

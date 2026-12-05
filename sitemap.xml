@@ -1,9 +1,29 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://[your-domain]/</loc></url>
-  <url><loc>https://[your-domain]/legal/privacy.html</loc></url>
-  <url><loc>https://[your-domain]/legal/terms.html</loc></url>
-  <url><loc>https://[your-domain]/legal/cookies.html</loc></url>
-  <url><loc>https://[your-domain]/legal/refunds.html</loc></url>
   <url><loc>https://[your-domain]/legal/acceptable-use.html</loc></url>
+  <url><loc>https://[your-domain]/legal/cookies.html</loc></url>
+  <url><loc>https://[your-domain]/legal/privacy.html</loc></url>
+  <url><loc>https://[your-domain]/legal/refunds.html</loc></url>
+  <url><loc>https://[your-domain]/legal/terms.html</loc></url>
+  <url><loc>https://[your-domain]/pages/about.html</loc></url>
+  <url><loc>https://[your-domain]/pages/affiliate-program.html</loc></url>
+  <url><loc>https://[your-domain]/pages/blog.html</loc></url>
+  <url><loc>https://[your-domain]/pages/business-tools.html</loc></url>
+  <url><loc>https://[your-domain]/pages/careers.html</loc></url>
+  <url><loc>https://[your-domain]/pages/community.html</loc></url>
+  <url><loc>https://[your-domain]/pages/contact.html</loc></url>
+  <url><loc>https://[your-domain]/pages/direct-contracts.html</loc></url>
+  <url><loc>https://[your-domain]/pages/enterprise.html</loc></url>
+  <url><loc>https://[your-domain]/pages/freelance-jobs.html</loc></url>
+  <url><loc>https://[your-domain]/pages/help.html</loc></url>
+  <url><loc>https://[your-domain]/pages/how-to-find-work.html</loc></url>
+  <url><loc>https://[your-domain]/pages/how-to-hire.html</loc></url>
+  <url><loc>https://[your-domain]/pages/leadership.html</loc></url>
+  <url><loc>https://[your-domain]/pages/project-catalog.html</loc></url>
+  <url><loc>https://[your-domain]/pages/success-stories.html</loc></url>
+  <url><loc>https://[your-domain]/pages/talent-marketplace.html</loc></url>
+  <url><loc>https://[your-domain]/pages/trust-and-safety.html</loc></url>
+  <url><loc>https://[your-domain]/pages/venus-academy.html</loc></url>
+  <url><loc>https://[your-domain]/pages/venus-business.html</loc></url>
 </urlset>
