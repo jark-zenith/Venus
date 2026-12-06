@@ -1,5 +1,7 @@
 User-agent: *
 Disallow: /admin/
+Disallow: /account.html
+Disallow: /verify.html
 Allow: /
 
 Sitemap: https://[your-domain]/sitemap.xml

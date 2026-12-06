@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://xfaiafiftivdekhuqwnz.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#101827">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<title>Freelancer verification · Venus</title>
+<link rel="stylesheet" href="assets/css/site.css"><link rel="stylesheet" href="assets/css/verify.css"></head>
+<body class="verify-page">
+<header><div class="w vnav"><a class="logo" href="index.html"><span class="vs">V<i>✦</i><i>✧</i></span>enus</a><span class="sp"></span><a href="account.html">My account</a></div></header>
+<main class="w vwrap"><p class="eyebrow">FREELANCER VERIFICATION</p><h1>Join the Venus freelancer team</h1>
+<p class="lede">Venus works with a verified team of freelancers. Accept the agreement, tell us about yourself and upload an ID document. You can apply for jobs once you are verified.</p>
+<div id="v-msg" role="status" aria-live="polite"></div>
+<p id="v-loading">Loading…</p>
+<section id="v-notfl" class="vcard" hidden><h2>This page is for freelancer accounts</h2><p>Only freelancer accounts need verification. <a href="account.html">Go to your account</a>.</p></section>
+<section id="v-status" class="vcard" hidden><h2 id="v-status-title"></h2><p id="v-status-text"></p><p id="v-status-note" class="vnote" hidden></p><button type="button" class="btn o" id="v-edit" hidden>Edit my details</button></section>
+<form id="v-form" class="vcard" hidden>
+<fieldset><legend>1. Freelancer Agreement</legend><p>Venus verifies every freelancer and engages them on the terms in the Freelancer Agreement (covering pay, confidentiality, intellectual property and conduct). Please read it before continuing.</p><p><a href="legal/freelancer-agreement.html" target="_blank" rel="noopener">Read the Freelancer Agreement</a> · <a href="legal/privacy.html" target="_blank" rel="noopener">Privacy Policy</a></p>
+<label class="chk"><input type="checkbox" id="v-agree" required><span>I have read and accept the Venus Freelancer Agreement (version 2026-12-06).</span></label></fieldset>
+<fieldset><legend>2. Your details</legend>
+<label>Phone number<input name="phone" type="tel" required pattern="[+0-9 ()\-]{9,18}" placeholder="0712 345 678" autocomplete="tel"></label>
+<label>County<input name="county" required minlength="2" maxlength="60" autocomplete="address-level1"></label>
+<label>Experience and skills<textarea name="experience" required minlength="20" maxlength="2000" placeholder="Tell us what you do, how long you have done it and your best projects."></textarea></label>
+<label>Portfolio link (optional, https only)<input name="portfolio" type="url" pattern="https://.*" maxlength="500" placeholder="https://"></label></fieldset>
+<fieldset><legend>3. Identity document</legend><p>Upload your national ID or passport (JPG, PNG or PDF, up to 5 MB). It is stored privately and only Venus administrators can view it, to verify who you are.</p>
+<label>ID document<input name="idfile" type="file" accept="image/jpeg,image/png,application/pdf"></label><p id="v-doc-note" class="vnote" hidden>A document is already on file. Upload a new one only to replace it.</p></fieldset>
+<button class="btn" id="v-submit" type="submit">Submit for verification</button></form></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0" integrity="sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5" crossorigin="anonymous"></script>
+<script src="assets/js/supabase-config.js"></script><script src="assets/js/verify.js"></script>
+</body></html>

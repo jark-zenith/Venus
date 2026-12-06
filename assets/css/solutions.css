@@ -1,0 +1,15 @@
+.hero-actions{margin-top:26px;display:flex;gap:12px;flex-wrap:wrap}
+.svc-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));margin-top:20px}
+.svc{border:1px solid var(--line);background:var(--card);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:8px}
+.svc .ic{font-size:26px}.svc h3{margin:0;font-size:18px}.svc p{margin:0;color:var(--mut);font-size:15px}
+.svc button{margin-top:auto;align-self:flex-start;background:none;border:0;color:var(--acc);font-weight:650;padding:8px 0}
+.steps{display:grid;gap:16px;margin:20px 0;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;display:flex;gap:14px}.steps li::before{content:counter(s);flex:none;width:34px;height:34px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:700}
+.quote-card{border:1px solid var(--line);border-radius:22px;background:var(--card);padding:clamp(20px,4vw,34px)}.quote-card form{display:grid;gap:14px}
+.row2{display:grid;gap:14px}@media(min-width:640px){.row2{grid-template-columns:1fr 1fr}}
+.quote-card label{display:grid;gap:6px;font-weight:600;font-size:14px}
+.quote-card input,.quote-card select,.quote-card textarea{font:inherit;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);width:100%}
+.quote-card textarea{min-height:130px;resize:vertical}.quote-card .chk{display:flex;gap:10px;align-items:flex-start;font-weight:400}.quote-card .chk input{width:auto;margin-top:4px}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+#quote-msg{min-height:24px;margin:0;font-weight:600}#quote-msg.ok{color:#15803d}#quote-msg.error{color:#dc2626}
+.faq{border-bottom:1px solid var(--line)}.faq summary{padding:16px 0;font-weight:650;cursor:pointer}.faq p{margin:0 0 16px;color:var(--mut)}

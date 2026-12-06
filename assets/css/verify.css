@@ -1,0 +1,8 @@
+.vnav{display:flex;align-items:center;gap:16px;height:68px}.vwrap{max-width:720px;padding:32px 20px 80px}
+.vwrap h1{font-size:clamp(30px,5vw,44px);margin:6px 0 10px}.eyebrow{color:var(--acc);font-size:12px;font-weight:750;letter-spacing:.16em}.lede{color:var(--mut)}
+.vcard{border:1px solid var(--line);background:var(--card);border-radius:20px;padding:clamp(18px,4vw,30px);margin-top:20px}
+.vcard fieldset{border:0;padding:0;margin:0 0 24px;display:grid;gap:12px}.vcard legend{font-weight:750;font-size:18px;margin-bottom:6px;padding:0}
+.vcard label{display:grid;gap:6px;font-weight:600;font-size:14px}
+.vcard input,.vcard textarea{font:inherit;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);width:100%}
+.vcard textarea{min-height:120px;resize:vertical}.vcard .chk{display:flex;gap:10px;align-items:flex-start;font-weight:400}.vcard .chk input{width:auto;margin-top:4px}
+.vnote{color:var(--mut);font-size:14px}#v-msg{min-height:22px;margin-top:14px;font-weight:600}#v-msg.ok{color:#15803d}#v-msg.error{color:#dc2626}

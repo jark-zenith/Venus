@@ -21,3 +21,10 @@
 **Status notes (5 Dec 2026)**
 - Supabase security advisor: only "leaked password protection disabled" (turn on in Authentication → Providers → Email; may need a paid plan) and an intentional "no policy" note on `mpesa_callbacks`.
 - Photos are loaded from Unsplash; for production consider downloading them into `assets/img/` (or a CDN you control) and removing the Unsplash domain from the CSP.
+
+**Freelancers, ID documents and quotes (added 6 Dec 2026)**
+- [ ] Decide with a lawyer whether freelancers are employees or independent contractors; finish `legal/freelancer-agreement.html` and the Terms (§2). This affects tax, pay and who is liable to clients.
+- [ ] You now collect ID documents: confirm lawful basis, retention period and access rules, and register with the ODPC.
+- [ ] Add an email alert for new quote requests and reply within the time promised on the page.
+- [ ] Add CAPTCHA to the quote form before heavy promotion.
+- [ ] Replace the photos' placeholder credits in `docs/CREDITS.md`.

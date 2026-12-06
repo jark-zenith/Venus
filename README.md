@@ -27,3 +27,8 @@ insert into public.admin_users (user_id) select id from auth.users where email =
 
 ## Deploy
 Host the folder on Netlify, Cloudflare Pages or Vercel (headers are included). Deploy functions with `supabase functions deploy` after setting secrets (`docs/MPESA_DARAJA.md`).
+
+## Digital Solutions, verification and quotes
+- `pages/digital-solutions.html` – Venus Digital Solutions: services and quote request form (stored in `quote_requests`).
+- `verify.html` – freelancer verification (agreement, details, ID upload). Admins review in `admin/` → Verifications.
+- `assets/img/` – local background photos (see `docs/CREDITS.md`).

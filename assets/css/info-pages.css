@@ -62,3 +62,6 @@ a { color:inherit; } button { font:inherit; cursor:pointer; color:inherit; } :fo
 .page-hero.has-slides h1{color:#fff}.page-hero.has-slides .page-lede,.page-hero.has-slides .breadcrumbs{color:#d3dbec}
 .page-hero.has-slides .eyebrow,.page-hero.has-slides .breadcrumbs a:hover{color:#8ec5ff}
 .page-hero.has-slides .breadcrumbs a{color:#fff}
+
+.slide-pause{position:absolute;right:16px;bottom:16px;z-index:3;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.45);background:rgba(8,12,26,.55);color:#fff;font-size:15px;cursor:pointer}
+.slides.paused img{animation-play-state:paused}

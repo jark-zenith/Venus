@@ -4,6 +4,8 @@ const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearT
 const MENUS={"Find talent":[["Post a job","Hire a pro in minutes"],["Browse talent","Search by skill"],["Venus Business","Teams at scale"]],"Find work":[["Find freelance jobs","Browse open projects"],["Create a profile","Stand out to clients"],["Venus Academy","Grow your freelance career"]],"Why Venus":[["How it works","From brief to payment"],["Success stories","Teams who hired on Venus"],["Trust & safety","Secure payments"]],"What’s new":[["Product updates","Latest features"],["Venus Blog","Tips and guides"]]};
 $('#menu').innerHTML=Object.entries(MENUS).map(([k,v])=>`<li><button aria-expanded="false">${k} ▾</button><div class="dd">${v.map(i=>`<a href="#">${'<b>'+i[0]+'</b><small>'+i[1]+'</small>'}</a>`).join('')}</div></li>`).join('');
 $('#dm').innerHTML=Object.entries(MENUS).map(([k,v])=>`<details><summary>${k}</summary>${v.map(i=>`<a href="#">${i[0]}</a>`).join('')}</details>`).join('');
+$('#menu').insertAdjacentHTML('beforeend','<li><a href="pages/digital-solutions.html">Digital Solutions</a></li>');
+$('#dm').insertAdjacentHTML('beforeend','<a href="pages/digital-solutions.html" style="display:block;padding:14px 0;font-weight:600;text-decoration:none">Digital Solutions</a>');
 $$('#menu>li>button').forEach(b=>b.onclick=e=>{e.stopPropagation();const li=b.parentNode,o=li.classList.contains('open');$$('#menu>li').forEach(x=>{x.classList.remove('open');x.firstChild.setAttribute('aria-expanded','false')});if(!o){li.classList.add('open');b.setAttribute('aria-expanded','true')}});
 document.onclick=()=>$$('#menu>li').forEach(x=>x.classList.remove('open'));
 document.onkeydown=e=>{if(e.key==='Escape'){$$('#menu>li').forEach(x=>x.classList.remove('open'));dr.classList.remove('on')}};
@@ -62,3 +64,7 @@ venusSupabase.auth.onAuthStateChange((_event,session)=>{
     if(!error){try{localStorage.removeItem('venus_consent_pending')}catch(_){}}
   },0);
 });
+
+// Pause / play control for the hero slideshow (accessibility: moving content needs a pause button).
+(()=>{const b=document.getElementById('slide-pause'),s=document.querySelector('.hero .slides');if(!b||!s)return;
+b.addEventListener('click',()=>{const p=s.classList.toggle('paused');b.setAttribute('aria-pressed',String(p));b.textContent=p?'▶':'⏸';b.setAttribute('aria-label',p?'Play background slideshow':'Pause background slideshow')})})();

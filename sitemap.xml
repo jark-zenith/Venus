@@ -3,6 +3,7 @@
   <url><loc>https://[your-domain]/</loc></url>
   <url><loc>https://[your-domain]/legal/acceptable-use.html</loc></url>
   <url><loc>https://[your-domain]/legal/cookies.html</loc></url>
+  <url><loc>https://[your-domain]/legal/freelancer-agreement.html</loc></url>
   <url><loc>https://[your-domain]/legal/privacy.html</loc></url>
   <url><loc>https://[your-domain]/legal/refunds.html</loc></url>
   <url><loc>https://[your-domain]/legal/terms.html</loc></url>
@@ -13,6 +14,7 @@
   <url><loc>https://[your-domain]/pages/careers.html</loc></url>
   <url><loc>https://[your-domain]/pages/community.html</loc></url>
   <url><loc>https://[your-domain]/pages/contact.html</loc></url>
+  <url><loc>https://[your-domain]/pages/digital-solutions.html</loc></url>
   <url><loc>https://[your-domain]/pages/direct-contracts.html</loc></url>
   <url><loc>https://[your-domain]/pages/enterprise.html</loc></url>
   <url><loc>https://[your-domain]/pages/freelance-jobs.html</loc></url>
