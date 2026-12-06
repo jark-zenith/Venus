@@ -6,21 +6,24 @@ const groups=[
 {title:"Resources",links:[["Help & support","help"],["Blog","blog"],["Community","community"],["Affiliate program","affiliate-program"],["Free business tools","business-tools"]]},
 {title:"Company",links:[["About us","about"],["Leadership","leadership"],["Careers","careers"],["Trust, safety & security","trust-and-safety"],["Contact us","contact"]]}
 ];
-const socials=["LinkedIn","Facebook","X","Instagram","YouTube","TikTok"];
+const socials=[{name:"LinkedIn"},{name:"TikTok",url:"https://www.tiktok.com/@teravex.ai"}];
+const makeSocial=item=>item.url
+  ? '<a class="social-placeholder" href="'+item.url+'" target="_blank" rel="noopener noreferrer" aria-label="Venus Work on '+item.name+'">'+item.name+'<small>Visit profile</small></a>'
+  : '<span class="social-placeholder" aria-label="'+item.name+' account coming soon">'+item.name+'<small>Coming soon</small></span>';
 const makeLink=item=>'<a href="./'+item[1]+'.html">'+item[0]+'</a>';
 const makeGroupLinks=group=>group.links.map(makeLink).join("");
 const header='<header class="site-header"><div class="page-wrap site-nav">'+
-'<a class="venus-logo" href="../index.html#top" aria-label="Venus home"><span class="venus-mark">V<i>✦</i><i>✧</i></span>enus</a>'+
+'<a class="venus-logo" href="../#top" aria-label="Venus home"><span class="venus-mark">V<i>✦</i><i>✧</i></span>enus</a>'+
 '<nav class="desktop-nav" aria-label="Main navigation">'+groups.map(group=>'<details class="nav-group"><summary>'+group.title+'</summary><div class="nav-panel">'+makeGroupLinks(group)+'</div></details>').join("")+'</nav>'+
-'<a class="nav-action" href="./digital-solutions.html">Digital Solutions</a><span class="nav-spacer"></span><a class="nav-action" href="../index.html?auth=login">Log in</a><a class="nav-action primary" href="../index.html?auth=signup">Sign up</a>'+
+'<a class="nav-action" href="./digital-solutions.html">Digital Solutions</a><span class="nav-spacer"></span><a class="nav-action" href="../?auth=login">Log in</a><a class="nav-action primary" href="../?auth=signup">Sign up</a>'+
 '<button class="mobile-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="mobile-nav">☰</button></div>'+
 '<nav class="mobile-nav page-wrap" id="mobile-nav" aria-label="Mobile navigation" hidden>'+
 groups.map(group=>'<details><summary>'+group.title+'</summary>'+makeGroupLinks(group)+'</details>').join("")+
-'<div class="mobile-actions"><a class="nav-action" href="./digital-solutions.html">Digital Solutions</a><a class="nav-action" href="../index.html?auth=login">Log in</a><a class="nav-action primary" href="../index.html?auth=signup">Sign up</a></div></nav></header>';
+'<div class="mobile-actions"><a class="nav-action" href="./digital-solutions.html">Digital Solutions</a><a class="nav-action" href="../?auth=login">Log in</a><a class="nav-action primary" href="../?auth=signup">Sign up</a></div></nav></header>';
 const footer='<footer class="site-footer"><div class="page-wrap"><div class="footer-grid">'+
 groups.map(group=>'<section class="footer-column"><h2>'+group.title+'</h2>'+makeGroupLinks(group)+'</section>').join("")+
-'</div><div class="footer-socials" aria-label="Venus social accounts">'+socials.map(name=>'<span class="social-placeholder" aria-label="'+name+' account coming soon">'+name+'<small>Coming soon</small></span>').join("")+'</div>'+
-'<div class="footer-bottom"><span>© 2026 Venus Global Inc. · A Pruden Technologies product</span><a href="../index.html#top">Venus home</a></div></div></footer>';
+'</div><div class="footer-socials" aria-label="Venus social accounts">'+socials.map(makeSocial).join("")+'</div>'+
+'<div class="footer-bottom"><span>© 2026 Venus Global Inc. · A Pruden Technologies product</span><a href="../#top">Venus home</a></div></div></footer>';
 const headerMount=document.getElementById("site-header"),footerMount=document.getElementById("site-footer");
 if(headerMount)headerMount.innerHTML=header;if(footerMount)footerMount.innerHTML=footer;
 const toggle=document.querySelector(".mobile-toggle"),mobileNav=document.getElementById("mobile-nav");

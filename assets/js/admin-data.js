@@ -5,7 +5,7 @@
 const cfg=window.VENUS_SUPABASE_CONFIG,sb=window.supabase.createClient(cfg.url,cfg.publishableKey);
 const show=()=>document.body.classList.remove('pending');
 const gate=(title,msg)=>{const m=document.createElement('main');m.style.cssText='display:grid;place-items:center;height:100dvh;text-align:center;padding:24px';
-  m.innerHTML='<div><h1></h1><p class="mu"></p><a class="b p" style="display:inline-flex;align-items:center;text-decoration:none" href="../index.html">Go to Venus</a></div>';
+  m.innerHTML='<div><h1></h1><p class="mu"></p><a class="b p" style="display:inline-flex;align-items:center;text-decoration:none" href="../">Go to Venus</a></div>';
   m.querySelector('h1').textContent=title;m.querySelector('p').textContent=msg;document.body.replaceChildren(m);show()};
 const nm=p=>p?[p.first_name,p.last_name].filter(Boolean).join(' ')||'—':'—';
 const one=a=>Array.isArray(a)?a[0]:a;

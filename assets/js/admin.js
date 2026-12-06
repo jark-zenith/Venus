@@ -1,3 +1,10 @@
+(() => {
+  if (window.location.pathname !== '/admin/index.html') return;
+  const cleanUrl = new URL(window.location.href);
+  cleanUrl.pathname = '/admin/';
+  window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+})();
+
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const M=v=>'KES '+Math.round(v).toLocaleString('en-US');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
