@@ -1,3 +1,10 @@
+(() => {
+  if (window.location.pathname !== '/index.html') return;
+  const cleanUrl = new URL(window.location.href);
+  cleanUrl.pathname = '/';
+  window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+})();
+
 const venusSupabase = window.supabase.createClient(window.VENUS_SUPABASE_CONFIG.url, window.VENUS_SUPABASE_CONFIG.publishableKey);
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2400)};
@@ -47,9 +54,9 @@ const rq=()=>{$('#qt').textContent=`“${Q[qi][0]}”`;$('#qc').textContent=Q[qi
 $('#qp').onclick=()=>{qi=(qi+2)%3;rq()};$('#qn').onclick=()=>{qi=(qi+1)%3;rq()};
 const FC={"For clients":[["How to hire","how-to-hire"],["Talent marketplace","talent-marketplace"],["Project catalog","project-catalog"],["Venus Business","venus-business"],["Enterprise","enterprise"]],"For talent":[["How to find work","how-to-find-work"],["Direct contracts","direct-contracts"],["Find freelance jobs","freelance-jobs"],["Venus Academy","venus-academy"],["Success stories","success-stories"]],"Resources":[["Help & support","help"],["Blog","blog"],["Community","community"],["Affiliate program","affiliate-program"],["Free business tools","business-tools"]],"Company":[["About us","about"],["Leadership","leadership"],["Careers","careers"],["Trust, safety & security","trust-and-safety"],["Contact us","contact"]]};
 $('#fc').innerHTML=Object.entries(FC).map(([k,v])=>'<div><h4>'+k+'</h4>'+v.map(([label,slug])=>'<a href="pages/'+slug+'.html">'+label+'</a>').join('')+'</div>').join('');
-const f=$('.fb');f.insertAdjacentHTML('beforebegin','<div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:28px"><a href="#" style="text-decoration:none">LinkedIn</a><a href="#" style="text-decoration:none">Facebook</a><a href="#" style="text-decoration:none">X</a><a href="#" style="text-decoration:none">Instagram</a><a href="#" style="text-decoration:none">YouTube</a><a href="#" style="text-decoration:none">TikTok</a></div>');
-const TM=[["Jark Pruden","Founder & CEO"],["Amina Wanjiru","Engineering Lead"],["Tomás Reyes","Head of Design"],["Ines Halvorsen","Director of Content"],["Dev Raman","AI Lead"],["Aiko Brandt","Mobile Lead"]];
-$('#mq').innerHTML=[...TM,...TM].map((t,i)=>`<div class="tm" style="background:hsl(${215+i%6*14} 65% 40%)"><b>${t[0].split(' ').map(x=>x[0]).join('')}</b><div><strong>${t[0]}</strong>${t[1]}</div></div>`).join('');
+const f=$('.fb');f.insertAdjacentHTML('beforebegin','<div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:28px"><a href="#" style="text-decoration:none">LinkedIn</a><a href="https://www.tiktok.com/@teravex.ai" target="_blank" rel="noopener noreferrer" aria-label="Venus Work on TikTok" style="text-decoration:none">TikTok</a></div>');
+const TM=[['Jark Pruden','Founder & CEO','assets/img/jark-pruden.png'],['Amina Wanjiru','Engineering Lead'],['Tomás Reyes','Head of Design'],['Ines Halvorsen','Director of Content'],['Dev Raman','AI Lead'],['Aiko Brandt','Mobile Lead']];
+$('#mq').innerHTML=[...TM,...TM].map((t,i)=>`<div class="tm" style="background:hsl(${215+i%6*14} 65% 40%)">${t[2]?`<img src="${t[2]}" alt="${t[0]}">`:`<b>${t[0].split(' ').map(x=>x[0]).join('')}</b>`}<div><strong>${t[0]}</strong>${t[1]}</div></div>`).join('');
 const ck=$('#ck');try{if(localStorage.getItem('v-ck'))ck.remove()}catch(e){}
 ['cy','cn'].forEach(i=>$('#'+i).onclick=()=>{try{localStorage.setItem('v-ck','1')}catch(e){}ck.remove()});
 const authIntent=new URLSearchParams(window.location.search).get('auth');if(authIntent==='signup'||authIntent==='login')openA(authIntent==='signup'?'up':'in');

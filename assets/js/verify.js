@@ -13,7 +13,7 @@ function status(title,text,note,canEdit){$('v-status-title').textContent=title;$
   $('v-status-note').hidden=!note;$('v-status-note').textContent=note||'';$('v-edit').hidden=!canEdit;show('v-status')}
 async function init(){
   const {data:{session}}=await sb.auth.getSession();
-  if(!session){location.replace('index.html?auth=login');return}
+  if(!session){location.replace('/?auth=login');return}
   uid=session.user.id;
   const [p,s,a,c]=await Promise.all([
     sb.from('profiles').select('account_type').eq('id',uid).maybeSingle(),

@@ -102,3 +102,6 @@ dialog input[type="checkbox"]{height:16px;width:16px;padding:0;accent-color:var(
 .path-ds{background:linear-gradient(135deg,#0b1b3d,#1d3f9e);color:#fff;border-color:transparent}.path-ds p{color:#cfd9f5}.path-ds .tag{color:#8ec5ff}
 .path-ds .btn.o{color:#fff;border-color:#fff}.path-ds .btn.o:hover{background:#fff;color:#0b1b3d}
 @media(min-width:760px){.paths{grid-template-columns:1fr 1fr}}
+
+/* Founder portrait in the Venus team carousel */
+.tm img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 28%}
