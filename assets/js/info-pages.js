@@ -1,5 +1,12 @@
 (() => {
 "use strict";
+const infoPagesScript=document.currentScript;
+if(infoPagesScript?.src){
+  const webmcpScript=document.createElement("script");
+  webmcpScript.src=new URL("./webmcp.js",infoPagesScript.src).href;
+  webmcpScript.async=true;
+  document.head.appendChild(webmcpScript);
+}
 const groups=[
 {title:"For clients",links:[["How to hire","how-to-hire"],["Talent marketplace","talent-marketplace"],["Project catalog","project-catalog"],["Venus Business","venus-business"],["Enterprise","enterprise"],["Digital Solutions","digital-solutions"]]},
 {title:"For talent",links:[["How to find work","how-to-find-work"],["Direct contracts","direct-contracts"],["Find freelance jobs","freelance-jobs"],["Venus Academy","venus-academy"],["Success stories","success-stories"]]},
