@@ -1,72 +1,13 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://lh3.googleusercontent.com; font-src 'self'; connect-src 'self' https://xfaiafiftivdekhuqwnz.supabase.co wss://xfaiafiftivdekhuqwnz.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="referrer" content="strict-origin-when-cross-origin">
-<meta name="description" content="Venus is a freelancing platform connecting clients with skilled freelancers.">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Venus – Hire talent and find freelance work</title>
-<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<meta name="theme-color" content="#3d7bff">
-<meta property="og:type" content="website"><meta property="og:site_name" content="Venus"><meta property="og:title" content="Venus – Hire talent and find freelance work"><meta property="og:description" content="Venus is a freelancing platform connecting clients with skilled freelancers. Post a job, get proposals fast, and pay only when the work is done.">
-<meta name="twitter:card" content="summary">
-<link rel="preconnect" href="https://xfaiafiftivdekhuqwnz.supabase.co" crossorigin>
-<link rel="preload" as="image" imagesrcset="assets/img/a-640.jpg 640w, assets/img/a-1280.jpg 1280w, assets/img/a-1920.jpg 1920w" imagesizes="100vw" fetchpriority="high">
-<link rel="stylesheet" href="assets/css/site.css"></head><body>
-<header><div class="w nav">
-<a class="logo" href="#top"><span class="vs">V<i>✦</i><i>✧</i></span>enus</a>
-<ul class="menu" id="menu"></ul><span class="sp"></span>
-<form class="srch" id="hsrch" role="search"><span aria-hidden="true">⌕</span><input aria-label="Search talent" placeholder="Search"></form>
-<button class="lnk" id="login-link" data-auth="in">Log in</button><a class="btn o" id="signup-link" href="#" data-auth="up" style="height:40px">Sign up</a>
-<button class="burger" id="bg" aria-label="Open menu">☰</button></div></header>
-<div class="drawer" id="dr"><nav aria-label="Mobile"><button class="x" id="dx" aria-label="Close menu">×</button><div id="dm" style="clear:both"></div>
-<div style="display:grid;gap:10px;margin-top:20px"><a class="btn" href="#" data-auth="up">Sign up</a><a class="btn o" href="#" data-auth="in">Log in</a></div></nav></div>
-<main id="top">
-<section class="hero"><div class="slides" aria-hidden="true"><img src="assets/img/a-1280.jpg" srcset="assets/img/a-640.jpg 640w, assets/img/a-1280.jpg 1280w, assets/img/a-1920.jpg 1920w" sizes="100vw" alt="" width="1600" height="1000" decoding="async" fetchpriority="high"><img src="assets/img/b-1280.jpg" srcset="assets/img/b-640.jpg 640w, assets/img/b-1280.jpg 1280w, assets/img/b-1920.jpg 1920w" sizes="100vw" alt="" width="1600" height="1000" decoding="async" loading="lazy"><img src="assets/img/c-1280.jpg" srcset="assets/img/c-640.jpg 640w, assets/img/c-1280.jpg 1280w, assets/img/c-1920.jpg 1920w" sizes="100vw" alt="" width="1600" height="1000" decoding="async" loading="lazy"><img src="assets/img/d-1280.jpg" srcset="assets/img/d-640.jpg 640w, assets/img/d-1280.jpg 1280w, assets/img/d-1920.jpg 1920w" sizes="100vw" alt="" width="1600" height="1000" decoding="async" loading="lazy"></div><button type="button" class="slide-pause" id="slide-pause" aria-pressed="false" aria-label="Pause background slideshow">⏸</button><div class="w"><div class="tabs" role="tablist"><button class="on" data-m="t">Find talent</button><button data-m="j">Find work</button></div>
-<h1>Where great work finds <em>great talent.</em></h1>
-<p>Venus is a freelancing platform connecting clients with skilled freelancers. Post a job, get proposals fast, and pay only when the work is done.</p>
-<form class="hs" id="hf"><input id="hq" aria-label="Search" placeholder="Search by role, skill or keyword"><button class="btn">Search</button></form>
-<div class="chips" id="chips"></div><p class="hero-alt">Need it done for you? <a href="pages/digital-solutions.html">Request a quote from Venus Digital Solutions →</a></p></div></section>
-<div class="trust"><div class="w"><span>Trusted by teams at</span><b>Fieldnote</b><b>Kilnworks</b><b>Northpier</b><b>Lumenhaus</b><b>Quietloop</b></div></div>
-<section class="s" id="paths"><div class="w"><div class="sh"><h2>Two ways to get your project done</h2></div><div class="paths">
-<article class="path"><span class="ic">🧑‍💻</span><span class="tag">Opening soon</span><h3>Hire a freelancer</h3><p>Post a job and receive proposals from verified Venus freelancers. Pay when the work is approved.</p><a class="btn" href="#" data-auth="up">Create an account</a></article>
-<article class="path path-ds"><span class="ic">🛠️</span><span class="tag">Available now</span><h3>Venus Digital Solutions</h3><p>Prefer it done for you? Our in-house team builds websites, apps, branding, AI tools and secure systems. Request a quote.</p><a class="btn" href="pages/digital-solutions.html#quote">Request a quote</a><a class="btn o" href="pages/digital-solutions.html">See our services</a></article></div></div></section>
-<section class="s" id="cats"><div class="w"><div class="sh"><h2>Browse talent by category</h2><a class="btn o" href="#talent">See all talent</a></div><div class="grid c" id="cg"></div></div></section>
-<section class="s band" id="how"><div class="w"><div class="sh"><h2>How Venus works</h2><div class="tabs" style="background:var(--line);margin:0"><button class="on" data-h="c" style="color:var(--on)">For clients</button><button data-h="f" style="color:var(--mut)">For talent</button></div></div>
-<div class="how"><div class="hw"><h3 id="hh" style="font-size:28px;margin-bottom:8px"></h3><p id="hp" style="color:var(--hm);margin:0"></p></div><ol class="hw" style="background:none;color:inherit;padding:0" id="hl"></ol></div></div></section>
-<section class="s" id="talent"><div class="w"><div class="sh"><h2 id="th">Featured talent</h2><button class="btn o" id="tr" hidden>Clear search</button></div><div class="grid t" id="tg"></div><p id="te" hidden style="color:var(--mut)">No talent matches yet. Try “developer”, “design” or “writing”.</p></div></section>
-<section class="s band" id="plans"><div class="w"><div class="sh"><h2>Flexible options for how you hire</h2></div><div class="plans">
-<div class="pl"><h3>Basic</h3><p style="color:var(--mut)">For occasional hiring and one-off projects.</p><ul><li>Post jobs for free</li><li>Get proposals within hours</li><li>Pay securely through Venus</li></ul><a class="btn o" href="#" data-auth="up">Get started</a></div>
-<div class="pl h"><h3>Premium</h3><p style="color:var(--mut)">For ongoing work, repeat hiring, and teams.</p><ul><li>Everything in Basic</li><li>Vetted talent and team controls</li><li>Dedicated account support</li></ul><a class="btn" href="#" data-auth="up">Talk to sales</a></div></div></div></section>
-<section class="s"><div class="w"><div class="quote"><blockquote id="qt"></blockquote><cite id="qc"></cite><div class="qn"><button id="qp" aria-label="Previous story">←</button><button id="qn" aria-label="Next story">→</button></div></div></div></section>
-<section class="s band" id="team"><div class="w"><div class="sh"><h2>Meet the Venus team</h2></div></div><div class="mqw"><div class="mq" id="mq"></div></div></section>
-<section class="s" id="faq" style="padding-top:0"><div class="w" style="max-width:860px"><h2 style="margin-bottom:18px">Frequently asked questions</h2>
-<details class="q" open><summary>How do I hire on Venus?</summary><p>Post a job, review proposals from skilled freelancers, interview your favourites and hire. Funds are released when you approve the work.</p></details>
-<details class="q"><summary>What does it cost to join?</summary><p>Joining is free. Clients only pay for the work they approve, and freelancers keep most of what they earn.</p></details>
-<details class="q"><summary>How do freelancers get paid?</summary><p>Payments are held securely and released on delivery, with payouts to your preferred method.</p></details>
-<details class="q"><summary>Can I hire a whole team?</summary><p>Yes. Premium lets you build a team, manage budgets and keep every contract in one place.</p></details></div></section>
-<section class="s" style="padding-top:0"><div class="w"><div class="cta"><div><h2>Ready to get started?</h2><p style="margin:8px 0 0">Join Venus today as a client or as a freelancer.</p></div><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="#" data-auth="up">Hire talent</a><a class="btn o" href="#" data-auth="up">Find work</a></div></div></div></section>
-</main>
-<footer><div class="w"><div class="fc" id="fc"></div><div class="fb"><span>© 2026 Venus · A Pruden Technologies product · <a href="legal/privacy.html">Privacy</a> · <a href="legal/terms.html">Terms</a> · <a href="legal/cookies.html">Cookies</a> · <a href="legal/refunds.html">Refunds &amp; disputes</a></span><span><a href="#" style="text-decoration:none">English ▾</a> · <a href="#" style="text-decoration:none">KES ▾</a></span></div></div></footer>
-<dialog id="ad"><button class="x" id="ax" aria-label="Close">×</button><h2 id="at" style="font-size:26px"></h2>
-<form id="af">
-<div class="auth-name" id="aname">
-  <div class="auth-field"><label for="afirst">First name</label><input id="afirst" name="first_name" type="text" autocomplete="given-name" maxlength="80" placeholder="First name" required></div>
-  <div class="auth-field"><label for="alast">Last name</label><input id="alast" name="last_name" type="text" autocomplete="family-name" maxlength="80" placeholder="Last name" required></div>
-</div>
-<div class="rl" id="ar"><label><input type="radio" name="account_type" value="client" checked>I’m a client</label><label><input type="radio" name="account_type" value="freelancer">I’m a freelancer</label></div>
-<div class="auth-field"><label for="aemail">Email address</label><input id="aemail" type="email" autocomplete="email" required placeholder="Email address"></div>
-<div class="auth-field"><label for="apass" id="apass-label">Password</label><div class="auth-password"><input id="apass" type="password" autocomplete="new-password" required minlength="8" placeholder="At least 8 characters"><button class="auth-password-toggle" id="toggle-password" type="button" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
-<div class="auth-field" id="aconfirm-wrap" hidden><label for="aconfirm">Confirm new password</label><input id="aconfirm" type="password" autocomplete="new-password" minlength="8" placeholder="Confirm new password"></div>
-<label class="auth-terms" id="aterms-wrap"><input id="aterms" type="checkbox" required><span>I agree to the Venus Terms & Conditions.</span></label>
-<button class="btn" id="as" type="submit">Create account</button>
-<div class="auth-divider" id="auth-divider">OR</div>
-<button class="google-auth" id="google-signup" type="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.91c-.58 2.96-2.26 5.48-4.73 7.18l7.63 5.91c4.45-4.1 7.17-10.14 7.17-17.56Z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.75-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.97-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.89l-7.63-5.91c-2.12 1.42-4.84 2.27-8.27 2.27-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 43.62 14.62 48 24 48Z"/></svg><span>Continue with Google</span></button>
-<p class="auth-message" id="auth-message" role="status" aria-live="polite"></p>
-</form>
-<div class="auth-links"><span id="aq"></span><a href="#" id="asw"></a><button type="button" id="forgot-password">Forgot password?</button></div></dialog>
-<div id="ck" role="dialog" aria-label="Cookies"><span style="flex:1;min-width:200px">Venus only uses essential storage (sign-in and preferences). <a href="legal/cookies.html" style="color:var(--acc)">Details</a></span><button class="btn o" id="cn" style="height:36px">Decline</button><button class="btn" id="cy" style="height:36px">Accept</button></div>
-<div id="toast" role="status" aria-live="polite"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0" integrity="sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5" crossorigin="anonymous"></script>
-<script src="assets/js/supabase-config.js"></script>
-<script src="assets/js/site.js"></script><script src="assets/js/verify-nudge.js" defer></script><script src="assets/js/webmcp.js" defer></script>
-</body></html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#3d7bff" />
+    <title>Venus</title>
+  </head>
+  <body>
+    <div id="root" style="display: contents"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
