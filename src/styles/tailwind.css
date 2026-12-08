@@ -1,0 +1,3 @@
+/* Tailwind utilities are available to new React components. Preflight is intentionally omitted so the existing Venus design is unchanged. */
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities);
