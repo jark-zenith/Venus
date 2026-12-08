@@ -30,6 +30,6 @@ Deploy Supabase functions with `supabase functions deploy` after setting secrets
 
 ## Digital Solutions, verification and quotes
 
-- `pages/digital-solutions.html` – Venus Digital Solutions services and quote request form (stored in `quote_requests`).
+- The Digital Solutions page is served at `/pages/digital-solutions.html` from its React source in `src/legacy-pages/` and submits quote requests to `quote_requests`.
 - `verify.html` – freelancer verification (agreement, details and private ID upload). Admins review in `admin/` → Verifications.
 - `assets/img/` – local background photos (see `docs/CREDITS.md`).

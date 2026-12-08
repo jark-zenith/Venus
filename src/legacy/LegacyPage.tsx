@@ -28,7 +28,7 @@ const legacyPages = import.meta.glob<string>("../legacy-pages/**/*.html", {
 });
 
 function resolvePageKey(): string {
-  let pathname = decodeURIComponent(window.location.pathname).replace(/^\\/+/, "");
+  let pathname = decodeURIComponent(window.location.pathname).replace(/^\/+/, "");
 
   if (!pathname || pathname === "index.html") {
     pathname = "index.html";
@@ -102,7 +102,6 @@ export default function LegacyPage() {
     if (!page) return;
 
     document.title = page.title;
-    document.body.className = "";
 
     for (const [name, value] of page.bodyAttributes) {
       if (name === "class") {
