@@ -28,21 +28,58 @@ const legacyPages = import.meta.glob<string>("../legacy-pages/**/*.html", {
 });
 
 function resolvePageKey(): string {
-  let pathname = decodeURIComponent(window.location.pathname).replace(/^\/+/, "");
+  let pathname = decodeURIComponent(window.location.pathname).replace(/^\/+/, "").replace(/\/+$/, "");
+  pathname = pathname.replace(/\.html$/i, "");
 
-  if (!pathname || pathname === "index.html") {
+  if (!pathname || pathname === "index") {
     pathname = "index.html";
-  } else if (pathname === "admin" || pathname === "admin/") {
+  } else if (pathname === "admin" || pathname === "admin/index") {
     pathname = "admin/index.html";
-  } else if (pathname.endsWith("/")) {
-    pathname += "index.html";
+  } else if (pathname.endsWith("/index")) {
+    pathname += ".html";
+  } else {
+    pathname += ".html";
   }
 
   return "../legacy-pages/" + pathname;
 }
 
+function cleanPageUrl(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.startsWith("#") || /^(mailto|tel|javascript|data):/i.test(trimmed)) return value;
+
+  try {
+    const url = new URL(trimmed, window.location.href);
+    if (url.origin !== window.location.origin) return value;
+    if (url.pathname === "/index.html") url.pathname = "/";
+    else if (url.pathname.endsWith("/index.html")) url.pathname = url.pathname.slice(0, -"/index.html".length) || "/";
+    else if (url.pathname.endsWith(".html")) url.pathname = url.pathname.slice(0, -".html".length) || "/";
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return value;
+  }
+}
+
+function normalizePageLinks(root: ParentNode): void {
+  const selector = "[href], [action], [formaction], [data-href]";
+  const elements: Element[] = [];
+  if (root instanceof Element && root.matches(selector)) elements.push(root);
+  elements.push(...Array.from(root.querySelectorAll(selector)));
+
+  for (const element of elements) {
+    for (const attribute of ["href", "action", "formaction", "data-href"]) {
+      const value = element.getAttribute(attribute);
+      if (value !== null) {
+        const normalized = cleanPageUrl(value);
+        if (normalized !== value) element.setAttribute(attribute, normalized);
+      }
+    }
+  }
+}
+
 function readLegacyDocument(source: string): LegacyDocument {
   const documentSource = new DOMParser().parseFromString(source, "text/html");
+  normalizePageLinks(documentSource);
   const scripts = Array.from(documentSource.querySelectorAll("script")).map((script) => ({
     src: script.getAttribute("src"),
     content: script.textContent || "",
@@ -123,6 +160,24 @@ export default function LegacyPage() {
       }
     }
 
+    normalizePageLinks(document.body);
+    const observer = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        if (mutation.type === "attributes" && mutation.target instanceof Element) {
+          normalizePageLinks(mutation.target);
+        }
+        mutation.addedNodes.forEach((node) => {
+          if (node instanceof Element) normalizePageLinks(node);
+        });
+      }
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["href", "action", "formaction", "data-href"],
+    });
+
     if (!window.__VENUS_LEGACY_SCRIPTS_LOADED__) {
       window.__VENUS_LEGACY_SCRIPTS_LOADED__ = true;
       void (async () => {
@@ -131,6 +186,8 @@ export default function LegacyPage() {
         }
       })();
     }
+
+    return () => observer.disconnect();
   }, [page]);
 
   if (!page) {
