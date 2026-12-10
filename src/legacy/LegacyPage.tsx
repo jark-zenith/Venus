@@ -49,7 +49,8 @@ function cleanPageUrl(value: string): string {
   if (!trimmed || trimmed.startsWith("#") || /^(mailto|tel|javascript|data):/i.test(trimmed)) return value;
 
   try {
-    const url = new URL(trimmed, window.location.href);
+    const routeBase = window.location.origin + (window.location.pathname.replace(/\/+$/, "") || "/");
+    const url = new URL(trimmed, routeBase);
     if (url.origin !== window.location.origin) return value;
     if (url.pathname === "/index.html") url.pathname = "/";
     else if (url.pathname.endsWith("/index.html")) url.pathname = url.pathname.slice(0, -"/index.html".length) || "/";
@@ -119,7 +120,8 @@ function loadLegacyScript(specification: LegacyScript): Promise<void> {
   }
 
   script.async = false;
-  script.src = new URL(specification.src, document.baseURI).href;
+  const routeBase = window.location.origin + (window.location.pathname.replace(/\/+$/, "") || "/");
+  script.src = new URL(specification.src, routeBase).href;
 
   return new Promise((resolve) => {
     script.onload = () => resolve();
@@ -137,6 +139,11 @@ export default function LegacyPage() {
 
   useEffect(() => {
     if (!page) return;
+
+    const cleanPath = window.location.pathname.replace(/\/index\.html$/i, "").replace(/\.html$/i, "") || "/";
+    if (cleanPath !== window.location.pathname) {
+      window.history.replaceState(window.history.state, "", cleanPath + window.location.search + window.location.hash);
+    }
 
     document.title = page.title;
 
