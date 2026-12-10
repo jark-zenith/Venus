@@ -1,5 +1,5 @@
 (() => {
-  if (window.location.pathname !== '/admin/index.html') return;
+  if (!['/admin', '/admin/', '/admin/index.html'].includes(window.location.pathname)) return;
   const cleanUrl = new URL(window.location.href);
   cleanUrl.pathname = '/admin/';
   window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
