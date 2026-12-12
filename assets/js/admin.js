@@ -10,16 +10,18 @@ const M=v=>'KES '+Math.round(v).toLocaleString('en-US');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2200)};
 const ST={active:'ok',pending:'wn',completed:'mu2',disputed:'er',cancelled:'mu2',verified:'ok',suspended:'er',open:'ok',closed:'mu2',draft:'wn'};
-/* Placeholder rows; admin-data.js replaces them with live Supabase data after the admin check. */
+/* No demo records are seeded. admin-data.js loads real Supabase records after the admin access check. */
 const mk=(c,rows)=>rows.map((a,i)=>Object.fromEntries([['_i',i],...c.map((x,j)=>[x[0],a[j]])]));
 const C1=[['id','Contract'],['client','Client'],['freelancer','Freelancer'],['status','Status'],['date','Date'],['amount','Amount']],
 C2=[['name','Freelancer'],['skill','Skill'],['country','Country'],['rate','Rate/hr'],['status','Status']],
 C3=[['title','Job'],['client','Client'],['budget','Budget'],['proposals','Proposals'],['status','Status']],
 C4=[['name','Client'],['email','Email'],['spend','Total spend'],['status','Status']];
-const D={contracts:{t:'Contracts',s:['active','pending','completed','disputed'],c:C1,r:mk(C1,[["VN-1042","Fieldnote","Amina Wanjiru","active","2026-12-03",2480],["VN-1041","Kilnworks","Tomás Reyes","pending","2026-12-03",1120],["VN-1040","Northpier","Ines Halvorsen","completed","2026-12-02",890],["VN-1039","Quietloop","Dev Raman","disputed","2026-12-01",3120],["VN-1038","Lumenhaus","Aiko Brandt","active","2026-11-30",2430],["VN-1037","Saltmarsh","Noor Al-Sayed","completed","2026-11-29",575],["VN-1036","Arkivet","Amina Wanjiru","active","2026-11-28",1860],["VN-1035","Brightwater","Dev Raman","pending","2026-11-27",420]])},
-freelancers:{t:'Freelancers',s:['verified','pending','suspended'],c:C2,r:mk(C2,[["Amina Wanjiru","Full-stack developer","Kenya",45,"verified"],["Tomás Reyes","UI designer","Spain",60,"verified"],["Ines Halvorsen","Copywriter","Norway",38,"pending"],["Dev Raman","AI engineer","India",70,"verified"],["Aiko Brandt","Mobile developer","Germany",65,"pending"],["Noor Al-Sayed","Video editor","UAE",42,"suspended"],["Kwame Asante","Data analyst","Ghana",50,"verified"]])},
-jobs:{t:'Jobs',s:['open','draft','closed'],c:C3,r:mk(C3,[["Marketing website redesign","Fieldnote",3200,14,"open"],["Mobile app MVP","Kilnworks",9800,22,"open"],["Brand identity","Northpier",1500,9,"closed"],["AI support chatbot","Quietloop",4200,17,"open"],["Product explainer video","Lumenhaus",1800,6,"draft"],["SEO content package","Arkivet",950,11,"open"]])},
-clients:{t:'Clients',s:['active','pending','suspended'],c:C4,r:mk(C4,[["Fieldnote","hello@fieldnote.studio",12480,"active"],["Kilnworks","team@kilnworks.co",8920,"active"],["Northpier","ops@northpier.no",3100,"pending"],["Quietloop","dev@quietloop.io",15200,"active"],["Lumenhaus","hi@lumenhaus.de",2230,"suspended"]])}};
+const D={
+  contracts:{t:'Contracts',s:['active','pending','completed','disputed'],c:C1,r:[]},
+  freelancers:{t:'Freelancers',s:['verified','pending','suspended'],c:C2,r:[]},
+  jobs:{t:'Jobs',s:['open','draft','closed'],c:C3,r:[]},
+  clients:{t:'Clients',s:['active','pending','suspended'],c:C4,r:[]}
+};
 const NAV=[['overview','📊','Overview'],['contracts','📄','Contracts'],['jobs','💼','Jobs'],['freelancers','🧑‍💻','Freelancers'],['clients','🏢','Clients'],['settings','⚙️','Settings']];
 let sec='overview',q='',sort={k:null,d:1},pg=0,rng='30d';
 $('#nv').innerHTML=NAV.map(n=>`<button class="ni" data-n="${n[0]}"><span>${n[1]}</span><span class="lb">${n[2]}</span></button>`).join('');
