@@ -45,7 +45,7 @@ begin
   values (new.id, nullif(v_first_name, ''), nullif(v_last_name, ''), case when v_account_type = 'team_applicant' then null else nullif(v_account_type, '') end);
   if v_account_type = 'team_applicant' then
     insert into public.venus_team_applications (user_id, first_name, last_name, email)
-    values (new.id, v_first_name, v_last_name, new.email)
+    values (new.id, coalesce(nullif(v_first_name, ''), 'Google'), coalesce(nullif(v_last_name, ''), 'User'), new.email)
     on conflict (user_id) do nothing;
   end if;
   return new;
@@ -58,7 +58,7 @@ as $function$
 declare v_user_id uuid := auth.uid(); v_provider text;
 begin
   if v_user_id is null then raise exception 'Authentication is required'; end if;
-  if p_account_type <> 'client' then raise exception 'Choose a valid Venus account type'; end if;
+  if p_account_type is distinct from 'client' then raise exception 'Choose a valid Venus account type'; end if;
   select u.raw_app_meta_data ->> 'provider' into v_provider from auth.users as u where u.id = v_user_id;
   if v_provider <> 'google' then raise exception 'This profile completion flow is only for Google accounts'; end if;
   update public.profiles set account_type = p_account_type, updated_at = now()
@@ -75,7 +75,7 @@ begin
   if v_user_id is null then raise exception 'Authentication is required'; end if;
   select * into v_user from auth.users where id = v_user_id;
   select * into v_profile from public.profiles where id = v_user_id;
-  if v_user.raw_app_meta_data ->> 'provider' <> 'google' then
+  if v_user.raw_app_meta_data ->> 'provider' is distinct from 'google' then
     raise exception 'This application flow is only for Google accounts';
   end if;
   if v_profile.account_type is not null then raise exception 'This profile already has an account type'; end if;
