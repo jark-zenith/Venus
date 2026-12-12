@@ -9,7 +9,7 @@ const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelecto
 const M=v=>'KES '+Math.round(v).toLocaleString('en-US');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2200)};
-const ST={active:'ok',pending:'wn',completed:'mu2',disputed:'er',verified:'ok',suspended:'er',open:'ok',closed:'mu2',draft:'wn'};
+const ST={active:'ok',pending:'wn',completed:'mu2',disputed:'er',cancelled:'mu2',verified:'ok',suspended:'er',open:'ok',closed:'mu2',draft:'wn'};
 /* Placeholder rows; admin-data.js replaces them with live Supabase data after the admin check. */
 const mk=(c,rows)=>rows.map((a,i)=>Object.fromEntries([['_i',i],...c.map((x,j)=>[x[0],a[j]])]));
 const C1=[['id','Contract'],['client','Client'],['freelancer','Freelancer'],['status','Status'],['date','Date'],['amount','Amount']],
@@ -49,7 +49,7 @@ else if(t.dataset.r){rng=t.dataset.r;view()}else if(t.dataset.s){sort={k:t.datas
 else if(t.dataset.p){pg+=+t.dataset.p;tbl()}else if(t.id=='bl')window.VENUS_ADMIN_NAVIGATE?.('notifications')
 else if(t.id=='ex'){const d=D[sec=='overview'?'contracts':sec],csv=[d.c.map(c=>c[1]),...d.r.map(x=>d.c.map(c=>x[c[0]]))].map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=d.t+'.csv';a.click()}});
 // Status changes are persisted by admin-data.js only after Supabase confirms them.
-$('#q').oninput=e=>{q=e.target.value.toLowerCase();pg=0;if(sec=='settings'){sec='overview';view()}else tbl()};
+$('#q').oninput=e=>{q=e.target.value.toLowerCase();pg=0;if(['settings','profile','notifications'].includes(sec)){view()}else if(D[sec]||sec==='overview')tbl()};
 document.addEventListener('keydown',e=>{if(e.key=='/'&&!/INPUT|SELECT/.test(e.target.tagName)){e.preventDefault();$('#q').focus()}if(e.key=='Escape'){$('#sb').classList.remove('o');$('#sc').classList.remove('on')}});
 $('#bm').onclick=()=>{$('#sb').classList.add('o');$('#sc').classList.add('on')};$('#sc').onclick=()=>{$('#sb').classList.remove('o');$('#sc').classList.remove('on')};
 $('#cl').onclick=()=>$('#sb').classList.toggle('c');
