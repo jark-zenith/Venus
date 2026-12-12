@@ -72,3 +72,14 @@ a { color:inherit; } button { font:inherit; cursor:pointer; color:inherit; } :fo
 .nav-profile-avatar img{display:block;width:100%;height:100%;object-fit:cover}
 .mobile-nav .nav-profile-avatar{display:inline-flex;flex:none;align-self:center}
 .nav-profile-avatar:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+
+
+/* Founder profile */
+.founder-profile{display:grid;grid-template-columns:minmax(220px,320px) minmax(0,1fr);gap:clamp(24px,5vw,56px);align-items:center;padding:8px 0 34px}
+.founder-portrait{overflow:hidden;aspect-ratio:4/5;border:1px solid var(--line);border-radius:22px;background:var(--card);box-shadow:0 20px 50px -34px rgba(0,0,0,.45)}
+.founder-portrait img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 24%}
+.founder-copy .eyebrow{margin-bottom:12px}
+.founder-copy h2{margin:0 0 10px;font-size:clamp(30px,4vw,44px);line-height:1.08;letter-spacing:-.04em}
+.founder-copy p:not(.eyebrow){max-width:620px;margin:14px 0 0;color:var(--mut);line-height:1.75}
+.founder-copy .founder-role{margin:0!important;color:var(--acc)!important;font-weight:700;line-height:1.5!important}
+@media(max-width:700px){.founder-profile{grid-template-columns:minmax(0,1fr);gap:22px}.founder-portrait{width:min(100%,340px);aspect-ratio:4/4.4}.founder-copy h2{font-size:34px}}
