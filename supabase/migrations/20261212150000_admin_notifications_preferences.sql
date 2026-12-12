@@ -15,6 +15,9 @@ create table if not exists public.admin_notifications (
 );
 
 alter table public.admin_notifications enable row level security;
+revoke all on public.admin_notifications from public, anon, authenticated;
+grant select on public.admin_notifications to authenticated;
+grant update (read_at) on public.admin_notifications to authenticated;
 
 drop policy if exists "Admins read their notifications" on public.admin_notifications;
 create policy "Admins read their notifications"
@@ -38,12 +41,18 @@ create table if not exists public.admin_preferences (
   constraint admin_preferences_shape check (
     jsonb_typeof(preferences) = 'object'
     and preferences->>'theme' in ('system','light','dark')
+    and preferences ? 'theme'
+    and preferences ? 'default_range'
+    and preferences ? 'compact_mode'
     and preferences->>'default_range' in ('7d','30d','90d','12m')
     and jsonb_typeof(preferences->'compact_mode') = 'boolean'
   )
 );
 
 alter table public.admin_preferences enable row level security;
+revoke all on public.admin_preferences from public, anon, authenticated;
+grant select, insert on public.admin_preferences to authenticated;
+grant update (preferences) on public.admin_preferences to authenticated;
 
 drop policy if exists "Admins read their preferences" on public.admin_preferences;
 create policy "Admins read their preferences"
@@ -76,6 +85,8 @@ begin
 end;
 $$;
 
+revoke all on function private.notify_admins_of_quote_request() from public, anon, authenticated;
+
 create or replace function private.notify_admins_of_team_application()
 returns trigger
 language plpgsql
@@ -90,6 +101,8 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function private.notify_admins_of_team_application() from public, anon, authenticated;
 
 drop trigger if exists admin_notify_quote_request on public.quote_requests;
 create trigger admin_notify_quote_request
