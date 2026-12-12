@@ -1,5 +1,5 @@
 #venus-chat-root{position:fixed;right:22px;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:70;font-family:inherit;color:#171b25}
-.venus-chat-launcher{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 19px;border:0;border-radius:999px;background:#245fda;color:#fff;font:600 14px/1.2 inherit;box-shadow:0 12px 34px rgba(16,40,92,.28);cursor:pointer}
+.venus-chat-launcher{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 19px;border:0;border-radius:999px;background:#245fda;color:#fff;font-family:inherit;font-size:14px;font-weight:600;line-height:1.2;box-shadow:0 12px 34px rgba(16,40,92,.28);cursor:pointer}
 .venus-chat-launcher:hover{background:#194fbe;transform:translateY(-1px)}
 .venus-chat-launcher-icon{display:grid;place-items:center;width:25px;height:25px;border:1px solid rgba(255,255,255,.45);border-radius:50%;font-size:14px}
 .venus-chat-panel{position:absolute;right:0;bottom:66px;width:min(380px,calc(100vw - 28px));overflow:hidden;border:1px solid #dfe5ef;border-radius:20px;background:#fff;box-shadow:0 24px 70px rgba(12,24,48,.24);color:#171b25}
@@ -11,13 +11,13 @@
 .venus-chat-close{width:32px;height:32px;flex:none;border:1px solid rgba(255,255,255,.28);border-radius:50%;background:transparent;color:#fff;font-size:22px;line-height:1;cursor:pointer}
 .venus-chat-form{display:grid;gap:13px;padding:18px}
 .venus-chat-form label{display:grid;gap:6px;font-size:12px;font-weight:650;color:#343b4a}
-.venus-chat-form input,.venus-chat-form textarea{width:100%;min-width:0;border:1px solid #dce2ec;border-radius:10px;background:#fff;padding:10px 12px;color:#171b25;font:400 14px/1.45 inherit}
+.venus-chat-form input,.venus-chat-form textarea{width:100%;min-width:0;border:1px solid #dce2ec;border-radius:10px;background:#fff;padding:10px 12px;color:#171b25;font-family:inherit;font-size:14px;line-height:1.45}
 .venus-chat-form input{min-height:42px}
 .venus-chat-form textarea{resize:vertical;min-height:112px}
 .venus-chat-form input:focus,.venus-chat-form textarea:focus{outline:2px solid #8db3ff;outline-offset:1px;border-color:#4b82ec}
 .venus-chat-privacy{margin:0;color:#667085;font-size:11px;line-height:1.5}
 .venus-chat-privacy a{color:#245fda;text-decoration:underline}
-.venus-chat-submit{min-height:44px;border:0;border-radius:10px;background:#245fda;color:#fff;font:650 14px inherit;cursor:pointer}
+.venus-chat-submit{min-height:44px;border:0;border-radius:10px;background:#245fda;color:#fff;font-family:inherit;font-size:14px;font-weight:650;cursor:pointer}
 .venus-chat-submit:disabled{opacity:.65;cursor:wait}
 .venus-chat-status{min-height:18px;margin:0;color:#245fda;font-size:12px;line-height:1.45}
 .venus-chat-honeypot{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
