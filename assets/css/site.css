@@ -110,3 +110,8 @@ dialog input[type="checkbox"]{height:16px;width:16px;padding:0;accent-color:var(
 #ad{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;width:min(460px,calc(100vw - 24px));margin:auto;padding:clamp(18px,4vw,26px)}
 #ad form{min-width:0}
 @media(max-width:420px){#ad .auth-name{grid-template-columns:1fr}#ad .auth-links{gap:8px}}
+
+/* Authentication dialog: keep the full form reachable on short screens and phones. */
+#ad{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;width:min(460px,calc(100vw - 24px));margin:auto;padding:clamp(18px,4vw,26px)}
+#ad form{min-width:0}
+@media(max-width:420px){#ad .auth-name{grid-template-columns:1fr}#ad .rl{flex-direction:column}}
