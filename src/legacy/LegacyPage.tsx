@@ -18,6 +18,7 @@ type LegacyDocument = {
 declare global {
   interface Window {
     __VENUS_LEGACY_SCRIPTS_LOADED__?: boolean;
+    __VENUS_CHAT_WIDGET_LOADED__?: boolean;
   }
 }
 
@@ -185,13 +186,22 @@ export default function LegacyPage() {
       attributeFilter: ["href", "action", "formaction", "data-href"],
     });
 
+    const loadChatWidget = () => {
+      if (window.__VENUS_CHAT_WIDGET_LOADED__ || window.location.pathname.startsWith("/admin")) return;
+      window.__VENUS_CHAT_WIDGET_LOADED__ = true;
+      void loadLegacyScript({ src: "/assets/js/chat-widget.js", content: "", attributes: [] });
+    };
+
     if (!window.__VENUS_LEGACY_SCRIPTS_LOADED__) {
       window.__VENUS_LEGACY_SCRIPTS_LOADED__ = true;
       void (async () => {
         for (const script of page.scripts) {
           await loadLegacyScript(script);
         }
+        loadChatWidget();
       })();
+    } else {
+      loadChatWidget();
     }
 
     return () => observer.disconnect();

@@ -52,3 +52,12 @@ body.pending{visibility:hidden}
 .admin-actions{display:flex;gap:8px;flex-wrap:wrap}
 .admin-note{padding:12px 14px;border:1px solid var(--line);border-radius:12px;color:var(--mut);background:var(--bg)}
 .compact-admin td,.compact-admin th{padding-top:6px;padding-bottom:6px}
+
+
+.visitor-message-list{display:grid;gap:12px}
+.visitor-message-card{display:grid;gap:10px}
+.visitor-message-card.unread{border-color:color-mix(in srgb,var(--acc) 48%,var(--line))}
+.visitor-message-status{padding:3px 9px;border-radius:999px;background:var(--bg);color:var(--mut);font-size:11px;font-weight:700;text-transform:capitalize}
+.visitor-message-body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+.visitor-message-source{margin:0;font-size:12px}
+.visitor-message-reply{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}

@@ -10,7 +10,7 @@ const gate=(title,msg)=>{const m=document.createElement('main');m.style.cssText=
 const nm=p=>p?[p.first_name,p.last_name].filter(Boolean).join(' ')||'—':'—';
 const one=a=>Array.isArray(a)?a[0]:a;
 const state=a=>{const s=one(a);return !s?'pending':s.is_suspended?'suspended':s.verification_status==='verified'?'verified':'pending'};
-NAV.splice(NAV.length-1,0,['quotes','📨','Quote requests'],['team-applications','👥','Team applications'],['verifications','✅','Verifications'],['notifications','🔔','Notifications'],['profile','👤','My profile']);
+NAV.splice(NAV.length-1,0,['quotes','📨','Quote requests'],['messages','✉️','Messages'],['team-applications','👥','Team applications'],['verifications','✅','Verifications'],['notifications','🔔','Notifications'],['profile','👤','My profile']);
 $('#nv').innerHTML=NAV.map(n=>`<button class="ni" data-n="${n[0]}"><span>${n[1]}</span><span class="lb">${n[2]}</span></button>`).join('');
 D.quotes={t:'Quote requests',s:['new','contacted','quoted','won','lost'],c:[['date','Received'],['name','Name'],['service','Service'],['budget','Budget'],['contact','Contact'],['status','Status']],r:[]};
 D.teamApplications={t:'Team applications',s:['pending','approved','rejected'],c:[['date','Applied'],['name','Name'],['email','Email'],['status','Status']],r:[]};
@@ -45,18 +45,22 @@ async function load(){
   D.quotes.r=q.data.map((x,i)=>({_i:i,_id:x.id,date:String(x.created_at).slice(0,10),name:x.name,service:x.service,budget:x.budget_range||'—',contact:x.email+(x.phone?' · '+x.phone:''),status:x.status}));
   D.teamApplications.r=t.data.map((x,i)=>({_i:i,_id:x.user_id,date:String(x.submitted_at).slice(0,10),name:[x.first_name,x.last_name].filter(Boolean).join(' '),email:x.email,status:x.status}));
   D.verifications.r=v.data.map((x,i)=>({_i:i,_id:x.user_id,name:nm(x.profiles),phone:x.phone,county:x.county,experience:String(x.experience_summary).slice(0,80),doc:x.id_document_path,status:one(x.profiles?.account_status)?.verification_status||'pending'}));
-  const [notesResult,prefsResult]=await Promise.all([
+  const [notesResult,prefsResult,messagesResult]=await Promise.all([
     sb.from('admin_notifications').select('id,event_type,title,message,entity_type,entity_id,created_at,read_at').eq('admin_user_id',adminUser.id).order('created_at',{ascending:false}).limit(100),
-    sb.from('admin_preferences').select('preferences').eq('user_id',adminUser.id).maybeSingle()
+    sb.from('admin_preferences').select('preferences').eq('user_id',adminUser.id).maybeSingle(),
+    sb.from('visitor_messages').select('id,name,email,message,source_path,status,created_at').order('created_at',{ascending:false}).limit(200)
   ]);
   const missingTable=e=>e&&(e.code==='42P01'||e.code==='PGRST205');
   if(notesResult.error&&!missingTable(notesResult.error))throw notesResult.error;
   if(prefsResult.error&&!missingTable(prefsResult.error))throw prefsResult.error;
-  notificationsReady=!notesResult.error;preferencesReady=!prefsResult.error;
+  if(messagesResult.error&&!missingTable(messagesResult.error))throw messagesResult.error;
+  notificationsReady=!notesResult.error;preferencesReady=!prefsResult.error;messagesReady=!messagesResult.error;
   notifications=notesResult.data||[];
+  messages=messagesResult.data||[];
   preferences={...defaultPreferences,...(prefsResult.data?.preferences||{})};
   applyPreferences();
   updateNotificationIndicators();
+  updateMessageIndicators();
   view();
 }
 ser=r=>{const n=RG[r][0],out=Array(n).fill(0),now=new Date(),t0=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
@@ -79,18 +83,31 @@ document.addEventListener('change',async e=>{
   row.status=v;tbl();toast('Status updated successfully');
 });
 
-let adminUser=null,adminProfile={},notifications=[],notificationsReady=false,preferencesReady=false;
+let adminUser=null,adminProfile={},notifications=[],notificationsReady=false,preferencesReady=false,messages=[],messagesReady=false;
 const defaultPreferences={theme:'system',compact_mode:false,default_range:'30d'};
 let preferences={...defaultPreferences};
 const missingTable=e=>e&&(e.code==='42P01'||e.code==='PGRST205');
 const applyPreferences=()=>{if(preferences.theme==='system')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=preferences.theme;document.body.classList.toggle('compact-admin',!!preferences.compact_mode);if(['7d','30d','90d','12m'].includes(preferences.default_range))rng=preferences.default_range};
 const updateNotificationIndicators=()=>{const count=notifications.filter(n=>!n.read_at).length,dot=$('#notification-dot'),bell=$('#bl');if(dot)dot.style.display=count?'block':'none';if(bell)bell.setAttribute('aria-label',count?('Notifications, '+count+' unread'):'Notifications');const nav=$('[data-n="notifications"]');if(nav){const label=$('.lb',nav);if(label)label.textContent=count?'Notifications ('+count+')':'Notifications'}};
+const updateMessageIndicators=()=>{const count=messages.filter(m=>m.status==='new').length,nav=$('[data-n="messages"]');if(nav){const label=$('.lb',nav);if(label)label.textContent=count?'Messages ('+count+')':'Messages'}};
 const renderNotifications=root=>{
   const unread=notifications.filter(n=>!n.read_at).length;
   root.innerHTML='<div class="ch"><div><h1>Notifications</h1><div class="mu">'+unread+' unread · In-app admin activity</div></div><span class="sp"></span><button class="b" id="mark-all-read" '+(!unread?'disabled':'')+'>Mark all as read</button></div>'+
   (!notificationsReady?'<div class="admin-note">Notifications are waiting for the admin notifications database migration. The dashboard remains available.</div>':
   '<section class="cd"><div class="notification-list">'+(notifications.length?notifications.map(n=>'<button class="notification-row '+(!n.read_at?'unread':'')+'" data-notification-id="'+esc(n.id)+'"><span class="'+(!n.read_at?'notification-dot':'')+'"></span><span><b>'+esc(n.title)+'</b><p>'+esc(n.message)+'</p><p>'+esc(new Date(n.created_at).toLocaleString())+(n.read_at?' · Read':' · Unread')+'</p></span></button>').join(''):'<p class="mu">You are all caught up. New quote requests and Venus team applications will appear here.</p>')+'</div></section>');
 };
+const renderMessages=root=>{
+  const unread=messages.filter(m=>m.status==='new').length;
+  const filtered=messages.filter(m=>!q||[m.name,m.email,m.message,m.source_path].join(' ').toLowerCase().includes(q));
+  root.innerHTML='<div class="ch"><div><h1>Messages</h1><div class="mu">'+unread+' unread · Visitor enquiries</div></div><span class="sp"></span><button class="b" id="refresh-messages" type="button">Refresh</button></div>'+
+    (!messagesReady?'<div class="admin-note">The visitor messages table is not available. Apply the visitor messaging migration to enable the inbox.</div>':
+    (filtered.length?'<section class="visitor-message-list">'+filtered.map(m=>{
+      const mailto='mailto:'+encodeURIComponent(m.email)+'?subject='+encodeURIComponent('Re: Your message to Venus')+'&body='+encodeURIComponent('Hi '+m.name+',\n\nThank you for getting in touch with Venus.\n\nJark Pruden\nFounder & CEO, Venus');
+      const actions=m.status==='new'?'<button class="b" type="button" data-message-id="'+esc(m.id)+'" data-message-status="read">Mark as read</button><button class="b" type="button" data-message-id="'+esc(m.id)+'" data-message-status="archived">Archive</button>':m.status==='archived'?'<button class="b" type="button" data-message-id="'+esc(m.id)+'" data-message-status="new">Restore</button>':'<button class="b" type="button" data-message-id="'+esc(m.id)+'" data-message-status="archived">Archive</button>';
+      return '<article class="cd visitor-message-card '+(m.status==='new'?'unread':'')+'"><div class="ch"><div><b>'+esc(m.name)+'</b><div class="mu">'+esc(m.email)+' · '+esc(new Date(m.created_at).toLocaleString())+'</div></div><span class="sp"></span><span class="visitor-message-status">'+esc(m.status)+'</span></div><p class="visitor-message-body">'+esc(m.message)+'</p><p class="mu visitor-message-source">Sent from '+esc(m.source_path||'/')+'</p><div class="admin-actions"><a class="b p visitor-message-reply" href="'+mailto+'">Reply by email</a>'+actions+'</div></article>';
+    }).join('')+'</section>':'<section class="cd"><p class="mu">'+(messages.length?'No messages match your search.':'No visitor messages yet. New enquiries sent through Chat with Pruden will appear here.')+'</p></section>'));
+};
+$('#q').addEventListener('input',()=>{if(sec==='messages')renderMessages($('#v'))});
 const renderProfile=root=>{
   const name=[adminProfile.first_name,adminProfile.last_name].filter(Boolean).join(' ');
   root.innerHTML='<div><h1>My profile</h1><p class="mu">Administrator account details</p></div><section class="cd"><form class="admin-form" id="admin-profile-form"><label>First name<input name="first_name" maxlength="80" required value="'+esc(adminProfile.first_name||'')+'"></label><label>Last name<input name="last_name" maxlength="80" required value="'+esc(adminProfile.last_name||'')+'"></label><label>Email address<input type="email" readonly value="'+esc(adminUser.email||'')+'"></label><label>Access level<input readonly value="Administrator"></label><div class="admin-actions"><button class="b p" type="submit">Save profile</button><button class="b" type="button" id="admin-signout">Sign out</button></div><p class="mu" id="admin-profile-message" role="status"></p></form></section>';
@@ -102,12 +119,14 @@ const renderSettings=root=>{
   const form=$('#admin-preferences-form');form.elements.theme.value=preferences.theme;form.elements.default_range.value=preferences.default_range;form.elements.compact_mode.checked=!!preferences.compact_mode;
   form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector('button[type=submit]'),message=$('#admin-preferences-message');if(!preferencesReady){message.textContent='Apply the admin preferences migration before saving.';return}button.disabled=true;const next={theme:form.elements.theme.value,default_range:form.elements.default_range.value,compact_mode:form.elements.compact_mode.checked};const {error}=await sb.from('admin_preferences').upsert({user_id:adminUser.id,preferences:next},{onConflict:'user_id'});button.disabled=false;if(error){message.textContent='Could not save preferences: '+error.message;return}preferences=next;applyPreferences();message.textContent='Preferences saved.'};
 };
-window.VENUS_ADMIN_RENDER=(section,root)=>{if(section==='notifications'){renderNotifications(root);return true}if(section==='profile'){renderProfile(root);return true}if(section==='settings'){renderSettings(root);return true}return false};
+window.VENUS_ADMIN_RENDER=(section,root)=>{if(section==='notifications'){renderNotifications(root);return true}if(section==='messages'){renderMessages(root);return true}if(section==='profile'){renderProfile(root);return true}if(section==='settings'){renderSettings(root);return true}return false};
 document.addEventListener('click',async e=>{
+  const refresh=e.target.closest('#refresh-messages');if(refresh){refresh.disabled=true;await load();toast('Inbox refreshed');return}
+  const messageAction=e.target.closest('[data-message-status]');if(messageAction){const row=messages.find(m=>m.id===messageAction.dataset.messageId);if(!row)return;messageAction.disabled=true;const next=messageAction.dataset.messageStatus;const {error}=await sb.from('visitor_messages').update({status:next}).eq('id',row.id);if(error){toast('Could not update message status');messageAction.disabled=false;return}row.status=next;updateMessageIndicators();renderMessages($('#v'));return}
   const all=e.target.closest('#mark-all-read');if(all){if(!notificationsReady)return;all.disabled=true;const {error}=await sb.from('admin_notifications').update({read_at:new Date().toISOString()}).eq('admin_user_id',adminUser.id).is('read_at',null);if(error){toast('Could not mark notifications as read');all.disabled=false;return}notifications=notifications.map(n=>({...n,read_at:n.read_at||new Date().toISOString()}));updateNotificationIndicators();view();return}
   const item=e.target.closest('[data-notification-id]');if(!item||!notificationsReady)return;const note=notifications.find(n=>n.id===item.dataset.notificationId);if(!note)return;
   if(!note.read_at){const readAt=new Date().toISOString(),{error}=await sb.from('admin_notifications').update({read_at:readAt}).eq('id',note.id).eq('admin_user_id',adminUser.id);if(error){toast('Could not update notification');return}note.read_at=readAt;updateNotificationIndicators()}
-  if(note.entity_type==='quote_request')window.VENUS_ADMIN_NAVIGATE?.('quotes');else if(note.entity_type==='team_application')window.VENUS_ADMIN_NAVIGATE?.('team-applications');else view();
+  if(note.entity_type==='quote_request')window.VENUS_ADMIN_NAVIGATE?.('quotes');else if(note.entity_type==='team_application')window.VENUS_ADMIN_NAVIGATE?.('team-applications');else if(note.entity_type==='visitor_message')window.VENUS_ADMIN_NAVIGATE?.('messages');else view();
 });
 
 (async()=>{
