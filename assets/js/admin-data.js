@@ -34,7 +34,7 @@ async function load(){
   pay=p.data;
   D.contracts.r=c.data.map((x,i)=>({_i:i,_id:x.id,id:x.id.slice(0,8).toUpperCase(),client:nm(x.client),freelancer:nm(x.freelancer),status:x.status,date:String(x.created_at).slice(0,10),amount:x.amount_kes}));
   D.jobs.r=j.data.map((x,i)=>({_i:i,_id:x.id,title:x.title,client:nm(x.client),budget:x.budget_kes,proposals:one(x.proposals)?.count??0,status:x.status}));
-  D.freelancers.r=f.data.map((x,i)=>{const p=one(x.freelancer_profiles)||{};return {_i:i,_id:x.id,name:nm(x),skill:(p.skills||[]).join(', ')||p.headline||'—',country:p.location||'—',rate:p.hourly_rate_kes==null?'—':M(p.hourly_rate_kes),status:state(x.account_status)}}));
+  D.freelancers.r=f.data.map((x,i)=>{const p=one(x.freelancer_profiles)||{};return {_i:i,_id:x.id,name:nm(x),skill:(p.skills||[]).join(', ')||p.headline||'—',country:p.location||'—',rate:p.hourly_rate_kes==null?'—':M(p.hourly_rate_kes),status:state(x.account_status)}});
   D.clients.r=cl.data.map((x,i)=>{const p=one(x.client_profiles)||{},s=state(x.account_status);return {_i:i,_id:x.id,name:nm(x),company:p.company_name||'—',industry:p.industry||'—',location:p.location||'—',status:s==='verified'?'active':s}});
   const [q,t,v]=await Promise.all([
     sb.from('quote_requests').select('id,name,email,phone,service,budget_range,status,created_at').order('created_at',{ascending:false}).limit(500),
