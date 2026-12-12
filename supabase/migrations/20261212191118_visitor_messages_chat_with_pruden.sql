@@ -17,7 +17,7 @@ create table public.visitor_messages (
   name text not null check (char_length(btrim(name)) between 2 and 120),
   email text not null check (
     char_length(email) <= 254
-    and email ~* '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$'
+    and email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'
   ),
   message text not null check (char_length(btrim(message)) between 20 and 3000),
   source_path text not null default '/'
