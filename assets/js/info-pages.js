@@ -78,7 +78,7 @@ const syncInformationPageAuth=async()=>{
         img.src=picture;img.alt="";img.referrerPolicy="no-referrer";img.loading="lazy";
         link.appendChild(img);
       }else{
-        link.textContent=label.split(/\\s+/).slice(0,2).map(part=>part[0]).join("").toUpperCase();
+        link.textContent=label.split(/\s+/).slice(0,2).map(part=>part[0]).join("").toUpperCase();
       }
       link.setAttribute("aria-label","Open your Venus profile");
       link.title="Your profile";
@@ -113,4 +113,5 @@ const syncInformationPageAuth=async()=>{
   }
 };
 void syncInformationPageAuth();
-\n})();
+
+})();
