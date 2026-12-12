@@ -9,7 +9,7 @@ const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelecto
 const M=v=>'KES '+Math.round(v).toLocaleString('en-US');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2200)};
-const ST={active:'ok',pending:'wn',completed:'mu2',disputed:'er',verified:'ok',suspended:'er',open:'ok',closed:'mu2',draft:'wn'};
+const ST={active:'ok',pending:'wn',completed:'mu2',disputed:'er',cancelled:'mu2',verified:'ok',suspended:'er',open:'ok',closed:'mu2',draft:'wn'};
 /* Placeholder rows; admin-data.js replaces them with live Supabase data after the admin check. */
 const mk=(c,rows)=>rows.map((a,i)=>Object.fromEntries([['_i',i],...c.map((x,j)=>[x[0],a[j]])]));
 const C1=[['id','Contract'],['client','Client'],['freelancer','Freelancer'],['status','Status'],['date','Date'],['amount','Amount']],
@@ -39,20 +39,21 @@ function tbl(){const d=D[sec==='overview'?'contracts':sec];let r=d.r.filter(x=>!
 if(sort.k)r=[...r].sort((a,b)=>(a[sort.k]>b[sort.k]?1:-1)*sort.d);const P=6,pn=Math.max(1,Math.ceil(r.length/P));pg=Math.min(pg,pn-1);const v=r.slice(pg*P,pg*P+P);
 $('#cnt').textContent=r.length+' records';
 $('#tb').innerHTML=`<div class="tw"><table><caption class="sc"></caption><thead><tr>${d.c.map(c=>`<th scope="col"><button data-s="${c[0]}">${c[1]}${sort.k==c[0]?(sort.d>0?' ↑':' ↓'):''}</button></th>`).join('')}</tr></thead><tbody>${v.map(x=>`<tr>${d.c.map(([k])=>k=='status'?`<td><select class="p ${ST[x.status]}" data-i="${x._i}" aria-label="Status">${d.s.map(o=>`<option ${o==x.status?'selected':''}>${o}</option>`).join('')}</select></td>`:['amount','budget','spend'].includes(k)?`<td class="n">${M(x[k])}</td>`:k=='doc'?(x.doc?`<td><button class="b" data-doc="${esc(x.doc)}">View ID</button></td>`:'<td>—</td>'):k=='rate'?`<td>${esc(x[k])}</td>`:`<td>${esc(x[k])}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="9" class="mu" style="text-align:center;padding:28px">No records match “${esc(q)}”.</td></tr>`}</tbody></table></div><div class="pg"><span>${r.length?pg*P+1:0}–${Math.min(r.length,pg*P+P)} of ${r.length}</span><div><button class="b" data-p="-1" ${pg<1?'disabled':''} aria-label="Previous page">‹</button>${pg+1}/${pn}<button class="b" data-p="1" ${pg>=pn-1?'disabled':''} aria-label="Next page">›</button></div></div>`}
-function view(){const v=$('#v'),n=NAV.find(x=>x[0]==sec)[2];$('#bc').textContent='Venus / '+n;$$('.ni').forEach(b=>b.classList.toggle('on',b.dataset.n==sec));
+function view(){const v=$('#v'),n=(NAV.find(x=>x[0]==sec)||['','',sec])[2];$('#bc').textContent='Venus / '+n;document.querySelectorAll('.ni').forEach(b=>b.classList.toggle('on',b.dataset.n==sec));if(window.VENUS_ADMIN_RENDER&&window.VENUS_ADMIN_RENDER(sec,v))return;
 if(sec=='settings'){v.innerHTML=`<h1>Settings</h1><section class="cd"><form class="fm" id="sf"><label>Platform fee (%)<input type="number" value="10" min="0" max="50"></label><label>Support email<input type="email" value="support@venus.app"></label><label class="tg"><input type="checkbox" checked>Require freelancer verification</label><label class="tg"><input type="checkbox" checked>Hold payments in escrow</label><label class="tg"><input type="checkbox">Maintenance mode</label><button class="b p" style="width:140px">Save changes</button></form></section>`;$('#sf').onsubmit=e=>{e.preventDefault();toast('Settings saved (connect your backend to persist)')};return}
-v.innerHTML=(sec=='overview'?over():`<h1>${n}</h1>`)+`<section class="cd"><div class="ch"><h2>${sec=='overview'?'Recent contracts':n}</h2><span class="mu" id="cnt"></span><span class="sp"></span><button class="b" id="ex">Export CSV</button><button class="b p" id="nw">+ New</button></div><div id="tb"></div></section>`;tbl();
+v.innerHTML=(sec=='overview'?over():`<h1>${n}</h1>`)+`<section class="cd"><div class="ch"><h2>${sec=='overview'?'Recent contracts':n}</h2><span class="mu" id="cnt"></span><span class="sp"></span><button class="b" id="ex">Export CSV</button></div><div id="tb"></div></section>`;tbl();
 if(sec=='overview'){const sv=$('#sv');sv.onpointermove=chart;sv.onpointerleave=()=>{$('#cr').style.display='none';$('#tp').style.display='none'}}}
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
 if(t.dataset.n){sec=t.dataset.n;q='';$('#q').value='';sort={k:null,d:1};pg=0;view();$('#sb').classList.remove('o');$('#sc').classList.remove('on')}
 else if(t.dataset.r){rng=t.dataset.r;view()}else if(t.dataset.s){sort={k:t.dataset.s,d:sort.k==t.dataset.s?-sort.d:1};tbl()}
-else if(t.dataset.p){pg+=+t.dataset.p;tbl()}else if(t.id=='nw')toast('Connect your backend to create records')
-else if(t.id=='bl')toast('3 new items need review: 1 dispute, 2 pending approvals')
-else if(t.id=='ex'){const d=D[sec=='overview'?'contracts':sec],csv=[d.c.map(c=>c[1]),...d.r.map(x=>d.c.map(c=>x[c[0]]))].map(r=>r.join(',')).join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=d.t+'.csv';a.click()}});
-document.addEventListener('change',e=>{if(e.target.dataset.i!==undefined){const d=D[sec=='overview'?'contracts':sec];d.r[+e.target.dataset.i].status=e.target.value;tbl();toast('Status updated to '+e.target.value)}});
-$('#q').oninput=e=>{q=e.target.value.toLowerCase();pg=0;if(sec=='settings'){sec='overview';view()}else tbl()};
+else if(t.dataset.p){pg+=+t.dataset.p;tbl()}else if(t.id=='bl')window.VENUS_ADMIN_NAVIGATE?.('notifications')
+else if(t.id=='ex'){const d=D[sec=='overview'?'contracts':sec],csv=[d.c.map(c=>c[1]),...d.r.map(x=>d.c.map(c=>x[c[0]]))].map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=d.t+'.csv';a.click()}});
+// Status changes are persisted by admin-data.js only after Supabase confirms them.
+$('#q').oninput=e=>{q=e.target.value.toLowerCase();pg=0;if(['settings','profile','notifications'].includes(sec)){view()}else if(D[sec]||sec==='overview')tbl()};
 document.addEventListener('keydown',e=>{if(e.key=='/'&&!/INPUT|SELECT/.test(e.target.tagName)){e.preventDefault();$('#q').focus()}if(e.key=='Escape'){$('#sb').classList.remove('o');$('#sc').classList.remove('on')}});
 $('#bm').onclick=()=>{$('#sb').classList.add('o');$('#sc').classList.add('on')};$('#sc').onclick=()=>{$('#sb').classList.remove('o');$('#sc').classList.remove('on')};
 $('#cl').onclick=()=>$('#sb').classList.toggle('c');
+window.VENUS_ADMIN_NAVIGATE=(next)=>{if(!NAV.some(n=>n[0]===next))return;sec=next;q='';$('#q').value='';sort={k:null,d:1};pg=0;view();$('#sb').classList.remove('o');$('#sc').classList.remove('on')};
+$('#admin-profile-link').onclick=()=>window.VENUS_ADMIN_NAVIGATE?.('profile');
 view();
 
