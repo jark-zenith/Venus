@@ -15,6 +15,7 @@ $('#nv').innerHTML=NAV.map(n=>`<button class="ni" data-n="${n[0]}"><span>${n[1]}
 D.quotes={t:'Quote requests',s:['new','contacted','quoted','won','lost'],c:[['date','Received'],['name','Name'],['service','Service'],['budget','Budget'],['contact','Contact'],['status','Status']],r:[]};
 D.teamApplications={t:'Team applications',s:['pending','approved','rejected'],c:[['date','Applied'],['name','Name'],['email','Email'],['status','Status']],r:[]};
 D['team-applications']=D.teamApplications;
+D.contracts.s=['pending','active','completed','disputed','cancelled'];
 D.clients.c=[['name','Client'],['company','Company'],['industry','Industry'],['location','Location'],['status','Status']];
 D.verifications={t:'Verifications',s:['pending','verified','rejected'],c:[['name','Freelancer'],['phone','Phone'],['county','County'],['experience','Experience'],['doc','ID document'],['status','Status']],r:[]};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-doc]');if(!b)return;
