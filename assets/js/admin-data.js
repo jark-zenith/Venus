@@ -10,10 +10,12 @@ const gate=(title,msg)=>{const m=document.createElement('main');m.style.cssText=
 const nm=p=>p?[p.first_name,p.last_name].filter(Boolean).join(' ')||'—':'—';
 const one=a=>Array.isArray(a)?a[0]:a;
 const state=a=>{const s=one(a);return !s?'pending':s.is_suspended?'suspended':s.verification_status==='verified'?'verified':'pending'};
-NAV.splice(NAV.length-1,0,['quotes','📨','Quote requests'],['team-applications','👥','Team applications'],['verifications','✅','Verifications']);
+NAV.splice(NAV.length-1,0,['quotes','📨','Quote requests'],['team-applications','👥','Team applications'],['verifications','✅','Verifications'],['notifications','🔔','Notifications'],['profile','👤','My profile']);
 $('#nv').innerHTML=NAV.map(n=>`<button class="ni" data-n="${n[0]}"><span>${n[1]}</span><span class="lb">${n[2]}</span></button>`).join('');
 D.quotes={t:'Quote requests',s:['new','contacted','quoted','won','lost'],c:[['date','Received'],['name','Name'],['service','Service'],['budget','Budget'],['contact','Contact'],['status','Status']],r:[]};
 D.teamApplications={t:'Team applications',s:['pending','approved','rejected'],c:[['date','Applied'],['name','Name'],['email','Email'],['status','Status']],r:[]};
+D['team-applications']=D.teamApplications;
+D.clients.c=[['name','Client'],['company','Company'],['industry','Industry'],['location','Location'],['status','Status']];
 D.verifications={t:'Verifications',s:['pending','verified','rejected'],c:[['name','Freelancer'],['phone','Phone'],['county','County'],['experience','Experience'],['doc','ID document'],['status','Status']],r:[]};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-doc]');if(!b)return;
   const {data,error}=await sb.storage.from('verification-docs').createSignedUrl(b.dataset.doc,60);
@@ -24,15 +26,15 @@ async function load(){
   const [c,j,f,cl,p]=await Promise.all([
     sb.from('contracts').select('id,status,amount_kes,created_at,client:profiles!contracts_client_id_fkey(first_name,last_name),freelancer:profiles!contracts_freelancer_id_fkey(first_name,last_name)').order('created_at',{ascending:false}).limit(500),
     sb.from('jobs').select('id,title,budget_kes,status,client:profiles!jobs_client_id_fkey(first_name,last_name),proposals(count)').order('created_at',{ascending:false}).limit(500),
-    sb.from('profiles').select(prof).eq('account_type','freelancer').limit(500),
-    sb.from('profiles').select(prof).eq('account_type','client').limit(500),
+    sb.from('profiles').select(prof+',freelancer_profiles(headline,location,hourly_rate_kes,skills,years_experience)').eq('account_type','freelancer').limit(500),
+    sb.from('profiles').select(prof+',client_profiles(company_name,industry,location)').eq('account_type','client').limit(500),
     sb.from('payments').select('amount_kes,created_at').eq('status','succeeded').limit(5000)]);
   for(const r of [c,j,f,cl,p])if(r.error)throw r.error;
   pay=p.data;
   D.contracts.r=c.data.map((x,i)=>({_i:i,_id:x.id,id:x.id.slice(0,8).toUpperCase(),client:nm(x.client),freelancer:nm(x.freelancer),status:x.status,date:String(x.created_at).slice(0,10),amount:x.amount_kes}));
   D.jobs.r=j.data.map((x,i)=>({_i:i,_id:x.id,title:x.title,client:nm(x.client),budget:x.budget_kes,proposals:one(x.proposals)?.count??0,status:x.status}));
-  D.freelancers.r=f.data.map((x,i)=>({_i:i,_id:x.id,name:nm(x),skill:'—',country:'—',rate:'—',status:state(x.account_status)}));
-  D.clients.r=cl.data.map((x,i)=>{const s=state(x.account_status);return {_i:i,_id:x.id,name:nm(x),email:'—',spend:0,status:s==='verified'?'active':s}});
+  D.freelancers.r=f.data.map((x,i)=>{const p=one(x.freelancer_profiles)||{};return {_i:i,_id:x.id,name:nm(x),skill:(p.skills||[]).join(', ')||p.headline||'—',country:p.location||'—',rate:p.hourly_rate_kes==null?'—':M(p.hourly_rate_kes),status:state(x.account_status)}}));
+  D.clients.r=cl.data.map((x,i)=>{const p=one(x.client_profiles)||{},s=state(x.account_status);return {_i:i,_id:x.id,name:nm(x),company:p.company_name||'—',industry:p.industry||'—',location:p.location||'—',status:s==='verified'?'active':s}});
   const [q,t,v]=await Promise.all([
     sb.from('quote_requests').select('id,name,email,phone,service,budget_range,status,created_at').order('created_at',{ascending:false}).limit(500),
     sb.from('venus_team_applications').select('user_id,first_name,last_name,email,status,submitted_at').order('submitted_at',{ascending:false}).limit(500),
@@ -41,6 +43,18 @@ async function load(){
   D.quotes.r=q.data.map((x,i)=>({_i:i,_id:x.id,date:String(x.created_at).slice(0,10),name:x.name,service:x.service,budget:x.budget_range||'—',contact:x.email+(x.phone?' · '+x.phone:''),status:x.status}));
   D.teamApplications.r=t.data.map((x,i)=>({_i:i,_id:x.user_id,date:String(x.submitted_at).slice(0,10),name:[x.first_name,x.last_name].filter(Boolean).join(' '),email:x.email,status:x.status}));
   D.verifications.r=v.data.map((x,i)=>({_i:i,_id:x.user_id,name:nm(x.profiles),phone:x.phone,county:x.county,experience:String(x.experience_summary).slice(0,80),doc:x.id_document_path,status:one(x.profiles?.account_status)?.verification_status||'pending'}));
+  const [notesResult,prefsResult]=await Promise.all([
+    sb.from('admin_notifications').select('id,event_type,title,message,entity_type,entity_id,created_at,read_at').eq('admin_user_id',adminUser.id).order('created_at',{ascending:false}).limit(100),
+    sb.from('admin_preferences').select('preferences').eq('user_id',adminUser.id).maybeSingle()
+  ]);
+  const missingTable=e=>e&&(e.code==='42P01'||e.code==='PGRST205');
+  if(notesResult.error&&!missingTable(notesResult.error))throw notesResult.error;
+  if(prefsResult.error&&!missingTable(prefsResult.error))throw prefsResult.error;
+  notificationsReady=!notesResult.error;preferencesReady=!prefsResult.error;
+  notifications=notesResult.data||[];
+  preferences={...defaultPreferences,...(prefsResult.data?.preferences||{})};
+  applyPreferences();
+  updateNotificationIndicators();
   view();
 }
 ser=r=>{const n=RG[r][0],out=Array(n).fill(0),now=new Date(),t0=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
@@ -59,14 +73,52 @@ document.addEventListener('change',async e=>{
   else if(sec==='team-applications')res=await sb.from('venus_team_applications').update({status:v,reviewed_at:new Date().toISOString(),reviewed_by:(await sb.auth.getUser()).data.user?.id||null}).eq('user_id',row._id);
   else if(sec==='verifications')res=await sb.from('account_status').update({verification_status:v,review_note:v==='rejected'?(window.prompt('Reason shown to the freelancer (optional):')||null):null}).eq('user_id',row._id);
   else res=await sb.from('account_status').update(v==='suspended'?{is_suspended:true}:{is_suspended:false,verification_status:v==='pending'?'pending':'verified'}).eq('user_id',row._id);
-  if(res.error){toast('Update failed: '+res.error.message);await load()}
+  if(res.error){toast('Update failed: '+res.error.message);await load();return}
+  row.status=v;tbl();toast('Status updated successfully');
 });
+
+let adminUser=null,adminProfile={},notifications=[],notificationsReady=false,preferencesReady=false;
+const defaultPreferences={theme:'system',compact_mode:false,default_range:'30d'};
+let preferences={...defaultPreferences};
+const missingTable=e=>e&&(e.code==='42P01'||e.code==='PGRST205');
+const applyPreferences=()=>{if(preferences.theme==='system')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=preferences.theme;document.body.classList.toggle('compact-admin',!!preferences.compact_mode);if(['7d','30d','90d','12m'].includes(preferences.default_range))rng=preferences.default_range};
+const updateNotificationIndicators=()=>{const count=notifications.filter(n=>!n.read_at).length,dot=$('#notification-dot'),bell=$('#bl');if(dot)dot.style.display=count?'block':'none';if(bell)bell.setAttribute('aria-label',count?('Notifications, '+count+' unread'):'Notifications');const nav=$('[data-n="notifications"]');if(nav){const label=$('.lb',nav);if(label)label.textContent=count?'Notifications ('+count+')':'Notifications'}};
+const renderNotifications=root=>{
+  const unread=notifications.filter(n=>!n.read_at).length;
+  root.innerHTML='<div class="ch"><div><h1>Notifications</h1><div class="mu">'+unread+' unread · In-app admin activity</div></div><span class="sp"></span><button class="b" id="mark-all-read" '+(!unread?'disabled':'')+'>Mark all as read</button></div>'+
+  (!notificationsReady?'<div class="admin-note">Notifications are waiting for the admin notifications database migration. The dashboard remains available.</div>':
+  '<section class="cd"><div class="notification-list">'+(notifications.length?notifications.map(n=>'<button class="notification-row '+(!n.read_at?'unread':'')+'" data-notification-id="'+esc(n.id)+'"><span class="'+(!n.read_at?'notification-dot':'')+'"></span><span><b>'+esc(n.title)+'</b><p>'+esc(n.message)+'</p><p>'+esc(new Date(n.created_at).toLocaleString())+(n.read_at?' · Read':' · Unread')+'</p></span></button>').join(''):'<p class="mu">You are all caught up. New quote requests and Venus team applications will appear here.</p>')+'</div></section>');
+};
+const renderProfile=root=>{
+  const name=[adminProfile.first_name,adminProfile.last_name].filter(Boolean).join(' ');
+  root.innerHTML='<div><h1>My profile</h1><p class="mu">Administrator account details</p></div><section class="cd"><form class="admin-form" id="admin-profile-form"><label>First name<input name="first_name" maxlength="80" required value="'+esc(adminProfile.first_name||'')+'"></label><label>Last name<input name="last_name" maxlength="80" required value="'+esc(adminProfile.last_name||'')+'"></label><label>Email address<input type="email" readonly value="'+esc(adminUser.email||'')+'"></label><label>Access level<input readonly value="Administrator"></label><div class="admin-actions"><button class="b p" type="submit">Save profile</button><button class="b" type="button" id="admin-signout">Sign out</button></div><p class="mu" id="admin-profile-message" role="status"></p></form></section>';
+  $('#admin-profile-form').onsubmit=async e=>{e.preventDefault();const form=e.currentTarget,button=form.querySelector('button[type=submit]'),message=$('#admin-profile-message');button.disabled=true;message.textContent='Saving…';const first=form.elements.first_name.value.trim(),last=form.elements.last_name.value.trim();const {data,error}=await sb.from('profiles').update({first_name:first,last_name:last}).eq('id',adminUser.id).select('first_name,last_name').single();button.disabled=false;if(error){message.textContent='Could not save profile: '+error.message;return}adminProfile=data;$('#admin-name').textContent=first+' '+last;$('#admin-avatar').textContent=(first[0]+last[0]).toUpperCase();message.textContent='Profile saved.'};
+  $('#admin-signout').onclick=async()=>{const {error}=await sb.auth.signOut();if(error){toast('Could not sign out: '+error.message);return}location.replace('/')};
+};
+const renderSettings=root=>{
+  root.innerHTML='<div><h1>Settings</h1><p class="mu">Personal dashboard preferences. Payment, escrow and platform-wide controls are intentionally not exposed here.</p></div><section class="cd"><form class="admin-form" id="admin-preferences-form"><label>Colour theme<select name="theme"><option value="system">Use device setting</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Default dashboard date range<select name="default_range"><option value="7d">Last 7 days</option><option value="30d">Last 30 days</option><option value="90d">Last 90 days</option><option value="12m">Last 12 months</option></select></label><label class="inline"><input type="checkbox" name="compact_mode">Use compact tables</label><div class="admin-actions"><button class="b p" type="submit">Save preferences</button></div><p class="mu" id="admin-preferences-message" role="status"></p></form></section>'+(preferencesReady?'':'<div class="admin-note">Preference storage is waiting for the admin preferences database migration.</div>');
+  const form=$('#admin-preferences-form');form.elements.theme.value=preferences.theme;form.elements.default_range.value=preferences.default_range;form.elements.compact_mode.checked=!!preferences.compact_mode;
+  form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector('button[type=submit]'),message=$('#admin-preferences-message');if(!preferencesReady){message.textContent='Apply the admin preferences migration before saving.';return}button.disabled=true;const next={theme:form.elements.theme.value,default_range:form.elements.default_range.value,compact_mode:form.elements.compact_mode.checked};const {error}=await sb.from('admin_preferences').upsert({user_id:adminUser.id,preferences:next},{onConflict:'user_id'});button.disabled=false;if(error){message.textContent='Could not save preferences: '+error.message;return}preferences=next;applyPreferences();message.textContent='Preferences saved.'};
+};
+window.VENUS_ADMIN_RENDER=(section,root)=>{if(section==='notifications'){renderNotifications(root);return true}if(section==='profile'){renderProfile(root);return true}if(section==='settings'){renderSettings(root);return true}return false};
+document.addEventListener('click',async e=>{
+  const all=e.target.closest('#mark-all-read');if(all){if(!notificationsReady)return;all.disabled=true;const {error}=await sb.from('admin_notifications').update({read_at:new Date().toISOString()}).eq('admin_user_id',adminUser.id).is('read_at',null);if(error){toast('Could not mark notifications as read');all.disabled=false;return}notifications=notifications.map(n=>({...n,read_at:n.read_at||new Date().toISOString()}));updateNotificationIndicators();view();return}
+  const item=e.target.closest('[data-notification-id]');if(!item||!notificationsReady)return;const note=notifications.find(n=>n.id===item.dataset.notificationId);if(!note)return;
+  if(!note.read_at){const readAt=new Date().toISOString(),{error}=await sb.from('admin_notifications').update({read_at:readAt}).eq('id',note.id).eq('admin_user_id',adminUser.id);if(error){toast('Could not update notification');return}note.read_at=readAt;updateNotificationIndicators()}
+  if(note.entity_type==='quote_request')window.VENUS_ADMIN_NAVIGATE?.('quotes');else if(note.entity_type==='team_application')window.VENUS_ADMIN_NAVIGATE?.('team-applications');else view();
+});
+document.addEventListener('click',e=>{if(e.target.closest('#admin-profile-link'))window.VENUS_ADMIN_NAVIGATE?.('profile')});
 (async()=>{
   try{
     const {data:{session}}=await sb.auth.getSession();
     if(!session)return gate('Sign in required','Log in to Venus with an administrator account, then open this page again.');
     const {data:a,error}=await sb.from('admin_users').select('user_id').eq('user_id',session.user.id).maybeSingle();
     if(error||!a)return gate('Access denied','This area is for Venus administrators only.');
+    adminUser=session.user;
+    const {data:profile,error:profileError}=await sb.from('profiles').select('first_name,last_name,account_type').eq('id',adminUser.id).maybeSingle();
+    if(profileError)throw profileError;adminProfile=profile||{};
+    const display=[adminProfile.first_name,adminProfile.last_name].filter(Boolean).join(' ')||adminUser.email||'Administrator';
+    $('#admin-name').textContent=display;$('#admin-avatar').textContent=display.split(/\\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
     await load();show();
   }catch(err){console.error(err);gate('Something went wrong','The dashboard could not load. Please try again.')}
 })();
