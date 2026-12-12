@@ -29,7 +29,7 @@ declare
   v_full_name text := btrim(coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name', ''));
   v_account_type text := lower(coalesce(new.raw_user_meta_data ->> 'account_type', ''));
   v_first_name text := btrim(coalesce(new.raw_user_meta_data ->> 'first_name', new.raw_user_meta_data ->> 'given_name', nullif(split_part(v_full_name, ' ', 1), '')));
-  v_last_name text := btrim(coalesce(new.raw_user_meta_data ->> 'last_name', new.raw_user_meta_data ->> 'family_name', nullif(btrim(regexp_replace(v_full_name, '^\\S+\\s*', '')), '')));
+  v_last_name text := btrim(coalesce(new.raw_user_meta_data ->> 'last_name', new.raw_user_meta_data ->> 'family_name', nullif(btrim(regexp_replace(v_full_name, '^\S+\s*', '')), '')));
 begin
   if v_account_type not in ('client', 'freelancer', 'team_applicant') then
     if v_provider = 'google' and v_account_type = '' then v_account_type := null;
