@@ -22,7 +22,7 @@ const makeGroupLinks=group=>group.links.map(makeLink).join("");
 const header='<header class="site-header"><div class="page-wrap site-nav">'+
 '<a class="venus-logo" href="../#top" aria-label="Venus home"><span class="venus-mark">V<i>✦</i><i>✧</i></span>enus</a>'+
 '<nav class="desktop-nav" aria-label="Main navigation">'+groups.map(group=>'<details class="nav-group"><summary>'+group.title+'</summary><div class="nav-panel">'+makeGroupLinks(group)+'</div></details>').join("")+'</nav>'+
-'<a class="nav-action" href="./digital-solutions.html">Digital Solutions</a><span class="nav-spacer"></span><a class="nav-action" href="../?auth=login">Log in</a><a class="nav-action primary" href="../?auth=signup">Sign up</a>'+
+'<a class="nav-action" href="./digital-solutions.html">Digital Solutions</a><span class="nav-spacer"></span><a class="nav-action" id="venus-login-link" href="../?auth=login">Log in</a><a class="nav-action primary" id="venus-signup-link" href="../?auth=signup">Sign up</a>'+
 '<button class="mobile-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="mobile-nav">☰</button></div>'+
 '<nav class="mobile-nav page-wrap" id="mobile-nav" aria-label="Mobile navigation" hidden>'+
 groups.map(group=>'<details><summary>'+group.title+'</summary>'+makeGroupLinks(group)+'</details>').join("")+
