@@ -17,6 +17,7 @@ D.teamApplications={t:'Team applications',s:['pending','approved','rejected'],c:
 D['team-applications']=D.teamApplications;
 D.contracts.s=['pending','active','completed','disputed','cancelled'];
 D.clients.c=[['name','Client'],['company','Company'],['industry','Industry'],['location','Location'],['status','Status']];
+D.freelancers.c=[['name','Freelancer'],['skill','Skills / headline'],['country','Location'],['rate','Rate/hr'],['status','Status']];
 D.verifications={t:'Verifications',s:['pending','verified','rejected'],c:[['name','Freelancer'],['phone','Phone'],['county','County'],['experience','Experience'],['doc','ID document'],['status','Status']],r:[]};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-doc]');if(!b)return;
   const {data,error}=await sb.storage.from('verification-docs').createSignedUrl(b.dataset.doc,60);
@@ -108,7 +109,7 @@ document.addEventListener('click',async e=>{
   if(!note.read_at){const readAt=new Date().toISOString(),{error}=await sb.from('admin_notifications').update({read_at:readAt}).eq('id',note.id).eq('admin_user_id',adminUser.id);if(error){toast('Could not update notification');return}note.read_at=readAt;updateNotificationIndicators()}
   if(note.entity_type==='quote_request')window.VENUS_ADMIN_NAVIGATE?.('quotes');else if(note.entity_type==='team_application')window.VENUS_ADMIN_NAVIGATE?.('team-applications');else view();
 });
-document.addEventListener('click',e=>{if(e.target.closest('#admin-profile-link'))window.VENUS_ADMIN_NAVIGATE?.('profile')});
+
 (async()=>{
   try{
     const {data:{session}}=await sb.auth.getSession();
