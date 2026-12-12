@@ -8,10 +8,10 @@
 <title>Venus Admin</title>
 <link rel="stylesheet" href="../assets/css/admin.css"></head><body class="pending">
 <div class="app"><aside class="sb" id="sb"><div class="lg"><i>✦</i>Venus</div><nav id="nv"></nav>
-<div class="sf"><span class="av">JP</span><span class="lb" style="flex:1"><b>Jark Pruden</b><br><span class="mu">Admin</span></span><button class="ib cb" id="cl" aria-label="Collapse sidebar">«</button></div></aside>
+<div class="sf"><button class="sf-profile" id="admin-profile-link" type="button"><span class="av" id="admin-avatar">AD</span><span class="lb" style="flex:1"><b id="admin-name">Administrator</b><br><span class="mu">Admin profile</span></span></button><button class="ib cb" id="cl" aria-label="Collapse sidebar">«</button></div></aside>
 <div class="sc" id="sc"></div>
 <div class="mn"><header class="hd"><button class="ib bm" id="bm" aria-label="Open navigation">☰</button><b id="bc">Overview</b><span class="sp"></span>
-<input class="se" id="q" type="search" placeholder="Search (press /)" aria-label="Search"><button class="ib" id="bl" aria-label="Notifications, 3 unread">🔔<i style="position:absolute;top:7px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--acc)"></i></button></header>
+<input class="se" id="q" type="search" placeholder="Search (press /)" aria-label="Search"><button class="ib" id="bl" aria-label="Notifications">🔔<i id="notification-dot" style="display:none;position:absolute;top:7px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--acc)"></i></button></header>
 <main id="v"></main></div></div><div id="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0" integrity="sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5" crossorigin="anonymous"></script>
 <script src="../assets/js/supabase-config.js"></script>
