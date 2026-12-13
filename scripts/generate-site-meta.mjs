@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import path from "node:path";
 
 const outputRoot = path.resolve("dist");
-const fallbackOrigin = "https://venus-work.onrender.com";
+const fallbackOrigin = "https://venuswork.co.ke";
 const configuredOrigin = process.env.SITE_ORIGIN?.trim() || fallbackOrigin;
 
 if (!existsSync(outputRoot)) {
@@ -28,6 +28,62 @@ if (
 }
 
 const siteOrigin = siteUrl.origin;
+
+const serviceNames = [
+  "Website design and development",
+  "Web apps and dashboards",
+  "Android and iOS mobile app development",
+  "E-commerce and M-Pesa and card payment integration",
+  "UI/UX design",
+  "Branding and logo design",
+  "AI chatbots and workflow automation",
+  "Digital marketing and SEO",
+  "Cloud and DevOps",
+  "Cybersecurity",
+  "Networking and IT support"
+];
+
+const organizationSchema = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "@id": siteOrigin + "/#organization",
+  "name": "Venus Digital Solutions",
+  "alternateName": "Venus",
+  "url": siteOrigin + "/",
+  "description": "Kenya-based digital solutions provider offering website design and development, web apps, mobile apps, e-commerce, UI/UX, branding, AI automation, digital marketing and SEO, cloud and DevOps, cybersecurity, networking and IT support.",
+  "areaServed": {
+    "@type": "Country",
+    "name": "Kenya"
+  },
+  "hasOfferCatalog": {
+    "@type": "OfferCatalog",
+    "name": "Venus Digital Solutions services",
+    "itemListElement": serviceNames.map((name) => ({
+      "@type": "Offer",
+      "itemOffered": {
+        "@type": "Service",
+        "name": name,
+        "provider": { "@id": siteOrigin + "/#organization" }
+      }
+    }))
+  }
+};
+
+const organizationSchemaTag = '<script type="application/ld+json" id="venus-organization-schema">' +
+  JSON.stringify(organizationSchema).replace(/</g, "\\u003c") +
+  "</script>";
+
+const websiteSchemaTag = '<script type="application/ld+json" id="venus-website-schema">' +
+  JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": siteOrigin + "/#website",
+    "url": siteOrigin + "/",
+    "name": "Venus Digital Solutions",
+    "publisher": { "@id": siteOrigin + "/#organization" },
+    "inLanguage": "en"
+  }).replace(/</g, "\\u003c") +
+  "</script>";
 
 function listHtmlFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -85,6 +141,19 @@ for (const file of htmlFiles) {
 
   const canonicalUrl = new URL(route, siteOrigin).href;
   let html = readFileSync(file, "utf8");
+
+  html = upsertTag(
+    html,
+    /<script\\b(?=[^>]*\\bid=(["'])venus-organization-schema\\1)[^>]*>[\\s\\S]*?<\\/script>/i,
+    organizationSchemaTag
+  );
+  if (route === "/") {
+    html = upsertTag(
+      html,
+      /<script\\b(?=[^>]*\\bid=(["'])venus-website-schema\\1)[^>]*>[\\s\\S]*?<\\/script>/i,
+      websiteSchemaTag
+    );
+  }
 
   html = upsertTag(
     html,
