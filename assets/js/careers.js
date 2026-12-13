@@ -25,16 +25,8 @@
     return;
   }
 
-  // Supabase's persistent browser session keeps the applicant signed in on this device.
-  // No device fingerprinting or password storage is used.
-  const sb = window.supabase.createClient(config.url, config.publishableKey, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
-      storage: window.localStorage
-    }
-  });
+  // Share Venus's persistent auth client with the rest of the site.
+  const sb = window.getVenusSupabaseClient();
 
   const roles = {
     management: [
