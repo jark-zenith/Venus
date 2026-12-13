@@ -144,13 +144,13 @@ for (const file of htmlFiles) {
 
   html = upsertTag(
     html,
-    /<script\\b(?=[^>]*\\bid=(["'])venus-organization-schema\\1)[^>]*>[\\s\\S]*?<\\/script>/i,
+    /<script\b(?=[^>]*\bid=(["'])venus-organization-schema\1)[^>]*>[\s\S]*?<\/script>/i,
     organizationSchemaTag
   );
   if (route === "/") {
     html = upsertTag(
       html,
-      /<script\\b(?=[^>]*\\bid=(["'])venus-website-schema\\1)[^>]*>[\\s\\S]*?<\\/script>/i,
+      /<script\b(?=[^>]*\bid=(["'])venus-website-schema\1)[^>]*>[\s\S]*?<\/script>/i,
       websiteSchemaTag
     );
   }
