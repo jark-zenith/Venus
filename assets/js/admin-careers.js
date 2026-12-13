@@ -27,7 +27,6 @@
   };
 
   NAV.push(["career-applications", "🗓", "Career applications"]);
-  D["career-applications"] = { t: "Career applications", s: [], c: [], r: [] };
   $("#nv").innerHTML = NAV.map((item) => '<button class="ni" data-n="' + esc(item[0]) + '"><span>' + item[1] + '</span><span class="lb">' + esc(item[2]) + '</span></button>').join("");
 
   const previousRenderer = window.VENUS_ADMIN_RENDER;
@@ -39,9 +38,15 @@
     return previousRenderer ? previousRenderer(section, root) : false;
   };
 
-  $("#q").addEventListener("input", () => {
-    if (sec === "career-applications") void render($("#v"));
-  });
+  const searchInput = $("#q");
+  const previousSearchHandler = searchInput.oninput;
+  searchInput.oninput = function (event) {
+    if (sec === "career-applications") {
+      void render($("#v"));
+      return;
+    }
+    if (previousSearchHandler) previousSearchHandler.call(this, event);
+  };
 
   async function render(root) {
     root.innerHTML = '<div class="ch"><div><h1>Career applications</h1><div class="mu">Applications, founder meeting requests and compensation expectations.</div></div><span class="sp"></span><button class="b" id="career-refresh" type="button">Refresh</button></div><div class="cd"><p class="mu">Loading career applications…</p></div>';
