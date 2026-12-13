@@ -19,6 +19,8 @@
   const dateField = applicationForm.elements.meeting_date;
   const timeField = applicationForm.elements.meeting_time;
   const applyButton = document.getElementById("careers-apply-submit");
+  const computerOwnership = applicationForm.elements.computer_ownership_acknowledgement;
+  const computerOwnershipPrefix = "Computer ownership: Applicant confirms personal ownership of a laptop or desktop computer.\n\n";
 
   if (!config?.url || !config?.publishableKey || !window.supabase?.createClient) {
     showMessage("The Venus careers service could not be loaded. Please refresh or contact Venus support.");
@@ -223,6 +225,11 @@
       showMessage("Sign in to your Venus account before applying.", true);
       return;
     }
+    if (!computerOwnership.checked) {
+      showMessage("Please confirm that you personally own a laptop or desktop computer before applying.", true);
+      computerOwnership.focus();
+      return;
+    }
     if (roleType.value === "management" && !managementConsent.querySelector("input").checked) {
       showMessage("Please acknowledge the unpaid early-stage management collaboration terms.", true);
       return;
@@ -253,7 +260,7 @@
       application_type: roleType.value,
       role_slug: selectedRole[0],
       role_title: selectedRole[1],
-      experience_summary: String(data.get("experience_summary") || "").trim(),
+      experience_summary: computerOwnershipPrefix + String(data.get("experience_summary") || "").trim(),
       portfolio_url: portfolio || null,
       expected_compensation: String(data.get("expected_compensation") || "").trim() || null,
       preferred_meeting_at: localMeeting.toISOString(),
@@ -365,6 +372,21 @@
     signedInSection.hidden = true;
     setAuthMode("login");
     showMessage("You have signed out of Venus.");
+  });
+
+  document.querySelectorAll("[data-career-role]").forEach((button) => {
+    button.addEventListener("click", () => {
+      roleType.value = button.dataset.careerType;
+      updateRoleOptions();
+      roleSelect.value = button.dataset.careerRole;
+      document.getElementById("careers-portal").scrollIntoView({ behavior: "smooth", block: "start" });
+      if (!currentUser) {
+        setAuthMode("signup");
+        showMessage("Create or sign in to your Venus account, then complete your application for the selected role.");
+      } else {
+        applicationForm.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
   });
 
   roleType.addEventListener("change", updateRoleOptions);
