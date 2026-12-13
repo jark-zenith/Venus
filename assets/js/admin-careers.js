@@ -63,13 +63,16 @@
     ].join(" ").toLowerCase().includes(query));
     const cards = rows.map((item) => {
       const name = [item.profiles?.first_name, item.profiles?.last_name].filter(Boolean).join(" ") || "Venus applicant";
+      const eligibilityConfirmed = String(item.experience_summary || "").startsWith("Computer ownership: Applicant confirms personal ownership of a laptop or desktop computer.\n\n");
+      const experienceText = eligibilityConfirmed ? item.experience_summary.slice(92) : item.experience_summary;
       const meetingTime = item.meeting_status === "confirmed" || item.meeting_status === "completed"
         ? item.confirmed_meeting_at : item.preferred_meeting_at;
       const editTime = item.meeting_status === "confirmed" || item.meeting_status === "completed"
         ? item.confirmed_meeting_at : item.preferred_meeting_at;
       return '<article class="cd" style="display:grid;gap:12px" data-career-card="' + esc(item.id) + '">' +
         '<div class="ch"><div><h2>' + esc(item.role_title) + '</h2><div class="mu">' + esc(name) + ' · ' + esc(item.applicant_email) + '</div><div class="mu">Submitted ' + esc(new Date(item.submitted_at).toLocaleString()) + ' · ' + esc(label(item.application_type)) + '</div></div><span class="sp"></span><span class="career-status-pill">' + esc(label(item.application_status)) + '</span></div>' +
-        '<div><b>Experience</b><p style="white-space:pre-wrap;margin:5px 0">' + esc(item.experience_summary) + '</p></div>' +
+        '<p><b>Computer ownership:</b> ' + (eligibilityConfirmed ? 'Confirmed at application submission' : 'Not recorded on this application') + '</p>' +
+        '<div><b>Experience</b><p style="white-space:pre-wrap;margin:5px 0">' + esc(experienceText) + '</p></div>' +
         (item.portfolio_url ? '<p><b>Portfolio:</b> <a href="' + esc(item.portfolio_url) + '" target="_blank" rel="noopener noreferrer">' + esc(item.portfolio_url) + '</a></p>' : '') +
         '<p><b>Expected compensation:</b> ' + esc(item.expected_compensation || "Not provided") + '</p>' +
         '<p><b>Applicant meeting preference:</b> ' + esc(format(item.preferred_meeting_at, item.preferred_meeting_timezone)) + '</p>' +
