@@ -5,7 +5,7 @@
   window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
 })();
 
-const venusSupabase = window.supabase.createClient(window.VENUS_SUPABASE_CONFIG.url, window.VENUS_SUPABASE_CONFIG.publishableKey);
+const venusSupabase = window.getVenusSupabaseClient();
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2400)};
 const MENUS={"Find talent":[["Post a job","Hire a pro in minutes"],["Browse talent","Search by skill"],["Venus Business","Teams at scale"]],"Find work":[["Find freelance jobs","Browse open projects"],["Create a profile","Stand out to clients"],["Venus Academy","Grow your freelance career"]],"Why Venus":[["How it works","From brief to payment"],["Success stories","Teams who hired on Venus"],["Trust & safety","Secure payments"]],"What’s new":[["Product updates","Latest features"],["Venus Blog","Tips and guides"]]};
