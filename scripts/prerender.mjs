@@ -96,4 +96,17 @@ for (const sourceFile of sourceFiles) {
   writeFileSync(destination, output, "utf8");
 }
 
-console.log("Prerendered " + sourceFiles.length + " Venus routes with extensionless URLs.");
+// Publish short public aliases for the two primary legal documents.
+const legalRouteAliases = [
+  ["legal/privacy/index.html", "privacy/index.html"],
+  ["legal/terms/index.html", "terms/index.html"],
+];
+
+for (const [sourcePath, aliasPath] of legalRouteAliases) {
+  const source = path.join(outputRoot, sourcePath);
+  const destination = path.join(outputRoot, aliasPath);
+  mkdirSync(path.dirname(destination), { recursive: true });
+  writeFileSync(destination, readFileSync(source, "utf8"), "utf8");
+}
+
+console.log("Prerendered " + sourceFiles.length + " Venus routes with extensionless URLs and short legal aliases.");
