@@ -2,6 +2,7 @@
 create table if not exists public.career_applications (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
+  applicant_email text not null check (char_length(applicant_email) <= 320),
   application_type text not null check (application_type in ('management', 'freelancer')),
   role_slug text not null check (role_slug in (
     'operations-administration-manager',
@@ -60,6 +61,26 @@ create table if not exists public.career_applications (
     or (confirmed_meeting_at is not null and meeting_link is not null)
   )
 );
+
+create or replace function private.set_career_application_email()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  select u.email into new.applicant_email from auth.users as u where u.id = new.user_id;
+  if new.applicant_email is null then
+    raise exception 'A valid Venus account email is required';
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists career_applications_set_email on public.career_applications;
+create trigger career_applications_set_email
+  before insert on public.career_applications
+  for each row execute function private.set_career_application_email();
 
 create index if not exists career_applications_user_submitted_idx
   on public.career_applications (user_id, submitted_at desc);
