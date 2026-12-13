@@ -30,7 +30,7 @@ groups.map(group=>'<details><summary>'+group.title+'</summary>'+makeGroupLinks(g
 const footer='<footer class="site-footer"><div class="page-wrap"><div class="footer-grid">'+
 groups.map(group=>'<section class="footer-column"><h2>'+group.title+'</h2>'+makeGroupLinks(group)+'</section>').join("")+
 '</div><div class="footer-socials" aria-label="Venus social accounts">'+socials.map(makeSocial).join("")+'</div>'+
-'<div class="footer-bottom"><span>© 2026 Venus Global Inc. · A Pruden Technologies product</span><a href="../#top">Venus home</a></div></div></footer>';
+'<div class="footer-bottom"><span>© 2026 Venus Digital Solutions · Operated by an individual sole proprietor</span><span><a href="../legal/terms.html">Terms</a> · <a href="../legal/privacy.html">Privacy</a> · <a href="../legal/cookies.html">Cookies</a> · <a href="../legal/refunds.html">Refunds</a> · <a href="../legal/acceptable-use.html">Acceptable use</a> · <a href="../legal/freelancer-agreement.html">Freelancer status</a></span><a href="../#top">Venus home</a></div></div></footer>';
 const headerMount=document.getElementById("site-header"),footerMount=document.getElementById("site-footer");
 if(headerMount)headerMount.innerHTML=header;if(footerMount)footerMount.innerHTML=footer;
 const toggle=document.querySelector(".mobile-toggle"),mobileNav=document.getElementById("mobile-nav");
