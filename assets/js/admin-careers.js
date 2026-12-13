@@ -51,7 +51,7 @@
   async function render(root) {
     root.innerHTML = '<div class="ch"><div><h1>Career applications</h1><div class="mu">Applications, founder meeting requests and compensation expectations.</div></div><span class="sp"></span><button class="b" id="career-refresh" type="button">Refresh</button></div><div class="cd"><p class="mu">Loading career applications…</p></div>';
     const { data, error } = await sb.from("career_applications")
-      .select("id,user_id,applicant_email,application_type,role_title,experience_summary,portfolio_url,expected_compensation,preferred_meeting_at,preferred_meeting_timezone,meeting_status,confirmed_meeting_at,meeting_link,application_status,applicant_note,founder_note,submitted_at,profiles!career_applications_user_id_fkey(first_name,last_name)")
+      .select("id,user_id,applicant_email,application_type,role_title,experience_summary,portfolio_url,expected_compensation,preferred_meeting_at,preferred_meeting_timezone,meeting_status,confirmed_meeting_at,meeting_link,application_status,applicant_note,founder_note,submitted_at,profiles!career_applications_profile_id_fkey(first_name,last_name)")
       .order("submitted_at", { ascending: false })
       .limit(500);
     if (error) {
