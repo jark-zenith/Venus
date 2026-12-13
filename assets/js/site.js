@@ -50,7 +50,7 @@ const f=$('.fb');f.insertAdjacentHTML('beforebegin','<div style="display:flex;ga
 const TM=[['Jark Pruden','Founder & CEO','assets/img/jark-pruden.png']];
 $('#mq').innerHTML=TM.map((t,i)=>`<div class="tm" style="background:hsl(${215+i%6*14} 65% 40%)">${t[2]?`<img src="${t[2]}" alt="${t[0]}">`:`<b>${t[0].split(' ').map(x=>x[0]).join('')}</b>`}<div><strong>${t[0]}</strong>${t[1]}</div></div>`).join('');
 const ck=$('#ck');try{if(localStorage.getItem('v-ck'))ck.remove()}catch(e){}
-['cy','cn'].forEach(i=>$('#'+i).onclick=()=>{try{localStorage.setItem('v-ck','1')}catch(e){}ck.remove()});
+const cookieDismiss=$('#cookie-dismiss');if(cookieDismiss)cookieDismiss.onclick=()=>{try{localStorage.setItem('v-ck','1')}catch(e){}ck.remove()};
 const authIntent=new URLSearchParams(window.location.search).get('auth');if(authIntent==='signup'||authIntent==='login')openA(authIntent==='signup'?'up':'in');
 
 // Record acceptance of the Terms and Privacy Policy once the new account has a session.
@@ -58,7 +58,7 @@ venusSupabase.auth.onAuthStateChange((_event,session)=>{
   let pending=false;try{pending=localStorage.getItem('venus_consent_pending')==='1'}catch(_){}
   if(!session?.user||!pending)return;
   setTimeout(async()=>{
-    const rows=['terms','privacy'].map(doc=>({user_id:session.user.id,doc,version:'2026-12-05'}));
+    const rows=['terms','privacy'].map(doc=>({user_id:session.user.id,doc,version:'2026-12-13'}));
     const {error}=await venusSupabase.from('consents').upsert(rows,{onConflict:'user_id,doc,version',ignoreDuplicates:true});
     if(!error){try{localStorage.removeItem('venus_consent_pending')}catch(_){}}
   },0);
