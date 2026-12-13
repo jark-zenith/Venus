@@ -2,7 +2,7 @@
 'use strict';
 // Loads live data for the admin dashboard. Access is enforced by Row Level Security in Supabase;
 // this client-side check only decides what to show.
-const cfg=window.VENUS_SUPABASE_CONFIG,sb=window.supabase.createClient(cfg.url,cfg.publishableKey);
+const sb=window.getVenusSupabaseClient();
 const show=()=>document.body.classList.remove('pending');
 const gate=(title,msg)=>{const m=document.createElement('main');m.style.cssText='display:grid;place-items:center;height:100dvh;text-align:center;padding:24px';
   m.innerHTML='<div><h1></h1><p class="mu"></p><a class="b p" style="display:inline-flex;align-items:center;text-decoration:none" href="../">Go to Venus</a></div>';
@@ -131,16 +131,18 @@ document.addEventListener('click',async e=>{
 
 (async()=>{
   try{
-    const {data:{session}}=await sb.auth.getSession();
-    if(!session)return gate('Sign in required','Log in to Venus with an administrator account, then open this page again.');
+    const {data:{session},error:sessionError}=await sb.auth.getSession();
+    if(sessionError)return gate('Could not restore your session',sessionError.message);
+    if(!session)return gate('Sign in required','Your Venus session is not available in this browser. Sign in on this same website address, then reopen the admin dashboard.');
     const {data:a,error}=await sb.from('admin_users').select('user_id').eq('user_id',session.user.id).maybeSingle();
-    if(error||!a)return gate('Access denied','This area is for Venus administrators only.');
+    if(error)return gate('Could not verify administrator access',error.message);
+    if(!a)return gate('Access denied','This signed-in account is not listed in Venus administrator access.');
     adminUser=session.user;
     const {data:profile,error:profileError}=await sb.from('profiles').select('first_name,last_name,account_type').eq('id',adminUser.id).maybeSingle();
     if(profileError)throw profileError;adminProfile=profile||{};
     const display=[adminProfile.first_name,adminProfile.last_name].filter(Boolean).join(' ')||adminUser.email||'Administrator';
     $('#admin-name').textContent=display;$('#admin-avatar').textContent=display.split(/\\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
     await load();show();
-  }catch(err){console.error(err);gate('Something went wrong','The dashboard could not load. Please try again.')}
+  }catch(err){console.error(err);gate('Dashboard could not load',err?.message||'Please try again.')}
 })();
 })();
