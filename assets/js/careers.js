@@ -210,8 +210,13 @@
     } catch (_) {}
     if (googleSignup && currentUser.app_metadata?.provider === "google") {
       try {
-        const { error } = await sb.rpc("submit_venus_team_application");
-        if (error && !String(error.message).includes("already has an account type")) throw error;
+        const { data: profile, error: profileError } = await sb.from("profiles")
+          .select("account_type").eq("id", currentUser.id).single();
+        if (profileError) throw profileError;
+        if (!profile.account_type) {
+          const { error } = await sb.rpc("submit_venus_team_application");
+          if (error) throw error;
+        }
         sessionStorage.removeItem("venus_careers_google_signup");
       } catch (error) {
         showMessage("Your Venus sign-in succeeded, but team onboarding needs attention: " + error.message, true);
