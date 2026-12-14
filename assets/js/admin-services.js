@@ -188,11 +188,40 @@
     const cards = filtered.map((request) => {
       const quote = quoteByRequest.get(request.id);
       if (!quote) {
-        return '<article class="cd admin-accepted-quote"><div class="ch"><div><h2>' + escapeHtml(request.name) + '</h2><p class="mu">' + escapeHtml(request.email) + ' · ' + escapeHtml(human(request.service)) + '</p></div><span class="sp"></span><span class="career-status-pill">' + escapeHtml(human(quote.status)) + '</span></div><div class="admin-quote-total"><b>' + escapeHtml(money(quote.total_kes)) + '</b><span class="mu">' + (quote.total_usd != null && quote.fx_rate != null && quote.fx_date
-        ? 'Approx. $' + escapeHtml(Number(quote.total_usd).toLocaleString("en-US", { maximumFractionDigits: 2 })) + ' · FX ' + escapeHtml(quote.fx_rate) + ' on ' + escapeHtml(quote.fx_date)
-        : 'USD equivalent unavailable; KES remains the quote and checkout currency') + '</span></div><div class="admin-installments">' + rows + '</div></article>';
-    }).join("");
+        return '<article class="cd admin-accepted-quote"><div class="ch"><div><h2>' + escapeHtml(request.name) + '</h2><p class="mu">' + escapeHtml(request.email) + ' · ' + escapeHtml(human(request.service)) + '</p></div><span class="sp"></span><span class="career-status-pill">Accepted</span></div><form class="admin-create-quote" data-create-quote="' + escapeHtml(request.id) + '"><label>Agreed quote total (KES)<input name="total_kes" type="number" min="15" step="1" required placeholder="e.g. 120000"></label><button class="b p" type="submit">Create 40 / 40 / 20 schedule</button><p class="mu" role="status"></p></form></article>';
+      }
 
+      const installments = [...(quote.service_quote_installments || [])]
+        .sort((a, b) => stageOrder.indexOf(a.stage) - stageOrder.indexOf(b.stage));
+      const rows = installments.map((item, index) => {
+        const previous = installments[index - 1];
+        const canUnlock = item.status === "locked" && previous?.status === "paid";
+        const canLink = ["due", "failed", "link_issued", "pending"].includes(item.status);
+        const linkExpired = item.status === "link_issued" && (!item.token_expires_at || new Date(item.token_expires_at).getTime() <= Date.now());
+        const attempts = [...(item.service_quote_payment_attempts || [])]
+          .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        const attemptDetails = attempts.length
+          ? '<small class="mu">Latest attempt: ' + escapeHtml(attempts[0].reference) + ' · ' + escapeHtml(human(attempts[0].status))
+            + (attempts[0].channel ? ' · ' + escapeHtml(attempts[0].channel) : '')
+            + (attempts[0].receipt_number ? ' · Receipt ' + escapeHtml(attempts[0].receipt_number) : '')
+            + (attempts[0].gateway_response ? ' · ' + escapeHtml(attempts[0].gateway_response) : '') + '</small>'
+          : '';
+        return '<div class="admin-installment-row"><div><b>' + escapeHtml(stageLabels[item.stage] || human(item.stage)) + '</b><p class="mu">' + escapeHtml(money(item.amount_kes)) + ' · ' + escapeHtml(item.percentage) + '% · ' + escapeHtml(human(item.status)) + '</p>'
+          + (item.paid_at ? '<small class="mu">Paid ' + escapeHtml(new Date(item.paid_at).toLocaleString()) + '</small>' : '')
+          + attemptDetails + '</div><div class="admin-actions">'
+          + (canUnlock ? '<button class="b" type="button" data-unlock-installment="' + escapeHtml(item.id) + '" data-quote-id="' + escapeHtml(quote.id) + '" data-stage="' + escapeHtml(item.stage) + '">Unlock milestone</button>' : '')
+          + (canLink ? '<button class="b p" type="button" data-create-payment-link="' + escapeHtml(item.id) + '">' + (item.status === "pending" ? "Check / renew checkout" : (linkExpired ? "Renew payment link" : "Generate payment link")) + '</button>' : '')
+          + (item.authorization_url && item.status === "pending" ? '<a class="b" href="' + escapeHtml(item.authorization_url) + '" target="_blank" rel="noopener">Open Paystack checkout</a>' : '')
+          + '</div><div class="admin-payment-link" data-payment-link-output="' + escapeHtml(item.id) + '" hidden></div></div>';
+      }).join("");
+
+      const usdSnapshot = quote.total_usd != null && quote.fx_rate != null && quote.fx_date
+        ? 'Approx. $' + escapeHtml(Number(quote.total_usd).toLocaleString("en-US", { maximumFractionDigits: 2 })) + ' · FX ' + escapeHtml(quote.fx_rate) + ' on ' + escapeHtml(quote.fx_date)
+        : 'USD equivalent unavailable; KES remains the quote and checkout currency';
+      return '<article class="cd admin-accepted-quote"><div class="ch"><div><h2>' + escapeHtml(request.name) + '</h2><p class="mu">' + escapeHtml(request.email) + ' · ' + escapeHtml(human(request.service)) + '</p></div><span class="sp"></span><span class="career-status-pill">' + escapeHtml(human(quote.status)) + '</span></div>'
+        + '<div class="admin-quote-total"><b>' + escapeHtml(money(quote.total_kes)) + '</b><span class="mu">' + usdSnapshot + '</span></div>'
+        + '<div class="admin-installments">' + rows + '</div></article>';
+    }).join("");
     root.innerHTML = '<div class="ch"><div><h1>Quote payments</h1><p class="mu">' + filtered.length + ' accepted quote request(s) · 40% deposit, 40% completion, 20% handover</p></div><span class="sp"></span><button class="b" id="venus-payments-refresh" type="button">Refresh</button></div>'
       + (cards || '<section class="cd"><p class="mu">No accepted quote requests match this search. Mark a quote request as won in Quote requests after the client accepts the written quote.</p></section>');
     root.querySelector("#venus-payments-refresh").addEventListener("click", () => void renderQuotePayments(root));
