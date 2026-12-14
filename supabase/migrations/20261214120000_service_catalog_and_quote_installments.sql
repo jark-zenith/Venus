@@ -166,7 +166,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $$
 begin
   if new.status = 'paid' and old.status is distinct from 'paid' then
     if new.stage = 'deposit' then
@@ -181,7 +181,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists service_quote_handover_paid on public.service_quote_installments;
 create trigger service_quote_handover_paid
