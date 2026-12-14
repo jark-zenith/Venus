@@ -93,7 +93,7 @@ async function hmacHex(secret: string, value: string | Uint8Array): Promise<stri
     "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-512" }, false, ["sign"],
   );
   const payload = typeof value === "string" ? new TextEncoder().encode(value) : value;
-  const signature = await crypto.subtle.sign("HMAC", key, payload);
+  const signature = await crypto.subtle.sign("HMAC", key, payload as BufferSource);
   return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
