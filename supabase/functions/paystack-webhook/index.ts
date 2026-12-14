@@ -7,7 +7,7 @@ Deno.serve(async (req) => {
     return new Response("Invalid webhook signature", { status: 401 });
   }
 
-  let event: { event?: string; data?: { reference?: string } };
+  let event: { event?: string; data?: { reference?: string; gateway_response?: string } };
   try { event = JSON.parse(rawBody); } catch { return new Response("Invalid JSON", { status: 400 }); }
   const eventName = String(event.event ?? "");
   if (!["charge.success", "transaction.success", "charge.failed", "transaction.failed"].includes(eventName)) {
@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
   if (eventName === "charge.failed" || eventName === "transaction.failed") {
     await admin.from("service_quote_payment_attempts").update({
       status: "failed",
-      gateway_response: String(event.data?.reference ?? "Paystack reported a failed charge").slice(0, 200),
+      gateway_response: String(event.data?.gateway_response ?? "Paystack reported a failed charge").slice(0, 200),
     }).eq("id", attempt.id);
     await admin.from("service_quote_installments").update({ status: "failed" }).eq("id", installment.id);
     return new Response("Failure recorded", { status: 200 });

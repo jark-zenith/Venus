@@ -18,7 +18,10 @@ Deno.serve(async (req) => {
     .eq("token_hash", await sha256(token)).maybeSingle();
   if (error || !installment) return json(req, { error: "invalid_payment_link" }, 404);
   if (installment.status === "paid") return json(req, { status: "paid", stage: installment.stage, amount_kes: installment.amount_kes, percentage: installment.percentage, message: "Payment confirmed." });
-  if (!["pending", "paid"].includes(installment.status) || installment.paystack_reference !== reference) {
+  if (installment.status === "failed" && installment.paystack_reference === reference) {
+    return json(req, { status: "failed", stage: installment.stage, amount_kes: installment.amount_kes, percentage: installment.percentage, message: "This payment attempt was not successful. You can retry." });
+  }
+  if (installment.status !== "pending" || installment.paystack_reference !== reference) {
     return json(req, { error: "payment_reference_mismatch" }, 409);
   }
   const { data: attempt } = await admin.from("service_quote_payment_attempts")
