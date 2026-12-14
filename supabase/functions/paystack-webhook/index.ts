@@ -21,12 +21,22 @@ Deno.serve(async (req) => {
     .select("id,installment_id,amount_kes,status").eq("reference", reference).maybeSingle();
   if (!attempt || attempt.status === "paid") return new Response("Event received", { status: 200 });
   const { data: installment } = await admin.from("service_quote_installments")
-    .select("id,status").eq("id", attempt.installment_id).maybeSingle();
-  if (!installment || installment.status === "paid") return new Response("Event received", { status: 200 });
+    .select("id,status,paystack_reference").eq("id", attempt.installment_id).maybeSingle();
+  if (!installment || installment.status === "paid" || installment.paystack_reference !== reference) return new Response("Event received", { status: 200 });
 
   try {
     const verified = await verifyPaystack(reference, attempt.amount_kes);
-    if (!verified.success) return new Response("Payment not verified", { status: 202 });
+    if (!verified.success) {
+      if (verified.status === "success") {
+        await admin.from("service_quote_payment_attempts").update({
+          status: "failed",
+          gateway_response: "Payment verification mismatch: expected KES " + attempt.amount_kes + " but Paystack returned " + verified.currency + " " + verified.amount
+        }).eq("id", attempt.id);
+        await admin.from("service_quote_installments").update({ status: "failed" }).eq("id", installment.id);
+        return new Response("Payment requires manual review", { status: 200 });
+      }
+      return new Response("Payment not verified", { status: 202 });
+    }
     const paidAt = verified.paidAt ?? new Date().toISOString();
     const { error: attemptError } = await admin.from("service_quote_payment_attempts").update({
       status: "paid",

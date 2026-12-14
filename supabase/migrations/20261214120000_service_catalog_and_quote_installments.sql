@@ -83,6 +83,8 @@ create index if not exists service_quote_installments_reference_idx
   where paystack_reference is not null;
 create index if not exists service_quote_payment_attempts_installment_idx
   on public.service_quote_payment_attempts (installment_id, created_at desc);
+create unique index if not exists service_quote_installments_token_hash_idx
+  on public.service_quote_installments (token_hash) where token_hash is not null;
 
 create or replace function private.touch_service_updated_at()
 returns trigger
@@ -108,6 +110,11 @@ for each row execute function private.touch_service_updated_at();
 drop trigger if exists service_quote_installments_touch_updated_at on public.service_quote_installments;
 create trigger service_quote_installments_touch_updated_at
 before update on public.service_quote_installments
+for each row execute function private.touch_service_updated_at();
+
+drop trigger if exists service_quote_payment_attempts_touch_updated_at on public.service_quote_payment_attempts;
+create trigger service_quote_payment_attempts_touch_updated_at
+before update on public.service_quote_payment_attempts
 for each row execute function private.touch_service_updated_at();
 
 create or replace function private.create_service_quote_installments()

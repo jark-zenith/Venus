@@ -12,7 +12,6 @@
     completion: "40% when the project is completed",
     handover: "20% after you receive the service"
   };
-  let lastAmount = null;
 
   const setState = (message, kind = "") => {
     state.className = "payment-state" + (kind ? " " + kind : "");
@@ -30,12 +29,11 @@
       body: JSON.stringify(body)
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok && response.status !== 202 && response.status !== 402) throw new Error(data.error || "The payment service could not complete this request.");
+    if (!response.ok && response.status !== 202 && response.status !== 402 && data.status !== "review_required") throw new Error(data.error || "The payment service could not complete this request.");
     return { data, status: response.status };
   };
   const showSummary = (amount, stage, percentage) => {
     if (!amount) return;
-    lastAmount = amount;
     summary.hidden = false;
     summary.innerHTML = '<span>Payment milestone</span><b>' + (labels[stage] || "Service payment") + '</b><span>Amount due</span><strong>KES ' + Number(amount).toLocaleString("en-KE") + '</strong><small>' + Number(percentage || 0) + '% of the accepted quote · Checkout currency KES</small>';
   };
@@ -54,6 +52,7 @@
     actions.innerHTML = "";
     try {
       const { data, status } = await call("service-quote-verify", { token, reference });
+      showSummary(data.amount_kes, data.stage, data.percentage);
       if (data.status === "paid") {
         setState("Payment confirmed. Thank you — Venus has recorded this milestone.", "success");
         return;
