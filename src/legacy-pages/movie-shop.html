@@ -3,15 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Browse movies and complete seasons in the Venus Movie Shop.">
+<meta name="description" content="Browse movies in the Venus Movie Shop. Each movie is KSh 30, with email delivery within 24 hours once authorized sales open.">
 <meta name="theme-color" content="#ffffff">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Venus">
 <meta property="og:title" content="Movie Shop | Venus">
-<meta property="og:description" content="Browse movies and complete seasons at Venus Movie Shop.">
+<meta property="og:description" content="Browse movies at Venus Movie Shop. KSh 30 per movie, delivered by email within 24 hours once sales open.">
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 <link rel="stylesheet" href="/assets/css/info-pages.css">
 <link rel="stylesheet" href="/assets/css/movie-shop.css">
+<link rel="stylesheet" href="/assets/css/movie-shop-fulfilment.css">
 <title>Movie Shop | Venus</title>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0" integrity="sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5" crossorigin="anonymous"></script>
 <script defer src="/assets/js/supabase-config.js"></script>
@@ -23,24 +24,24 @@
 <section class="page-hero movie-shop-hero">
   <div class="page-wrap">
     <p class="eyebrow">VENUS <span aria-hidden="true">/</span> MOVIE SHOP</p>
-    <h1>Movies and complete seasons.</h1>
-    <p class="page-lede">Browse the Venus Movie Shop catalogue. Each listing shows its price, details and trailer before checkout.</p>
+    <h1>Choose a movie. We’ll email it to you.</h1>
+    <p class="page-lede">Every movie is KSh 30. When authorized purchases open, enter your delivery email at checkout and allow up to 24 hours from the time your request is submitted.</p>
     <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">Movie Shop</span></nav>
   </div>
 </section>
 <main class="page-wrap page-main movie-shop-main">
   <section class="movie-shop-pricing" aria-label="Movie Shop pricing">
-    <div><span>Movies</span><strong>KSh 30</strong><small>per movie</small></div>
-    <div><span>Complete seasons</span><strong>KSh 50</strong><small>per season</small></div>
+    <div><span>Every movie</span><strong>KSh 30</strong><small>one-time price per title</small></div>
+    <div><span>Email delivery</span><strong>Within 24 hours</strong><small>from request submission time</small></div>
   </section>
   <div id="movie-shop-notice" class="movie-shop-notice" role="status" aria-live="polite" hidden></div>
   <section class="movie-shop-section" aria-labelledby="movie-shop-heading">
-    <div class="movie-shop-section-heading"><div><p class="eyebrow">THE CATALOGUE</p><h2 id="movie-shop-heading">Available listings</h2></div><span id="movie-shop-count" class="movie-shop-count"></span></div>
+    <div class="movie-shop-section-heading"><div><p class="eyebrow">THE CATALOGUE</p><h2 id="movie-shop-heading">Movie selection</h2></div><span id="movie-shop-count" class="movie-shop-count"></span></div>
     <div id="movie-shop-catalog" class="movie-shop-grid" aria-live="polite"><p class="movie-shop-loading">Loading the Movie Shop catalogue…</p></div>
   </section>
   <section class="movie-shop-test-note">
-    <strong>Checkout testing notice</strong>
-    <p>The first Rise of the Guardians listing is a Paystack test-mode item. It verifies the payment flow only; no movie file or viewing access is delivered. Standard movie sales remain unavailable until distribution rights and content delivery are confirmed.</p>
+    <strong>Purchases are not open yet</strong>
+    <p>Venus is preparing the Movie Shop catalogue. Listings are visible for browsing only while distribution permits and the delivery process are being finalized. Do not make a payment for a movie until its purchase button is enabled. Once sales open, you will provide an email address, pay KSh 30, and receive delivery by email within 24 hours of submitting your request.</p>
   </section>
 </main>
 <div id="site-footer"></div>

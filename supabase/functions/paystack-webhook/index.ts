@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
         gateway_response: verified.gatewayResponse,
       }).eq("id", attempt.id).in("status", ["pending", "failed"]);
       if (attemptError) return new Response("Temporary processing failure", { status: 500 });
-      const { error: orderError } = await admin.from("movie_shop_orders").update({ status: "paid", paid_at: paidAt })
+      const { error: orderError } = await admin.from("movie_shop_orders").update({ status: "paid", paid_at: paidAt, fulfillment_status: "awaiting_delivery" })
         .eq("id", order.id).neq("status", "paid");
       if (orderError) return new Response("Temporary processing failure", { status: 500 });
       return new Response("Movie payment recorded", { status: 200 });

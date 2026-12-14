@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feat/venus-react-app
+      - feat/movie-shop-email-fulfilment
 
 permissions:
   contents: read
@@ -34,6 +35,7 @@ jobs:
           node --check assets/js/admin-services.js
           node --check assets/js/admin-data.js
           node --check assets/js/admin-movie-shop.js
+          node --check assets/js/admin-movie-orders.js
           node --check assets/js/movie-shop.js
           node --check assets/js/quote-payment.js
       - name: Check Paystack Edge Functions

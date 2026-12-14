@@ -8,12 +8,15 @@ Deno.serve(async (req) => {
   const { data: authData, error: authError } = await user.auth.getUser();
   const actor = authData?.user;
   if (authError || !actor) return json(req, { error: "authentication_required" }, 401);
-  if (!actor.email) return json(req, { error: "account_email_required" }, 400);
 
-  let body: { product_id?: string };
+  let body: { product_id?: string; customer_email?: string };
   try { body = await req.json(); } catch { return json(req, { error: "invalid_request" }, 400); }
   const productId = String(body.product_id ?? "");
+  const customerEmail = String(body.customer_email ?? "").trim().toLowerCase();
   if (!/^[0-9a-f-]{36}$/i.test(productId)) return json(req, { error: "invalid_product" }, 400);
+  if (customerEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+    return json(req, { error: "invalid_customer_email" }, 400);
+  }
 
   const admin = serviceClient();
   const { data: product, error: productError } = await admin.from("movie_shop_products")
@@ -21,28 +24,28 @@ Deno.serve(async (req) => {
     .eq("id", productId).maybeSingle();
   if (productError) return json(req, { error: "could_not_load_product" }, 500);
   if (!product || !product.is_published) return json(req, { error: "product_not_available" }, 404);
-
-  // The first Movie Shop listing is a test item. No real-money movie sales or
-  // delivery are enabled until Venus confirms distribution rights and content fulfilment.
-  if (!product.is_test_only) {
-    if (!product.rights_confirmed) return json(req, { error: "distribution_rights_not_confirmed" }, 403);
-    return json(req, { error: "movie_delivery_not_configured" }, 409);
+  if (product.is_test_only) {
+    return json(req, { error: "test_listing_not_for_customer_purchase" }, 403);
   }
-  const secret = paystackTestSecret();
-  if (!secret) return json(req, { error: "paystack_test_mode_not_configured" }, 503);
+  if (!product.rights_confirmed) return json(req, { error: "distribution_rights_not_confirmed" }, 403);
+
+  // Real customer payments remain closed until the merchant has an approved Live Mode key.
+  const secret = Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
+  if (!secret.startsWith("sk_live_")) return json(req, { error: "payment_live_mode_required" }, 503);
 
   const reference = "VENUSM-" + crypto.randomUUID().replace(/-/g, "");
   const { data: order, error: orderError } = await admin.from("movie_shop_orders").insert({
     product_id: product.id,
     user_id: actor.id,
-    customer_email: actor.email,
+    customer_email: customerEmail,
     product_title: product.title,
     product_type: product.product_type,
     amount_kes: product.price_kes,
     status: "pending",
-    test_mode: true,
+    test_mode: false,
     payment_reference: reference,
-  }).select("id").single();
+    fulfillment_status: "blocked_pending_rights",
+  }).select("id,created_at,delivery_due_at").single();
   if (orderError || !order) return json(req, { error: "could_not_create_order" }, 500);
 
   const { data: attempt, error: attemptError } = await admin.from("movie_shop_payment_attempts").insert({
@@ -53,7 +56,7 @@ Deno.serve(async (req) => {
     status: "pending",
   }).select("id").single();
   if (attemptError || !attempt) {
-    await admin.from("movie_shop_orders").update({ status: "failed" }).eq("id", order.id);
+    await admin.from("movie_shop_orders").update({ status: "failed", fulfillment_status: "blocked_pending_rights" }).eq("id", order.id);
     return json(req, { error: "could_not_create_payment_attempt" }, 500);
   }
 
@@ -63,7 +66,7 @@ Deno.serve(async (req) => {
       method: "POST",
       headers: { Authorization: "Bearer " + secret, "Content-Type": "application/json" },
       body: JSON.stringify({
-        email: actor.email,
+        email: customerEmail,
         amount: product.price_kes * 100,
         currency: "KES",
         reference,
@@ -72,9 +75,11 @@ Deno.serve(async (req) => {
           movie_shop_order_id: order.id,
           movie_shop_product_id: product.id,
           product_title: product.title,
-          test_mode: true,
+          customer_email: customerEmail,
+          test_mode: false,
           custom_fields: [
             { display_name: "Venus product", variable_name: "venus_product", value: product.title },
+            { display_name: "Delivery email", variable_name: "delivery_email", value: customerEmail },
             { display_name: "Order reference", variable_name: "venus_order", value: reference },
           ],
         },
@@ -106,7 +111,9 @@ Deno.serve(async (req) => {
     authorization_url: authorizationUrl,
     amount_kes: product.price_kes,
     currency: "KES",
-    test_mode: true,
-    delivery: "disabled_for_test_listing",
+    test_mode: false,
+    customer_email: customerEmail,
+    created_at: order.created_at,
+    delivery_due_at: order.delivery_due_at,
   });
 });
