@@ -1,5 +1,20 @@
 import { corsHeaders, json, serviceClient, sha256, siteOrigin } from "../_shared/quote-payments.ts";
 
+function pendingResponse(installment: {
+  amount_kes: number;
+  percentage: number;
+  stage: string;
+  authorization_url: string | null;
+}) {
+  return {
+    status: "pending",
+    authorization_url: installment.authorization_url,
+    amount_kes: installment.amount_kes,
+    percentage: installment.percentage,
+    stage: installment.stage,
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
   if (req.method !== "POST") return json(req, { error: "method_not_allowed" }, 405);
@@ -10,16 +25,36 @@ Deno.serve(async (req) => {
   if (token.length < 32 || token.length > 128) return json(req, { error: "invalid_payment_link" }, 400);
 
   const admin = serviceClient();
+  const tokenHash = await sha256(token);
   const { data: installment, error } = await admin.from("service_quote_installments")
-    .select("id,service_quote_id,stage,percentage,amount_kes,status,token_expires_at,authorization_url")
-    .eq("token_hash", await sha256(token)).maybeSingle();
+    .select("id,service_quote_id,stage,percentage,amount_kes,status,token_hash,token_expires_at,paystack_reference,authorization_url")
+    .eq("token_hash", tokenHash).maybeSingle();
   if (error || !installment) return json(req, { error: "invalid_or_expired_payment_link" }, 404);
   if (!installment.token_expires_at || new Date(installment.token_expires_at).getTime() <= Date.now()) {
     return json(req, { error: "payment_link_expired" }, 410);
   }
   if (installment.status === "paid") return json(req, { status: "paid", message: "This installment has already been paid." });
   if (installment.status === "review_required") return json(req, { error: "payment_review_required" }, 409);
-  if (!["link_issued", "pending", "failed"].includes(installment.status)) {
+
+  if (installment.status === "pending") {
+    if (installment.authorization_url) return json(req, pendingResponse(installment));
+    if (installment.paystack_reference) {
+      const { data: activeAttempt, error: attemptError } = await admin.from("service_quote_payment_attempts")
+        .select("reference,authorization_url").eq("installment_id", installment.id)
+        .eq("reference", installment.paystack_reference).eq("status", "pending").maybeSingle();
+      if (attemptError) return json(req, { error: "could_not_check_payment_attempt" }, 500);
+      if (activeAttempt?.authorization_url) {
+        const { error: repairError } = await admin.from("service_quote_installments")
+          .update({ authorization_url: activeAttempt.authorization_url })
+          .eq("id", installment.id).eq("status", "pending").eq("paystack_reference", activeAttempt.reference);
+        if (repairError) return json(req, { error: "could_not_restore_checkout_link" }, 500);
+        return json(req, pendingResponse({ ...installment, authorization_url: activeAttempt.authorization_url }));
+      }
+    }
+    return json(req, { error: "checkout_initializing", message: "A checkout is already being prepared. Retry shortly." }, 409);
+  }
+
+  if (!["link_issued", "failed"].includes(installment.status)) {
     return json(req, { error: "milestone_not_payable" }, 409);
   }
 
@@ -30,74 +65,108 @@ Deno.serve(async (req) => {
     .select("id,name,email,service,status").eq("id", quote.quote_request_id).maybeSingle();
   if (!request || request.status !== "won") return json(req, { error: "quote_not_accepted" }, 409);
 
-  if (installment.status === "pending" && installment.authorization_url) {
-    return json(req, {
-      status: "pending",
-      authorization_url: installment.authorization_url,
-      amount_kes: installment.amount_kes,
-      percentage: installment.percentage,
-      stage: installment.stage,
-    });
-  }
-
   const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
   if (!secret) return json(req, { error: "payment_not_configured" }, 503);
 
+  // Atomically claim this installment before contacting Paystack. Only one
+  // concurrent request can move it from link_issued/failed to pending.
   const reference = "VENUSQ-" + crypto.randomUUID().replace(/-/g, "");
-  const callbackUrl = siteOrigin() + "/pages/quote-payment?token=" + encodeURIComponent(token);
+  const { data: claimed, error: claimError } = await admin.from("service_quote_installments")
+    .update({ status: "pending", paystack_reference: reference, authorization_url: null })
+    .eq("id", installment.id).eq("token_hash", tokenHash)
+    .in("status", ["link_issued", "failed"])
+    .select("id,stage,percentage,amount_kes").maybeSingle();
+  if (claimError) return json(req, { error: "could_not_reserve_checkout" }, 500);
+  if (!claimed) {
+    const { data: latest, error: latestError } = await admin.from("service_quote_installments")
+      .select("status,stage,percentage,amount_kes,authorization_url")
+      .eq("id", installment.id).maybeSingle();
+    if (latestError) return json(req, { error: "could_not_check_checkout_state" }, 500);
+    if (latest?.status === "paid") return json(req, { status: "paid", message: "This installment has already been paid." });
+    if (latest?.status === "pending" && latest.authorization_url) return json(req, pendingResponse(latest));
+    return json(req, { error: "checkout_initializing", message: "A checkout is already being prepared. Retry shortly." }, 409);
+  }
+
   const { error: attemptInsertError } = await admin.from("service_quote_payment_attempts").insert({
-    installment_id: installment.id,
+    installment_id: claimed.id,
     reference,
-    amount_kes: installment.amount_kes,
+    amount_kes: claimed.amount_kes,
     currency: "KES",
     status: "pending",
   });
-  if (attemptInsertError) return json(req, { error: "could_not_create_payment_attempt" }, 500);
+  if (attemptInsertError) {
+    await admin.from("service_quote_installments").update({
+      status: "failed",
+      paystack_reference: null,
+      authorization_url: null,
+    }).eq("id", claimed.id).eq("paystack_reference", reference);
+    return json(req, { error: "could_not_create_payment_attempt" }, 500);
+  }
 
-  const response = await fetch("https://api.paystack.co/transaction/initialize", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + secret, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      email: request.email,
-      amount: installment.amount_kes * 100,
-      currency: "KES",
-      reference,
-      callback_url: callbackUrl,
-      metadata: {
-        service_quote_id: quote.id,
-        quote_request_id: request.id,
-        installment_id: installment.id,
-        milestone: installment.stage,
-        percentage: installment.percentage,
-        custom_fields: [
-          { display_name: "Venus service", variable_name: "venus_service", value: request.service },
-          { display_name: "Payment milestone", variable_name: "milestone", value: installment.stage },
-        ],
-      },
-    }),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || !payload.status || !payload.data?.authorization_url || payload.data?.reference !== reference) {
-    await admin.from("service_quote_payment_attempts").update({ status: "failed", gateway_response: String(payload.message ?? "Initialization failed").slice(0, 200) }).eq("reference", reference);
-    await admin.from("service_quote_installments").update({ status: "failed" }).eq("id", installment.id);
+  const callbackUrl = siteOrigin() + "/pages/quote-payment?token=" + encodeURIComponent(token);
+  let payload: Record<string, any> = {};
+  try {
+    const response = await fetch("https://api.paystack.co/transaction/initialize", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + secret, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: request.email,
+        amount: claimed.amount_kes * 100,
+        currency: "KES",
+        reference,
+        callback_url: callbackUrl,
+        metadata: {
+          service_quote_id: quote.id,
+          quote_request_id: request.id,
+          installment_id: claimed.id,
+          milestone: claimed.stage,
+          percentage: claimed.percentage,
+          custom_fields: [
+            { display_name: "Venus service", variable_name: "venus_service", value: request.service },
+            { display_name: "Payment milestone", variable_name: "milestone", value: claimed.stage },
+          ],
+        },
+      }),
+    });
+    payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.status || !payload.data?.authorization_url || payload.data?.reference !== reference) {
+      const message = String(payload.message ?? "Initialization failed").slice(0, 200);
+      const { error: attemptError } = await admin.from("service_quote_payment_attempts")
+        .update({ status: "failed", gateway_response: message }).eq("reference", reference);
+      const { error: installmentError } = await admin.from("service_quote_installments")
+        .update({ status: "failed" }).eq("id", claimed.id).eq("paystack_reference", reference);
+      if (attemptError || installmentError) return json(req, { error: "could_not_record_initialization_failure" }, 500);
+      return json(req, { error: "paystack_initialization_failed" }, 502);
+    }
+  } catch (error) {
+    const message = String(error instanceof Error ? error.message : "Initialization request failed").slice(0, 200);
+    const { error: attemptError } = await admin.from("service_quote_payment_attempts")
+      .update({ status: "failed", gateway_response: message }).eq("reference", reference);
+    const { error: installmentError } = await admin.from("service_quote_installments")
+      .update({ status: "failed" }).eq("id", claimed.id).eq("paystack_reference", reference);
+    if (attemptError || installmentError) return json(req, { error: "could_not_record_initialization_failure" }, 500);
     return json(req, { error: "paystack_initialization_failed" }, 502);
   }
 
-  const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts").update({
-    authorization_url: payload.data.authorization_url,
-  }).eq("reference", reference);
-  const { error: updateError } = await admin.from("service_quote_installments").update({
-    status: "pending",
-    paystack_reference: reference,
-    authorization_url: payload.data.authorization_url,
-  }).eq("id", installment.id);
-  if (attemptUpdateError || updateError) return json(req, { error: "could_not_save_payment_reference" }, 500);
+  const authorizationUrl = String(payload.data.authorization_url);
+  const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts")
+    .update({ authorization_url: authorizationUrl }).eq("reference", reference);
+  if (attemptUpdateError) {
+    console.error("Could not persist Paystack authorization URL", attemptUpdateError);
+    return json(req, { error: "could_not_save_payment_reference" }, 500);
+  }
+  const { error: installmentUpdateError } = await admin.from("service_quote_installments")
+    .update({ authorization_url: authorizationUrl })
+    .eq("id", claimed.id).eq("status", "pending").eq("paystack_reference", reference);
+  if (installmentUpdateError) {
+    console.error("Could not attach Paystack authorization URL to installment", installmentUpdateError);
+    return json(req, { error: "could_not_save_payment_reference" }, 500);
+  }
 
-  return json(req, {
-    status: "pending",
-    authorization_url: payload.data.authorization_url,
-    amount_kes: installment.amount_kes,
-    percentage: installment.percentage,
-    stage: installment.stage,
-  });
+  return json(req, pendingResponse({
+    stage: claimed.stage,
+    percentage: claimed.percentage,
+    amount_kes: claimed.amount_kes,
+    authorization_url: authorizationUrl,
+  }));
 });
