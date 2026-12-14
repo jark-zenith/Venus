@@ -4,8 +4,27 @@
 alter table public.movie_shop_orders
   add column if not exists fulfillment_status text not null default 'blocked_pending_rights',
   add column if not exists delivered_at timestamptz,
-  add column if not exists delivery_due_at timestamptz
-    generated always as (created_at + interval '24 hours') stored;
+  add column if not exists delivery_due_at timestamptz;
+
+create or replace function private.set_movie_shop_delivery_deadline()
+returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $$
+begin
+  new.delivery_due_at := new.created_at + interval '24 hours';
+  return new;
+end;
+$$;
+
+drop trigger if exists movie_shop_orders_set_delivery_deadline on public.movie_shop_orders;
+create trigger movie_shop_orders_set_delivery_deadline
+before insert or update of created_at on public.movie_shop_orders
+for each row execute function private.set_movie_shop_delivery_deadline();
+
+update public.movie_shop_orders
+set delivery_due_at = created_at + interval '24 hours'
+where delivery_due_at is null;
 
 do $$
 begin
@@ -39,6 +58,6 @@ create policy "Admins update movie shop fulfilment"
   with check ((select private.is_admin()));
 
 comment on column public.movie_shop_orders.delivery_due_at is
-  'Generated deadline exactly 24 hours after created_at; display in Africa/Nairobi time.';
+  'Deadline exactly 24 hours after created_at; display in Africa/Nairobi time.';
 comment on column public.movie_shop_orders.fulfillment_status is
   'Admin-managed email fulfilment state. Real delivery is gated until distribution rights are confirmed.';

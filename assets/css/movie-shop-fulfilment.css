@@ -13,4 +13,16 @@
 .movie-checkout-dialog .movie-shop-button{width:100%;min-height:48px;cursor:pointer}
 .movie-checkout-dialog .movie-shop-button:disabled{opacity:.6;cursor:wait}
 .movie-shop-button:disabled{opacity:.65}
-@media(max-width:560px){.movie-checkout-dialog form{padding:24px 19px}.movie-checkout-dialog h2{font-size:22px}}
+.movie-orders-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+.movie-orders-summary .cd{display:grid;gap:7px}
+.movie-orders-summary small,.movie-order-grid small{color:var(--mut);font-size:12px}
+.movie-orders-summary b{font-size:24px}
+.movie-orders-list{display:grid;gap:14px}
+.movie-order-card{display:grid;gap:14px}
+.movie-order-card h2{margin:0;font-size:18px}
+.movie-order-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.movie-order-grid>div{display:grid;gap:5px;min-width:0}
+.movie-order-grid b{font-size:13px;overflow-wrap:anywhere}
+.movie-order-overdue{color:#b42318}
+.movie-order-warning{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:9px;color:var(--mut);font-size:12px;line-height:1.5}
+@media(max-width:560px){.movie-checkout-dialog form{padding:24px 19px}.movie-checkout-dialog h2{font-size:22px}.movie-orders-summary{grid-template-columns:1fr 1fr}.movie-order-grid{grid-template-columns:1fr}}
