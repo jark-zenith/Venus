@@ -44,6 +44,15 @@ Deno.serve(async (req) => {
 
   const reference = "VENUSQ-" + crypto.randomUUID().replace(/-/g, "");
   const callbackUrl = siteOrigin() + "/pages/quote-payment?token=" + encodeURIComponent(token);
+  const { error: attemptInsertError } = await admin.from("service_quote_payment_attempts").insert({
+    installment_id: installment.id,
+    reference,
+    amount_kes: installment.amount_kes,
+    currency: "KES",
+    status: "pending",
+  });
+  if (attemptInsertError) return json(req, { error: "could_not_create_payment_attempt" }, 500);
+
   const response = await fetch("https://api.paystack.co/transaction/initialize", {
     method: "POST",
     headers: { Authorization: "Bearer " + secret, "Content-Type": "application/json" },
@@ -68,16 +77,20 @@ Deno.serve(async (req) => {
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || !payload.status || !payload.data?.authorization_url || payload.data?.reference !== reference) {
+    await admin.from("service_quote_payment_attempts").update({ status: "failed", gateway_response: String(payload.message ?? "Initialization failed").slice(0, 200) }).eq("reference", reference);
     await admin.from("service_quote_installments").update({ status: "failed" }).eq("id", installment.id);
     return json(req, { error: "paystack_initialization_failed" }, 502);
   }
 
+  const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts").update({
+    authorization_url: payload.data.authorization_url,
+  }).eq("reference", reference);
   const { error: updateError } = await admin.from("service_quote_installments").update({
     status: "pending",
     paystack_reference: reference,
     authorization_url: payload.data.authorization_url,
   }).eq("id", installment.id);
-  if (updateError) return json(req, { error: "could_not_save_payment_reference" }, 500);
+  if (attemptUpdateError || updateError) return json(req, { error: "could_not_save_payment_reference" }, 500);
 
   return json(req, {
     status: "pending",

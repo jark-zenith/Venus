@@ -17,19 +17,31 @@ Deno.serve(async (req) => {
   if (!/^VENUSQ-[A-Za-z0-9-]{20,80}$/.test(reference)) return new Response("Event received", { status: 200 });
 
   const admin = serviceClient();
+  const { data: attempt } = await admin.from("service_quote_payment_attempts")
+    .select("id,installment_id,amount_kes,status").eq("reference", reference).maybeSingle();
+  if (!attempt || attempt.status === "paid") return new Response("Event received", { status: 200 });
   const { data: installment } = await admin.from("service_quote_installments")
-    .select("id,amount_kes,status").eq("paystack_reference", reference).maybeSingle();
+    .select("id,status").eq("id", attempt.installment_id).maybeSingle();
   if (!installment || installment.status === "paid") return new Response("Event received", { status: 200 });
 
   try {
-    const verified = await verifyPaystack(reference, installment.amount_kes);
+    const verified = await verifyPaystack(reference, attempt.amount_kes);
     if (!verified.success) return new Response("Payment not verified", { status: 202 });
+    const paidAt = verified.paidAt ?? new Date().toISOString();
+    const { error: attemptError } = await admin.from("service_quote_payment_attempts").update({
+      status: "paid",
+      paid_at: paidAt,
+      transaction_id: verified.transactionId,
+      channel: verified.channel,
+      receipt_number: verified.receiptNumber,
+      gateway_response: verified.gatewayResponse,
+    }).eq("id", attempt.id);
     const { error } = await admin.from("service_quote_installments").update({
       status: "paid",
-      paid_at: verified.paidAt ?? new Date().toISOString(),
+      paid_at: paidAt,
     }).eq("id", installment.id).neq("status", "paid");
-    if (error) {
-      console.error("Could not persist verified Paystack payment", error);
+    if (attemptError || error) {
+      console.error("Could not persist verified Paystack payment", attemptError || error);
       return new Response("Temporary processing failure", { status: 500 });
     }
     return new Response("OK", { status: 200 });

@@ -74,6 +74,10 @@ export async function verifyPaystack(reference: string, expectedKes: number) {
     amount: Number(transaction.amount ?? 0),
     currency: String(transaction.currency ?? ""),
     paidAt: transaction.paid_at ?? null,
+    transactionId: transaction.id ?? null,
+    channel: transaction.channel ?? null,
+    receiptNumber: transaction.receipt_number ?? null,
+    gatewayResponse: transaction.gateway_response ?? null,
   };
 }
 

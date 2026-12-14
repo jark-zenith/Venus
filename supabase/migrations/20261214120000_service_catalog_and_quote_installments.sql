@@ -54,6 +54,24 @@ create table if not exists public.service_quote_installments (
   unique (service_quote_id, stage)
 );
 
+create table if not exists public.service_quote_payment_attempts (
+  id uuid primary key default gen_random_uuid(),
+  installment_id uuid not null references public.service_quote_installments(id) on delete cascade,
+  provider text not null default 'paystack' check (provider = 'paystack'),
+  reference text not null unique,
+  amount_kes integer not null check (amount_kes >= 3),
+  currency text not null default 'KES' check (currency = 'KES'),
+  status text not null default 'pending' check (status in ('pending', 'paid', 'failed', 'abandoned')),
+  authorization_url text,
+  transaction_id bigint,
+  channel text,
+  receipt_number text,
+  gateway_response text,
+  paid_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 create index if not exists service_catalog_active_sort_idx
   on public.service_catalog (is_active, sort_order);
 create index if not exists service_quotes_request_idx
@@ -63,6 +81,8 @@ create index if not exists service_quote_installments_quote_idx
 create index if not exists service_quote_installments_reference_idx
   on public.service_quote_installments (paystack_reference)
   where paystack_reference is not null;
+create index if not exists service_quote_payment_attempts_installment_idx
+  on public.service_quote_payment_attempts (installment_id, created_at desc);
 
 create or replace function private.touch_service_updated_at()
 returns trigger
@@ -134,9 +154,31 @@ create trigger service_quote_create_installments
 after insert on public.service_quotes
 for each row execute function private.create_service_quote_installments();
 
+create or replace function private.sync_service_quote_after_handover_payment()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+begin
+  if new.status = 'paid' and old.status is distinct from 'paid' and new.stage = 'handover' then
+    update public.service_quotes
+      set status = 'handed_over'
+      where id = new.service_quote_id and status <> 'cancelled';
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists service_quote_handover_paid on public.service_quote_installments;
+create trigger service_quote_handover_paid
+after update of status on public.service_quote_installments
+for each row execute function private.sync_service_quote_after_handover_payment();
+
 alter table public.service_catalog enable row level security;
 alter table public.service_quotes enable row level security;
 alter table public.service_quote_installments enable row level security;
+alter table public.service_quote_payment_attempts enable row level security;
 
 do $$
 begin
@@ -182,6 +224,16 @@ begin
       using ((select private.is_admin()))
       with check ((select private.is_admin()));
   end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'service_quote_payment_attempts'
+      and policyname = 'Admins read service quote payment attempts'
+  ) then
+    create policy "Admins read service quote payment attempts"
+      on public.service_quote_payment_attempts for select to authenticated
+      using ((select private.is_admin()));
+  end if;
 end;
 $$;
 
@@ -189,6 +241,7 @@ grant select on public.service_catalog to anon, authenticated;
 grant insert, update, delete on public.service_catalog to authenticated;
 grant select, insert, update on public.service_quotes to authenticated;
 grant select, update on public.service_quote_installments to authenticated;
+grant select on public.service_quote_payment_attempts to authenticated;
 
 -- Seed the current website catalog once. Admin edits are never overwritten by re-running this seed.
 insert into public.service_catalog

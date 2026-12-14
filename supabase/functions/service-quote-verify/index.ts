@@ -18,25 +18,39 @@ Deno.serve(async (req) => {
     .eq("token_hash", await sha256(token)).maybeSingle();
   if (error || !installment) return json(req, { error: "invalid_payment_link" }, 404);
   if (installment.status === "paid") return json(req, { status: "paid", message: "Payment confirmed." });
-  if (installment.status !== "pending" || installment.paystack_reference !== reference) {
+  if (!["pending", "paid"].includes(installment.status) || installment.paystack_reference !== reference) {
     return json(req, { error: "payment_reference_mismatch" }, 409);
   }
+  const { data: attempt } = await admin.from("service_quote_payment_attempts")
+    .select("id,amount_kes,status").eq("installment_id", installment.id).eq("reference", reference).maybeSingle();
+  if (!attempt) return json(req, { error: "payment_attempt_not_found" }, 404);
+  if (attempt.status === "paid") return json(req, { status: "paid", stage: installment.stage, amount_kes: attempt.amount_kes, message: "Payment confirmed." });
 
   try {
-    const verified = await verifyPaystack(reference, installment.amount_kes);
+    const verified = await verifyPaystack(reference, attempt.amount_kes);
     if (!verified.success) {
       if (["failed", "abandoned"].includes(verified.status)) {
+        await admin.from("service_quote_payment_attempts").update({ status: verified.status === "abandoned" ? "abandoned" : "failed" }).eq("id", attempt.id);
         await admin.from("service_quote_installments").update({ status: "failed" }).eq("id", installment.id);
-        return json(req, { status: "failed", message: "Paystack did not confirm a successful payment." }, 402);
+        return json(req, { status: "failed", stage: installment.stage, amount_kes: attempt.amount_kes, message: "Paystack did not confirm a successful payment." }, 402);
       }
       return json(req, { status: "pending", message: "Payment is not yet confirmed." }, 202);
     }
+    const paidAt = verified.paidAt ?? new Date().toISOString();
+    const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts").update({
+      status: "paid",
+      paid_at: paidAt,
+      transaction_id: verified.transactionId,
+      channel: verified.channel,
+      receipt_number: verified.receiptNumber,
+      gateway_response: verified.gatewayResponse,
+    }).eq("id", attempt.id);
     const { error: updateError } = await admin.from("service_quote_installments").update({
       status: "paid",
-      paid_at: verified.paidAt ?? new Date().toISOString(),
+      paid_at: paidAt,
     }).eq("id", installment.id).neq("status", "paid");
-    if (updateError) return json(req, { error: "could_not_record_payment" }, 500);
-    return json(req, { status: "paid", stage: installment.stage, message: "Payment confirmed." });
+    if (attemptUpdateError || updateError) return json(req, { error: "could_not_record_payment" }, 500);
+    return json(req, { status: "paid", stage: installment.stage, amount_kes: attempt.amount_kes, message: "Payment confirmed." });
   } catch (error) {
     console.error("Paystack verification error", error);
     return json(req, { error: "verification_unavailable" }, 502);
