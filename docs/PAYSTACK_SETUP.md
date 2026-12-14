@@ -23,7 +23,7 @@ Marketplace contract payments and the existing M-Pesa functions are separate and
 - service-quote-verify — verifies the exact reference, amount and currency before recording payment.
 - paystack-webhook — verifies Paystack webhook signatures, re-verifies the transaction with Paystack, and records the payment idempotently.
 
-The webhook accepts the current Paystack-Signature header using the webhook signing secret and the legacy x-paystack-signature header using the Paystack secret key.
+The webhook accepts the current Paystack-Signature header using the webhook signing secret and the legacy x-paystack-signature header using the Paystack secret key. If Paystack reports a successful transaction with an amount or currency mismatch, Venus places the installment in review_required and blocks automatic retries. An administrator must reconcile the transaction in Paystack before explicitly clearing the review state.
 
 ## Required Supabase function secrets
 

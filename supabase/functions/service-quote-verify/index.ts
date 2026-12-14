@@ -41,8 +41,9 @@ Deno.serve(async (req) => {
         return json(req, { status: "failed", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Paystack did not confirm a successful payment." }, 402);
       }
       if (verified.status === "success") {
-        await admin.from("service_quote_payment_attempts").update({ status: "review_required", gateway_response: "Payment verification mismatch: expected KES " + attempt.amount_kes + " but Paystack returned " + verified.currency + " " + verified.amount }).eq("id", attempt.id);
-        await admin.from("service_quote_installments").update({ status: "review_required" }).eq("id", installment.id);
+        const { error: attemptReviewError } = await admin.from("service_quote_payment_attempts").update({ status: "review_required", gateway_response: "Payment verification mismatch: expected KES " + attempt.amount_kes + " but Paystack returned " + verified.currency + " " + verified.amount }).eq("id", attempt.id);
+        const { error: installmentReviewError } = await admin.from("service_quote_installments").update({ status: "review_required" }).eq("id", installment.id);
+        if (attemptReviewError || installmentReviewError) return json(req, { error: "could_not_flag_payment_for_review" }, 500);
         return json(req, { status: "review_required", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Payment details require manual review." }, 409);
       }
       return json(req, { status: "pending", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Payment is not yet confirmed." }, 202);

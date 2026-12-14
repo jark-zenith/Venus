@@ -39,11 +39,12 @@ Deno.serve(async (req) => {
     const verified = await verifyPaystack(reference, attempt.amount_kes);
     if (!verified.success) {
       if (verified.status === "success") {
-        await admin.from("service_quote_payment_attempts").update({
+        const { error: attemptReviewError } = await admin.from("service_quote_payment_attempts").update({
           status: "review_required",
           gateway_response: "Payment verification mismatch: expected KES " + attempt.amount_kes + " but Paystack returned " + verified.currency + " " + verified.amount
         }).eq("id", attempt.id);
-        await admin.from("service_quote_installments").update({ status: "failed" }).eq("id", installment.id);
+        const { error: installmentReviewError } = await admin.from("service_quote_installments").update({ status: "review_required" }).eq("id", installment.id);
+        if (attemptReviewError || installmentReviewError) return new Response("Temporary processing failure", { status: 500 });
         return new Response("Payment requires manual review", { status: 200 });
       }
       return new Response("Payment not verified", { status: 202 });
