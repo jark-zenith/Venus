@@ -18,6 +18,9 @@ Deno.serve(async (req) => {
     .eq("token_hash", await sha256(token)).maybeSingle();
   if (error || !installment) return json(req, { error: "invalid_payment_link" }, 404);
   if (installment.status === "paid") return json(req, { status: "paid", stage: installment.stage, amount_kes: installment.amount_kes, percentage: installment.percentage, message: "Payment confirmed." });
+  if (installment.status === "review_required" && installment.paystack_reference === reference) {
+    return json(req, { status: "review_required", stage: installment.stage, amount_kes: installment.amount_kes, percentage: installment.percentage, message: "Payment details require manual review. Contact Venus before retrying." });
+  }
   if (installment.status === "failed" && installment.paystack_reference === reference) {
     return json(req, { status: "failed", stage: installment.stage, amount_kes: installment.amount_kes, percentage: installment.percentage, message: "This payment attempt was not successful. You can retry." });
   }
@@ -38,8 +41,8 @@ Deno.serve(async (req) => {
         return json(req, { status: "failed", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Paystack did not confirm a successful payment." }, 402);
       }
       if (verified.status === "success") {
-        await admin.from("service_quote_payment_attempts").update({ status: "failed", gateway_response: "Payment verification mismatch: expected KES " + attempt.amount_kes + " but Paystack returned " + verified.currency + " " + verified.amount }).eq("id", attempt.id);
-        await admin.from("service_quote_installments").update({ status: "failed" }).eq("id", installment.id);
+        await admin.from("service_quote_payment_attempts").update({ status: "review_required", gateway_response: "Payment verification mismatch: expected KES " + attempt.amount_kes + " but Paystack returned " + verified.currency + " " + verified.amount }).eq("id", attempt.id);
+        await admin.from("service_quote_installments").update({ status: "review_required" }).eq("id", installment.id);
         return json(req, { status: "review_required", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Payment details require manual review." }, 409);
       }
       return json(req, { status: "pending", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Payment is not yet confirmed." }, 202);

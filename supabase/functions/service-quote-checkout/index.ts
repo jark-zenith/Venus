@@ -18,6 +18,7 @@ Deno.serve(async (req) => {
     return json(req, { error: "payment_link_expired" }, 410);
   }
   if (installment.status === "paid") return json(req, { status: "paid", message: "This installment has already been paid." });
+  if (installment.status === "review_required") return json(req, { error: "payment_review_required" }, 409);
   if (!["link_issued", "pending", "failed"].includes(installment.status)) {
     return json(req, { error: "milestone_not_payable" }, 409);
   }

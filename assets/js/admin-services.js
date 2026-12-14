@@ -197,6 +197,7 @@
         const previous = installments[index - 1];
         const canUnlock = item.status === "locked" && previous?.status === "paid";
         const canLink = ["due", "failed", "link_issued", "pending"].includes(item.status);
+        const canResolveReview = item.status === "review_required";
         const linkExpired = item.status === "link_issued" && (!item.token_expires_at || new Date(item.token_expires_at).getTime() <= Date.now());
         const attempts = [...(item.service_quote_payment_attempts || [])]
           .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
@@ -210,6 +211,7 @@
           + (item.paid_at ? '<small class="mu">Paid ' + escapeHtml(new Date(item.paid_at).toLocaleString()) + '</small>' : '')
           + attemptDetails + '</div><div class="admin-actions">'
           + (canUnlock ? '<button class="b" type="button" data-unlock-installment="' + escapeHtml(item.id) + '" data-quote-id="' + escapeHtml(quote.id) + '" data-stage="' + escapeHtml(item.stage) + '">Unlock milestone</button>' : '')
+          + (canResolveReview ? '<button class="b" type="button" data-resolve-payment-review="' + escapeHtml(item.id) + '">Resolve review / allow retry</button>' : '')
           + (canLink ? '<button class="b p" type="button" data-create-payment-link="' + escapeHtml(item.id) + '">' + (item.status === "pending" ? "Check / renew checkout" : (linkExpired ? "Renew payment link" : "Generate payment link")) + '</button>' : '')
           + (item.authorization_url && item.status === "pending" ? '<a class="b" href="' + escapeHtml(item.authorization_url) + '" target="_blank" rel="noopener">Open Paystack checkout</a>' : '')
           + '</div><div class="admin-payment-link" data-payment-link-output="' + escapeHtml(item.id) + '" hidden></div></div>';
@@ -272,6 +274,23 @@
       const nextQuoteStatus = button.dataset.stage === "completion" ? "completed" : "handed_over";
       await client.from("service_quotes").update({ status: nextQuoteStatus }).eq("id", button.dataset.quoteId);
       if (typeof toast === "function") toast("Milestone is now due.");
+      await renderQuotePayments(root);
+    }));
+
+    root.querySelectorAll("[data-resolve-payment-review]").forEach((button) => button.addEventListener("click", async () => {
+      const confirmed = window.confirm("Before allowing another payment attempt, verify in Paystack that the previous transaction did not settle or has been reconciled. Continue?");
+      if (!confirmed) return;
+      button.disabled = true;
+      const { error } = await client.from("service_quote_installments").update({
+        status: "failed", token_hash: null, token_expires_at: null,
+        paystack_reference: null, authorization_url: null
+      }).eq("id", button.dataset.resolvePaymentReview).eq("status", "review_required");
+      if (error) {
+        if (typeof toast === "function") toast("Could not resolve payment review: " + error.message);
+        button.disabled = false;
+        return;
+      }
+      if (typeof toast === "function") toast("Review resolved. You can issue a new payment link.");
       await renderQuotePayments(root);
     }));
 

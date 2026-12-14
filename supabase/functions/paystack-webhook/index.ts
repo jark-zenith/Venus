@@ -26,11 +26,12 @@ Deno.serve(async (req) => {
   if (!installment || installment.status === "paid" || installment.paystack_reference !== reference) return new Response("Event received", { status: 200 });
 
   if (eventName === "charge.failed" || eventName === "transaction.failed") {
-    await admin.from("service_quote_payment_attempts").update({
+    const { error: attemptError } = await admin.from("service_quote_payment_attempts").update({
       status: "failed",
       gateway_response: String(event.data?.gateway_response ?? "Paystack reported a failed charge").slice(0, 200),
-    }).eq("id", attempt.id);
-    await admin.from("service_quote_installments").update({ status: "failed" }).eq("id", installment.id);
+    }).eq("id", attempt.id).eq("status", "pending");
+    const { error: installmentError } = await admin.from("service_quote_installments").update({ status: "failed" }).eq("id", installment.id).eq("status", "pending");
+    if (attemptError || installmentError) return new Response("Temporary processing failure", { status: 500 });
     return new Response("Failure recorded", { status: 200 });
   }
 
@@ -39,7 +40,7 @@ Deno.serve(async (req) => {
     if (!verified.success) {
       if (verified.status === "success") {
         await admin.from("service_quote_payment_attempts").update({
-          status: "failed",
+          status: "review_required",
           gateway_response: "Payment verification mismatch: expected KES " + attempt.amount_kes + " but Paystack returned " + verified.currency + " " + verified.amount
         }).eq("id", attempt.id);
         await admin.from("service_quote_installments").update({ status: "failed" }).eq("id", installment.id);

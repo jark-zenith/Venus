@@ -101,6 +101,10 @@
         setState("This payment link has expired. Please ask Venus for a new secure payment link.", "error");
         return;
       }
+      if (message === "payment_review_required") {
+        setState("This transaction needs a manual check. Please contact Venus before retrying or making another payment.", "error");
+        return;
+      }
       setState(message === "payment_not_configured"
         ? "Venus is finishing its payment-provider setup. Please contact Venus; do not send money through another link."
         : message, "error");
