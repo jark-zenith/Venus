@@ -29,8 +29,10 @@
   const search = document.querySelector("#q");
   const previousSearch = search?.oninput;
   if (search) search.oninput = function (event) {
-    if (sec === "movie-orders") void renderOrders(document.querySelector("#v"));
-    else if (previousSearch) previousSearch.call(this, event);
+    if (sec === "movie-orders") {
+      q = String(this.value || "");
+      void renderOrders(document.querySelector("#v"));
+    } else if (previousSearch) previousSearch.call(this, event);
   };
 
   async function renderOrders(root) {
@@ -57,8 +59,9 @@
       const due = order.delivery_due_at ? new Date(order.delivery_due_at) : new Date(new Date(order.created_at).getTime() + 86400000);
       const overdue = order.fulfillment_status !== "sent" && Date.now() > due.getTime();
       const subject = "Your Venus Movie Shop order: " + order.product_title;
-      const body = "Hello,\\n\\nYour Venus Movie Shop order for " + order.product_title +
-        " is ready.\\n\\n[Insert the authorized delivery link or attachment here.]\\n\\nThank you,\\nVenus";
+      const nl = String.fromCharCode(10);
+      const body = ["Hello,", "", "Your Venus Movie Shop order for " + order.product_title + " is ready.", "",
+        "[Insert the authorized delivery link or attachment here.]", "", "Thank you,", "Venus"].join(nl);
       const mailto = "mailto:" + encodeURIComponent(order.customer_email) + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
       return '<article class="cd movie-order-card"><div class="ch"><div><h2>' + escapeHtml(order.product_title) + '</h2><p class="mu">' +
         escapeHtml(money(order.amount_kes)) + ' · ' + escapeHtml(order.customer_email) + '</p></div><span class="career-status-pill">' +
