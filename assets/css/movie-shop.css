@@ -1,0 +1,36 @@
+ .movie-shop-main { padding-top:34px; }
+.movie-shop-pricing { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-bottom:34px; }
+.movie-shop-pricing > div { display:grid; gap:3px; padding:18px 22px; border:1px solid var(--line); border-radius:16px; background:var(--card); }
+.movie-shop-pricing span { color:var(--mut); font-size:13px; font-weight:650; }
+.movie-shop-pricing strong { font-size:28px; line-height:1.2; letter-spacing:-.03em; }
+.movie-shop-pricing small { color:var(--mut); }
+.movie-shop-section { margin-top:20px; }
+.movie-shop-section-heading { display:flex; justify-content:space-between; align-items:end; gap:16px; margin-bottom:18px; }
+.movie-shop-section-heading .eyebrow { margin-bottom:5px; }
+.movie-shop-section-heading h2 { margin:0; font-size:clamp(24px,3vw,32px); letter-spacing:-.035em; }
+.movie-shop-count { color:var(--mut); font-size:13px; }
+.movie-shop-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(235px,1fr)); gap:18px; }
+.movie-shop-card { min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:18px; background:var(--bg); }
+.movie-shop-poster { display:block; width:100%; aspect-ratio:2/3; object-fit:cover; background:var(--card); }
+.movie-shop-poster-placeholder { display:grid; place-items:center; width:100%; aspect-ratio:2/3; background:var(--card); color:var(--mut); font-size:48px; }
+.movie-shop-card-body { display:grid; gap:10px; padding:16px; }
+.movie-shop-card h3 { margin:0; font-size:19px; line-height:1.25; letter-spacing:-.02em; }
+.movie-shop-meta { color:var(--mut); font-size:12px; }
+.movie-shop-synopsis { min-height:68px; margin:0; color:var(--mut); font-size:13px; line-height:1.55; }
+.movie-shop-badges { display:flex; flex-wrap:wrap; gap:6px; }
+.movie-shop-badge { display:inline-flex; padding:4px 8px; border:1px solid var(--line); border-radius:999px; color:var(--mut); font-size:11px; font-weight:650; }
+.movie-shop-badge.test { border-color:#e6b75c; color:#946200; background:#fff8e8; }
+.movie-shop-price-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-top:4px; }
+.movie-shop-price { font-size:20px; font-weight:800; }
+.movie-shop-button { display:inline-flex; align-items:center; justify-content:center; min-height:42px; padding:0 15px; border:1px solid var(--acc); border-radius:999px; background:var(--acc); color:#fff; font-weight:700; text-decoration:none; }
+.movie-shop-button:disabled { border-color:var(--line); background:var(--card); color:var(--mut); cursor:not-allowed; }
+.movie-shop-trailer { color:var(--acc); font-size:13px; font-weight:650; text-decoration:none; }
+.movie-shop-notice { margin:0 0 22px; padding:14px 16px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); }
+.movie-shop-notice[data-kind="success"] { border-color:#6cae83; }
+.movie-shop-notice[data-kind="error"] { border-color:#d58b8b; }
+.movie-shop-loading { color:var(--mut); }
+.movie-shop-empty { grid-column:1/-1; padding:32px; border:1px dashed var(--line); border-radius:16px; color:var(--mut); text-align:center; }
+.movie-shop-test-note { margin-top:34px; padding:18px 20px; border:1px solid var(--line); border-radius:14px; background:var(--card); }
+.movie-shop-test-note strong { display:block; margin-bottom:5px; }
+.movie-shop-test-note p { margin:0; color:var(--mut); font-size:13px; }
+@media(max-width:560px){.movie-shop-pricing{grid-template-columns:1fr 1fr;gap:9px}.movie-shop-pricing>div{padding:14px}.movie-shop-pricing strong{font-size:23px}.movie-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.movie-shop-card-body{padding:11px}.movie-shop-card h3{font-size:16px}.movie-shop-synopsis{font-size:12px;min-height:88px}.movie-shop-price-row{align-items:stretch;flex-direction:column}.movie-shop-button{width:100%;padding-inline:8px;font-size:12px}}

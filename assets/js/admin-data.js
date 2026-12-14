@@ -22,17 +22,26 @@ D.verifications={t:'Verifications',s:['pending','verified','rejected'],c:[['name
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-doc]');if(!b)return;
   const {data,error}=await sb.storage.from('verification-docs').createSignedUrl(b.dataset.doc,60);
   if(error){toast('Could not open the document');return}window.open(data.signedUrl,'_blank','noopener')});
-let pay=[];
+let pay=[],salesRecords=[];
 async function load(){
   const prof='id,first_name,last_name,created_at,account_status(verification_status,is_suspended)';
-  const [c,j,f,cl,p]=await Promise.all([
+  const [c,j,f,cl,p,sq]=await Promise.all([
     sb.from('contracts').select('id,status,amount_kes,created_at,client:profiles!contracts_client_id_fkey(first_name,last_name),freelancer:profiles!contracts_freelancer_id_fkey(first_name,last_name)').order('created_at',{ascending:false}).limit(500),
     sb.from('jobs').select('id,title,budget_kes,status,client:profiles!jobs_client_id_fkey(first_name,last_name),proposals(count)').order('created_at',{ascending:false}).limit(500),
     sb.from('profiles').select(prof+',freelancer_profiles(headline,location,hourly_rate_kes,skills,years_experience)').eq('account_type','freelancer').limit(500),
     sb.from('profiles').select(prof+',client_profiles(company_name,industry,location)').eq('account_type','client').limit(500),
-    sb.from('payments').select('amount_kes,created_at').eq('status','succeeded').limit(5000)]);
+    sb.from('payments').select('id,amount_kes,status,created_at,provider,mpesa_receipt,checkout_request_id').order('created_at',{ascending:false}).limit(5000),
+    sb.from('service_quote_payment_attempts').select('id,reference,amount_kes,status,created_at,paid_at,channel,receipt_number').order('created_at',{ascending:false}).limit(5000)]);
   for(const r of [c,j,f,cl,p])if(r.error)throw r.error;
-  pay=p.data;
+  if(sq.error&&sq.error.code!=='42P01'&&sq.error.code!=='PGRST205')throw sq.error;
+  const movieResult=await sb.from('movie_shop_orders').select('id,payment_reference,customer_email,product_title,amount_kes,status,created_at,paid_at,test_mode').order('created_at',{ascending:false}).limit(5000);
+  if(movieResult.error&&movieResult.error.code!=='42P01'&&movieResult.error.code!=='PGRST205')throw movieResult.error;
+  const marketplaceRows=(p.data||[]).map(x=>({id:'marketplace-'+x.id,category:'Marketplace',reference:x.mpesa_receipt||x.checkout_request_id||x.id,customer:'Marketplace customer',description:'Contract payment',amount_kes:x.amount_kes,status:x.status==='succeeded'?'paid':x.status,created_at:x.created_at,paid_at:x.status==='succeeded'?x.created_at:null,channel:x.provider||'M-Pesa'}));
+  const serviceRows=(sq.data||[]).map(x=>({id:'service-'+x.id,category:'Digital Solutions',reference:x.reference,customer:'Service client',description:'Service quote milestone',amount_kes:x.amount_kes,status:x.status,created_at:x.created_at,paid_at:x.paid_at,channel:x.channel||'Paystack'}));
+  const movieRows=(movieResult.data||[]).map(x=>({id:'movie-'+x.id,category:'Movie Shop',reference:x.payment_reference||x.id,customer:x.customer_email,description:x.product_title,amount_kes:x.amount_kes,status:x.status,created_at:x.created_at,paid_at:x.paid_at,channel:x.test_mode?'Paystack test':'Paystack'}));
+  salesRecords=[...marketplaceRows,...serviceRows,...movieRows].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+  window.VENUS_ADMIN_SALES_DATA=salesRecords;
+  pay=salesRecords.filter(x=>x.status==='paid').map(x=>({amount_kes:x.amount_kes,created_at:x.paid_at||x.created_at}));
   D.contracts.r=c.data.map((x,i)=>({_i:i,_id:x.id,id:x.id.slice(0,8).toUpperCase(),client:nm(x.client),freelancer:nm(x.freelancer),status:x.status,date:String(x.created_at).slice(0,10),amount:x.amount_kes}));
   D.jobs.r=j.data.map((x,i)=>({_i:i,_id:x.id,title:x.title,client:nm(x.client),budget:x.budget_kes,proposals:one(x.proposals)?.count??0,status:x.status}));
   D.freelancers.r=f.data.map((x,i)=>{const p=one(x.freelancer_profiles)||{};return {_i:i,_id:x.id,name:nm(x),skill:(p.skills||[]).join(', ')||p.headline||'—',country:p.location||'—',rate:p.hourly_rate_kes==null?'—':M(p.hourly_rate_kes),status:state(x.account_status)}});
@@ -64,7 +73,7 @@ async function load(){
   view();
 }
 ser=r=>{const n=RG[r][0],out=Array(n).fill(0),now=new Date(),t0=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
-  for(const x of pay){const d=new Date(x.created_at);let i;
+  for(const x of pay){const d=new Date(x.paid_at||x.created_at);let i;
     if(r==='12m')i=n-1-((now.getUTCFullYear()-d.getUTCFullYear())*12+now.getUTCMonth()-d.getUTCMonth());
     else{const days=Math.floor((t0-Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()))/864e5);i=r==='90d'?n-1-Math.floor(days/7):n-1-days}
     if(i>=0&&i<n)out[i]+=x.amount_kes/1000}
@@ -119,6 +128,7 @@ const renderSettings=root=>{
   const form=$('#admin-preferences-form');form.elements.theme.value=preferences.theme;form.elements.default_range.value=preferences.default_range;form.elements.compact_mode.checked=!!preferences.compact_mode;
   form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector('button[type=submit]'),message=$('#admin-preferences-message');if(!preferencesReady){message.textContent='Apply the admin preferences migration before saving.';return}button.disabled=true;const next={theme:form.elements.theme.value,default_range:form.elements.default_range.value,compact_mode:form.elements.compact_mode.checked};const {error}=await sb.from('admin_preferences').upsert({user_id:adminUser.id,preferences:next},{onConflict:'user_id'});button.disabled=false;if(error){message.textContent='Could not save preferences: '+error.message;return}preferences=next;applyPreferences();message.textContent='Preferences saved.'};
 };
+window.VENUS_ADMIN_RELOAD_DATA=load;
 window.VENUS_ADMIN_RENDER=(section,root)=>{if(section==='notifications'){renderNotifications(root);return true}if(section==='messages'){renderMessages(root);return true}if(section==='profile'){renderProfile(root);return true}if(section==='settings'){renderSettings(root);return true}return false};
 document.addEventListener('click',async e=>{
   const refresh=e.target.closest('#refresh-messages');if(refresh){refresh.disabled=true;await load();toast('Inbox refreshed');return}

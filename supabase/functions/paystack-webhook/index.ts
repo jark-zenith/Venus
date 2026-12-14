@@ -1,4 +1,4 @@
-import { serviceClient, validPaystackWebhook, verifyPaystack } from "../_shared/quote-payments.ts";
+import { paystackTestSecret, serviceClient, validPaystackWebhook, verifyPaystack } from "../_shared/quote-payments.ts";
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
@@ -15,6 +15,69 @@ Deno.serve(async (req) => {
   if (!successEvent && !failureEvent) return new Response("Event received", { status: 200 });
 
   const reference = String(event.data?.reference ?? "");
+  if (/^VENUSM-[A-Za-z0-9-]{20,80}$/.test(reference)) {
+    const admin = serviceClient();
+    const { data: attempt, error: attemptLookupError } = await admin.from("movie_shop_payment_attempts")
+      .select("id,order_id,amount_kes,status").eq("reference", reference).maybeSingle();
+    if (attemptLookupError) return new Response("Temporary processing failure", { status: 500 });
+    if (!attempt) return new Response("Event received", { status: 200 });
+
+    const { data: order, error: orderLookupError } = await admin.from("movie_shop_orders")
+      .select("id,status,test_mode,payment_reference").eq("id", attempt.order_id).maybeSingle();
+    if (orderLookupError) return new Response("Temporary processing failure", { status: 500 });
+    if (!order) return new Response("Movie order not found", { status: 500 });
+    if (order.status === "paid") return new Response("Already reconciled", { status: 200 });
+    if (order.payment_reference !== reference) return new Response("Event received", { status: 200 });
+    if (attempt.status === "paid") return new Response("Already reconciled", { status: 200 });
+    if (attempt.status === "review_required") return new Response("Payment requires manual review", { status: 200 });
+
+    if (failureEvent) {
+      const { error: attemptError } = await admin.from("movie_shop_payment_attempts").update({
+        status: "failed",
+        gateway_response: String(event.data?.gateway_response ?? "Paystack reported a failed charge").slice(0, 200),
+      }).eq("id", attempt.id).eq("status", "pending");
+      if (attemptError) return new Response("Temporary processing failure", { status: 500 });
+      const { error: orderError } = await admin.from("movie_shop_orders").update({ status: "failed" })
+        .eq("id", order.id).neq("status", "paid");
+      if (orderError) return new Response("Temporary processing failure", { status: 500 });
+      return new Response("Movie payment failure recorded", { status: 200 });
+    }
+
+    const testSecret = order.test_mode ? paystackTestSecret() : undefined;
+    if (order.test_mode && !testSecret) return new Response("Test payment key is not configured", { status: 500 });
+    try {
+      const verified = await verifyPaystack(reference, attempt.amount_kes, testSecret);
+      if (!verified.success) {
+        if (verified.status === "success") {
+          const note = "Paystack amount or currency did not match the stored order.";
+          const { error: attemptError } = await admin.from("movie_shop_payment_attempts")
+            .update({ status: "review_required", gateway_response: note }).eq("id", attempt.id);
+          if (attemptError) return new Response("Temporary processing failure", { status: 500 });
+          const { error: orderError } = await admin.from("movie_shop_orders").update({ status: "review_required" })
+            .eq("id", order.id).neq("status", "paid");
+          if (orderError) return new Response("Temporary processing failure", { status: 500 });
+          return new Response("Movie payment requires manual review", { status: 200 });
+        }
+        return new Response("Payment not yet verified", { status: 500 });
+      }
+
+      const paidAt = verified.paidAt ?? new Date().toISOString();
+      const { error: attemptError } = await admin.from("movie_shop_payment_attempts").update({
+        status: "paid", paid_at: paidAt, transaction_id: verified.transactionId,
+        channel: verified.channel, receipt_number: verified.receiptNumber,
+        gateway_response: verified.gatewayResponse,
+      }).eq("id", attempt.id).in("status", ["pending", "failed"]);
+      if (attemptError) return new Response("Temporary processing failure", { status: 500 });
+      const { error: orderError } = await admin.from("movie_shop_orders").update({ status: "paid", paid_at: paidAt })
+        .eq("id", order.id).neq("status", "paid");
+      if (orderError) return new Response("Temporary processing failure", { status: 500 });
+      return new Response("Movie payment recorded", { status: 200 });
+    } catch (error) {
+      console.error("Movie Shop webhook verification failed", error);
+      return new Response("Temporary verification failure", { status: 500 });
+    }
+  }
+
   if (!/^VENUSQ-[A-Za-z0-9-]{20,80}$/.test(reference)) return new Response("Event received", { status: 200 });
 
   const admin = serviceClient();
