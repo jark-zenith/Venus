@@ -28,3 +28,5 @@
 .payment-state.error{border-color:#dc2626;color:#b91c1c}
 .payment-actions{display:flex;gap:10px;flex-wrap:wrap}
 .payment-footnote{margin:0;color:var(--mut);font-size:12px;line-height:1.6}
+
+.svc[hidden]{display:none!important}

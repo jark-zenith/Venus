@@ -131,8 +131,8 @@
         sort_order: Number(value("sort_order")) || 0,
         is_active: form.elements.is_active.checked
       };
-      if (!/^[a-z0-9-]{2,60}$/.test(payload.service_key)) {
-        message.textContent = "Use a lowercase service key with letters, numbers and hyphens.";
+      if (!/^[a-z0-9-]{2,60}$/.test(payload.service_key) || payload.service_key === "other") {
+        message.textContent = "Use a lowercase service key with letters, numbers and hyphens. The key 'other' is reserved for custom quote requests.";
         return;
       }
       button.disabled = true;
