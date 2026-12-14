@@ -2,13 +2,13 @@ import { json, serviceClient, validPaystackWebhook, verifyPaystack } from "../_s
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
-  const rawBody = await req.text();
+  const rawBody = new Uint8Array(await req.arrayBuffer());
   if (!await validPaystackWebhook(req, rawBody)) {
     return new Response("Invalid webhook signature", { status: 401 });
   }
 
   let event: { event?: string; data?: { reference?: string; gateway_response?: string } };
-  try { event = JSON.parse(rawBody); } catch { return new Response("Invalid JSON", { status: 400 }); }
+  try { event = JSON.parse(new TextDecoder().decode(rawBody)); } catch { return new Response("Invalid JSON", { status: 400 }); }
   const eventName = String(event.event ?? "");
   if (!["charge.success", "transaction.success", "charge.failed", "transaction.failed"].includes(eventName)) {
     return new Response("Event received", { status: 200 });
