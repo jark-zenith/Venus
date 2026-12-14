@@ -13,6 +13,8 @@
 .movie-checkout-dialog .movie-shop-button{width:100%;min-height:48px;cursor:pointer}
 .movie-checkout-dialog .movie-shop-button:disabled{opacity:.6;cursor:wait}
 .movie-shop-button:disabled{opacity:.65}
+.movie-shop-badge.test{font-size:0}
+.movie-shop-badge.test::after{content:"COMING SOON";font-size:11px}
 .movie-orders-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
 .movie-orders-summary .cd{display:grid;gap:7px}
 .movie-orders-summary small,.movie-order-grid small{color:var(--mut);font-size:12px}
