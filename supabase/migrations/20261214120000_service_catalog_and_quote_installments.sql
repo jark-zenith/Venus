@@ -63,7 +63,7 @@ create table if not exists public.service_quote_payment_attempts (
   currency text not null default 'KES' check (currency = 'KES'),
   status text not null default 'pending' check (status in ('pending', 'paid', 'failed', 'abandoned')),
   authorization_url text,
-  transaction_id bigint,
+  transaction_id numeric(20,0),
   channel text,
   receipt_number text,
   gateway_response text,
