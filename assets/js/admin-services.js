@@ -198,13 +198,13 @@
       const rows = installments.map((item, index) => {
         const previous = installments[index - 1];
         const canUnlock = item.status === "locked" && previous?.status === "paid";
-        const canLink = ["due", "failed", "link_issued"].includes(item.status);
+        const canLink = ["due", "failed", "link_issued", "pending"].includes(item.status);
         const linkExpired = item.status === "link_issued" && (!item.token_expires_at || new Date(item.token_expires_at).getTime() <= Date.now());
         const attempts = [...(item.service_quote_payment_attempts || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
         const attemptDetails = attempts.length ? '<small class="mu">Latest attempt: ' + escapeHtml(attempts[0].reference) + ' · ' + escapeHtml(human(attempts[0].status)) + (attempts[0].channel ? ' · ' + escapeHtml(attempts[0].channel) : '') + (attempts[0].receipt_number ? ' · Receipt ' + escapeHtml(attempts[0].receipt_number) : '') + (attempts[0].gateway_response ? ' · ' + escapeHtml(attempts[0].gateway_response) : '') + '</small>' : '';
         return '<div class="admin-installment-row"><div><b>' + escapeHtml(stageLabels[item.stage] || human(item.stage)) + '</b><p class="mu">' + escapeHtml(money(item.amount_kes)) + ' · ' + escapeHtml(item.percentage) + '% · ' + escapeHtml(human(item.status)) + '</p>' + (item.paid_at ? '<small class="mu">Paid ' + escapeHtml(new Date(item.paid_at).toLocaleString()) + '</small>' : '') + attemptDetails + '</div><div class="admin-actions">'
           + (canUnlock ? '<button class="b" type="button" data-unlock-installment="' + escapeHtml(item.id) + '" data-quote-id="' + escapeHtml(quote.id) + '" data-stage="' + escapeHtml(item.stage) + '">Unlock milestone</button>' : '')
-          + (canLink ? '<button class="b p" type="button" data-create-payment-link="' + escapeHtml(item.id) + '">' + (linkExpired ? "Renew payment link" : "Generate payment link") + '</button>' : '')
+          + (canLink ? '<button class="b p" type="button" data-create-payment-link="' + escapeHtml(item.id) + '">' + (item.status === "pending" ? "Check / renew checkout" : (linkExpired ? "Renew payment link" : "Generate payment link")) + '</button>' : '')
           + (item.authorization_url && item.status === "pending" ? '<a class="b" href="' + escapeHtml(item.authorization_url) + '" target="_blank" rel="noopener">Open Paystack checkout</a>' : '')
           + '</div><div class="admin-payment-link" data-payment-link-output="' + escapeHtml(item.id) + '" hidden></div></div>';
       }).join("");
@@ -270,7 +270,18 @@
         const { data, error } = await client.functions.invoke("service-quote-create-link", {
           body: { installment_id: button.dataset.createPaymentLink }
         });
-        if (error || !data?.checkout_url) throw error || new Error(data?.error || "Could not create the payment link.");
+        if (error) throw error;
+        if (data?.status === "paid") {
+          if (typeof toast === "function") toast("Paystack payment verified and recorded.");
+          await renderQuotePayments(root);
+          return;
+        }
+        if (data?.status === "pending" || data?.status === "review_required") {
+          if (typeof toast === "function") toast(data.message || "The payment needs attention.");
+          button.disabled = false;
+          return;
+        }
+        if (!data?.checkout_url) throw new Error(data?.error || "Could not create the payment link.");
         const output = root.querySelector('[data-payment-link-output="' + button.dataset.createPaymentLink + '"]');
         output.hidden = false;
         output.innerHTML = '<label>Share this secure payment link<input type="url" readonly value="' + escapeHtml(data.checkout_url) + '"></label><button class="b" type="button" data-copy-payment-link>Copy link</button><small class="mu">Expires ' + escapeHtml(new Date(data.expires_at).toLocaleString()) + '. Generating a new link invalidates this one.</small>';
