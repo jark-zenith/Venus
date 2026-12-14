@@ -43,3 +43,5 @@
 .catalog-custom-price>span{color:var(--mut);font-size:12px;font-weight:650}
 .catalog-custom-price>strong{font-size:16px;text-align:right}
 .catalog-custom-price>small{grid-column:1/-1;color:var(--mut);font-size:11px}
+
+.catalog-empty{grid-column:1/-1;margin:0;padding:28px;border:1px dashed var(--line);border-radius:16px;color:var(--mut);font-size:14px;line-height:1.6;text-align:center}
