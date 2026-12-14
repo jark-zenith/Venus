@@ -29,6 +29,8 @@ jobs:
       - name: Check browser scripts
         run: |
           node --check assets/js/service-catalog.js
+          node --check assets/js/service-options.js
+          node --check assets/js/solutions.js
           node --check assets/js/admin-services.js
           node --check assets/js/quote-payment.js
       - name: Check Paystack Edge Functions
