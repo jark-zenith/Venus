@@ -69,7 +69,13 @@
           .eq("is_active", true).order("sort_order", { ascending: true }),
         getFxRate()
       ]);
-      if (error || !Array.isArray(data) || !data.length) return;
+      // Keep the static markup as a fallback only when the catalog request fails.
+      // An empty successful result means every service is inactive, so stale cards must go.
+      if (error || !Array.isArray(data)) return;
+      if (!data.length) {
+        grid.innerHTML = '<p class="catalog-empty" role="status">No services are currently available. Please contact Venus to discuss a custom enquiry.</p>';
+        return;
+      }
 
       grid.innerHTML = data.map((service) => renderCard(service, fx)).join("");
       const note = document.querySelector(".catalog-price-note p");
