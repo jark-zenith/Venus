@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feat/venus-react-app
+      - feat/movie-shop-email-fulfilment
 
 permissions:
   contents: read
