@@ -78,14 +78,17 @@ Deno.serve(async (req) => {
 
   const token = createToken();
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-  const { error: updateError } = await admin.from("service_quote_installments").update({
+  // Compare-and-set the status so a concurrent checkout claim (pending) cannot
+  // be overwritten by an administrator renewing this link.
+  const { data: renewed, error: updateError } = await admin.from("service_quote_installments").update({
     status: "link_issued",
     token_hash: await sha256(token),
     token_expires_at: expiresAt,
     paystack_reference: null,
     authorization_url: null,
-  }).eq("id", installmentId);
+  }).eq("id", installmentId).in("status", ["due", "failed", "link_issued"]).select("id").maybeSingle();
   if (updateError) return json(req, { error: "could_not_create_payment_link" }, 500);
+  if (!renewed) return json(req, { error: "checkout_already_started", message: "Checkout has already started for this installment. Verify its current payment before renewing the link." }, 409);
 
   return json(req, {
     checkout_url: siteOrigin() + "/pages/quote-payment?token=" + encodeURIComponent(token),
