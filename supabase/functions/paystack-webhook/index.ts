@@ -29,7 +29,13 @@ Deno.serve(async (req) => {
   if (!installment) return new Response("Installment not found", { status: 500 });
   if (installment.status === "paid") return new Response("Already reconciled", { status: 200 });
   if (installment.paystack_reference !== reference) return new Response("Event received", { status: 200 });
-  if (attempt.status === "review_required") return new Response("Payment requires manual review", { status: 200 });
+  if (installment.status === "review_required") return new Response("Payment requires manual review", { status: 200 });
+  if (attempt.status === "review_required") {
+    const { error } = await admin.from("service_quote_installments").update({ status: "review_required" })
+      .eq("id", installment.id).neq("status", "paid");
+    if (error) return new Response("Temporary processing failure", { status: 500 });
+    return new Response("Payment review state reconciled", { status: 200 });
+  }
 
   if (failureEvent) {
     if (attempt.status === "failed") {

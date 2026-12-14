@@ -32,6 +32,9 @@ Deno.serve(async (req) => {
   if (attemptError) return json(req, { error: "could_not_load_payment_attempt" }, 500);
   if (!attempt) return json(req, { error: "payment_attempt_not_found" }, 404);
   if (attempt.status === "review_required") {
+    const { error: installmentReviewError } = await admin.from("service_quote_installments")
+      .update({ status: "review_required" }).eq("id", installment.id).neq("status", "paid");
+    if (installmentReviewError) return json(req, { error: "could_not_flag_payment_for_review" }, 500);
     return json(req, { status: "review_required", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Payment details require manual review." }, 409);
   }
   if (!["pending", "failed", "abandoned", "paid"].includes(attempt.status)) {
