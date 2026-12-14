@@ -13,7 +13,7 @@ f.addEventListener('submit',async e=>{
   if(f.company_site.value){msg.className='ok';msg.textContent='Thank you! We will be in touch.';f.reset();return} // bots fill the hidden field
   const v=n=>f[n].value.trim();
   const {data:{session}}=await sb.auth.getSession();
-  const row={user_id:session?.user?.id||null,name:v('name'),email:v('email'),phone:v('phone')?phone(v('phone')):null,company:v('company')||null,service:v('service'),budget_range:v('budget_range')||null,timeline:v('timeline')||null,details:v('details')};
+  const row={name:v('name'),email:v('email'),phone:v('phone')?phone(v('phone')):null,company:v('company')||null,service:v('service'),budget_range:v('budget_range')||null,timeline:v('timeline')||null,details:v('details')};
   btn.disabled=true;btn.textContent='Sending…';
   const {error}=await sb.from('quote_requests').insert(row);
   btn.disabled=false;btn.textContent='Request a quote';
