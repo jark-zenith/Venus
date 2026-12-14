@@ -8,29 +8,30 @@ if(infoPagesScript?.src){
   document.head.appendChild(webmcpScript);
 }
 const groups=[
-{title:"For clients",links:[["How to hire","how-to-hire"],["Talent marketplace","talent-marketplace"],["Project catalog","project-catalog"],["Venus Business","venus-business"],["Enterprise","enterprise"],["Digital Solutions","digital-solutions"]]},
-{title:"For talent",links:[["How to find work","how-to-find-work"],["Direct contracts","direct-contracts"],["Find freelance jobs","freelance-jobs"],["Venus Academy","venus-academy"],["Success stories","success-stories"]]},
-{title:"Resources",links:[["Help & support","help"],["Blog","blog"],["Community","community"],["Affiliate program","affiliate-program"],["Free business tools","business-tools"]]},
-{title:"Company",links:[["About us","about"],["Leadership","leadership"],["Careers","careers"],["Trust, safety & security","trust-and-safety"],["Contact us","contact"]]}
+{title:"For clients",links:[["Post a job","/pages/how-to-hire"],["Browse talent","/pages/talent-marketplace"],["How to hire","/pages/how-to-hire"],["How it works","/pages/how-to-hire"],["Talent marketplace","/pages/talent-marketplace"],["Project catalog","/pages/project-catalog"],["Venus Business","/pages/venus-business"],["Enterprise","/pages/enterprise"]]},
+{title:"For talent",links:[["Find freelance jobs","/pages/freelance-jobs"],["Create a profile","/?auth=signup"],["How to find work","/pages/how-to-find-work"],["Direct contracts","/pages/direct-contracts"],["Venus Academy","/pages/venus-academy"],["Success stories","/pages/success-stories"]]},
+{title:"Resources",links:[["Product updates","/pages/blog"],["Help & support","/pages/help"],["Blog","/pages/blog"],["Community","/pages/community"],["Affiliate program","/pages/affiliate-program"],["Free business tools","/pages/business-tools"]]},
+{title:"Company",links:[["About us","/pages/about"],["Leadership","/pages/leadership"],["Careers","/pages/careers"],["Trust, safety & security","/pages/trust-and-safety"],["Contact us","/pages/contact"]]}
 ];
 const socials=[{name:"LinkedIn"},{name:"TikTok",url:"https://www.tiktok.com/@teravex.ai"}];
 const makeSocial=item=>item.url
   ? '<a class="social-placeholder" href="'+item.url+'" target="_blank" rel="noopener noreferrer" aria-label="Venus Work on '+item.name+'">'+item.name+'<small>Visit profile</small></a>'
   : '<span class="social-placeholder" aria-label="'+item.name+' account coming soon">'+item.name+'<small>Coming soon</small></span>';
-const makeLink=item=>'<a href="./'+item[1]+'.html">'+item[0]+'</a>';
+const makeLink=item=>'<a href="'+item[1]+'">'+item[0]+'</a>';
 const makeGroupLinks=group=>group.links.map(makeLink).join("");
 const header='<header class="site-header"><div class="page-wrap site-nav">'+
-'<a class="venus-logo" href="../#top" aria-label="Venus home"><span class="venus-mark">V<i>✦</i><i>✧</i></span>enus</a>'+
+'<a class="venus-logo" href="/" aria-label="Venus home"><span class="venus-mark">V<i>✦</i><i>✧</i></span>enus</a>'+
 '<nav class="desktop-nav" aria-label="Main navigation">'+groups.map(group=>'<details class="nav-group"><summary>'+group.title+'</summary><div class="nav-panel">'+makeGroupLinks(group)+'</div></details>').join("")+'</nav>'+
-'<a class="nav-action" href="./digital-solutions.html">Digital Solutions</a><span class="nav-spacer"></span><a class="nav-action" id="venus-login-link" href="../?auth=login">Log in</a><a class="nav-action primary" id="venus-signup-link" href="../?auth=signup">Sign up</a>'+
+'<a class="nav-action" href="/pages/digital-solutions">Digital Solutions</a><a class="nav-action" href="/movie-shop">Movie Shop</a><span class="nav-spacer"></span><a class="nav-action" id="venus-login-link" href="/?auth=login">Log in</a><a class="nav-action primary" id="venus-signup-link" href="/?auth=signup">Sign up</a>'+
 '<button class="mobile-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="mobile-nav">☰</button></div>'+
 '<nav class="mobile-nav page-wrap" id="mobile-nav" aria-label="Mobile navigation" hidden>'+
 groups.map(group=>'<details><summary>'+group.title+'</summary>'+makeGroupLinks(group)+'</details>').join("")+
-'<div class="mobile-actions"><a class="nav-action" href="./digital-solutions.html">Digital Solutions</a><a class="nav-action" id="venus-mobile-login-link" href="../?auth=login">Log in</a><a class="nav-action primary" id="venus-mobile-signup-link" href="../?auth=signup">Sign up</a></div></nav></header>';
+'<div class="mobile-primary-links"><a href="/pages/digital-solutions">Digital Solutions</a><a href="/movie-shop">Movie Shop</a></div>'+
+'<div class="mobile-actions"><a class="nav-action" id="venus-mobile-login-link" href="/?auth=login">Log in</a><a class="nav-action primary" id="venus-mobile-signup-link" href="/?auth=signup">Sign up</a></div></nav></header>';
 const footer='<footer class="site-footer"><div class="page-wrap"><div class="footer-grid">'+
 groups.map(group=>'<section class="footer-column"><h2>'+group.title+'</h2>'+makeGroupLinks(group)+'</section>').join("")+
 '</div><div class="footer-socials" aria-label="Venus social accounts">'+socials.map(makeSocial).join("")+'</div>'+
-'<div class="footer-bottom"><span>© 2026 Venus Digital Solutions · Operated by an individual sole proprietor</span><span><a href="../legal/terms.html">Terms</a> · <a href="../legal/privacy.html">Privacy</a> · <a href="../legal/cookies.html">Cookies</a> · <a href="../legal/refunds.html">Refunds</a> · <a href="../legal/acceptable-use.html">Acceptable use</a> · <a href="../legal/freelancer-agreement.html">Freelancer status</a></span><a href="../#top">Venus home</a></div></div></footer>';
+'<div class="footer-bottom"><span>© 2026 Venus Digital Solutions · Operated by an individual sole proprietor</span><span><a href="/legal/terms.html">Terms</a> · <a href="/legal/privacy.html">Privacy</a> · <a href="/legal/cookies.html">Cookies</a> · <a href="/legal/refunds.html">Refunds</a> · <a href="/legal/acceptable-use.html">Acceptable use</a> · <a href="/legal/freelancer-agreement.html">Freelancer status</a></span><a href="/">Venus home</a></div></div></footer>';
 const headerMount=document.getElementById("site-header"),footerMount=document.getElementById("site-footer");
 if(headerMount)headerMount.innerHTML=header;if(footerMount)footerMount.innerHTML=footer;
 const toggle=document.querySelector(".mobile-toggle"),mobileNav=document.getElementById("mobile-nav");
@@ -83,7 +84,7 @@ const syncInformationPageAuth=async()=>{
       link.setAttribute("aria-label","Open your Venus profile");
       link.title="Your profile";
     }else{
-      link.href=kind==="login"?"../?auth=login":"../?auth=signup";
+      link.href=kind==="login"?"/?auth=login":"/?auth=signup";
       link.className=kind==="login"?"nav-action":"nav-action primary";
       link.textContent=kind==="login"?"Log in":"Sign up";
       link.removeAttribute("aria-label");
