@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
     const testSecret = order.test_mode ? paystackTestSecret() : undefined;
     if (order.test_mode && !testSecret) return new Response("Test payment key is not configured", { status: 500 });
     try {
-      const verified = await verifyPaystack(reference, attempt.amount_kes, testSecret);
+      const verified = await verifyPaystack(reference, attempt.amount_kes, testSecret ?? undefined);
       if (!verified.success) {
         if (verified.status === "success") {
           const note = "Paystack amount or currency did not match the stored order.";
