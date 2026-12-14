@@ -135,10 +135,6 @@
         message.textContent = "Use a lowercase service key with letters, numbers and hyphens.";
         return;
       }
-      if (packages.length === 0 && payload.service_key !== "other") {
-        message.textContent = "Add at least one package price, or use the custom enquiry service key.";
-        return;
-      }
       button.disabled = true;
       message.textContent = "Saving…";
       const { error } = await client.from("service_catalog").upsert(payload, { onConflict: "service_key" });
