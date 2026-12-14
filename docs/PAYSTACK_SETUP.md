@@ -12,7 +12,7 @@ The database creates three KES installments from the accepted quote total:
 2. **40% completion payment** — unlocked by an administrator when the agreed project is completed.
 3. **20% handover payment** — unlocked by an administrator after the client has received the service.
 
-Amounts are calculated from the accepted quote total and stored as fixed KES amounts. The final installment absorbs rounding differences so the three amounts add up exactly to the quote total. Each installment must meet Paystack's KES 3 minimum.
+Amounts are calculated from the accepted quote total and stored as fixed KES amounts. The final installment absorbs rounding differences so the three amounts add up exactly to the quote total. Each installment must meet Paystack's KES 3 minimum. USD and FX values are informational snapshots only; if the exchange-rate source is unavailable, Venus can still create and collect a KES quote.
 
 Marketplace contract payments and the existing M-Pesa functions are separate and are not changed by this integration.
 

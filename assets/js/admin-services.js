@@ -161,7 +161,7 @@
         if (Number(data?.usd?.kes) > 0) return { rate: Number(data.usd.kes), date: String(data.date || new Date().toISOString().slice(0, 10)) };
       } catch { /* Try fallback. */ }
     }
-    throw new Error("Could not retrieve the current USD/KES exchange rate. Try again later.");
+    return null;
   }
 
   const stageLabels = {
@@ -204,7 +204,7 @@
           + (item.authorization_url && item.status === "pending" ? '<a class="b" href="' + escapeHtml(item.authorization_url) + '" target="_blank" rel="noopener">Open Paystack checkout</a>' : '')
           + '</div><div class="admin-payment-link" data-payment-link-output="' + escapeHtml(item.id) + '" hidden></div></div>';
       }).join("");
-      return '<article class="cd admin-accepted-quote"><div class="ch"><div><h2>' + escapeHtml(request.name) + '</h2><p class="mu">' + escapeHtml(request.email) + ' · ' + escapeHtml(human(request.service)) + '</p></div><span class="sp"></span><span class="career-status-pill">' + escapeHtml(human(quote.status)) + '</span></div><div class="admin-quote-total"><b>' + escapeHtml(money(quote.total_kes)) + '</b><span class="mu">Approx. $' + escapeHtml(Number(quote.total_usd).toLocaleString("en-US", { maximumFractionDigits: 2 })) + ' · FX ' + escapeHtml(quote.fx_rate) + ' on ' + escapeHtml(quote.fx_date) + '</span></div><div class="admin-installments">' + rows + '</div></article>';
+      return '<article class="cd admin-accepted-quote"><div class="ch"><div><h2>' + escapeHtml(request.name) + '</h2><p class="mu">' + escapeHtml(request.email) + ' · ' + escapeHtml(human(request.service)) + '</p></div><span class="sp"></span><span class="career-status-pill">' + escapeHtml(human(quote.status)) + '</span></div><div class="admin-quote-total"><b>' + escapeHtml(money(quote.total_kes)) + '</b><span class="mu">' + (quote.total_usd != null && quote.fx_rate != null && quote.fx_date ? 'Approx. </div><div class="admin-installments">' + rows + '</div></article>';
     }).join("");
 
     root.innerHTML = '<div class="ch"><div><h1>Quote payments</h1><p class="mu">' + filtered.length + ' accepted quote request(s) · 40% deposit, 40% completion, 20% handover</p></div><span class="sp"></span><button class="b" id="venus-payments-refresh" type="button">Refresh</button></div>'
@@ -221,7 +221,7 @@
         return;
       }
       button.disabled = true;
-      message.textContent = "Preparing the exchange-rate snapshot…";
+      message.textContent = "Preparing the KES quote…";
       try {
         const fx = await getFxRate();
         const { data: userData, error: userError } = await client.auth.getUser();
@@ -229,9 +229,104 @@
         const { error } = await client.from("service_quotes").insert({
           quote_request_id: form.dataset.createQuote,
           total_kes: totalKes,
-          total_usd: Number((totalKes / fx.rate).toFixed(2)),
-          fx_rate: fx.rate,
-          fx_date: fx.date,
+          total_usd: fx ? Number((totalKes / fx.rate).toFixed(2)) : null,
+          fx_rate: fx?.rate ?? null,
+          fx_date: fx?.date ?? null,
+          currency: "KES",
+          status: "awaiting_deposit",
+          created_by: userData.user.id
+        });
+        if (error) throw error;
+        if (typeof toast === "function") toast("Quote payment schedule created.");
+        await renderQuotePayments(root);
+      } catch (error) {
+        message.textContent = error.message || "Could not create the payment schedule.";
+        button.disabled = false;
+      }
+    }));
+
+    root.querySelectorAll("[data-unlock-installment]").forEach((button) => button.addEventListener("click", async () => {
+      button.disabled = true;
+      const { error } = await client.from("service_quote_installments")
+        .update({ status: "due" }).eq("id", button.dataset.unlockInstallment).eq("status", "locked");
+      if (error) {
+        if (typeof toast === "function") toast("Could not unlock milestone: " + error.message);
+        button.disabled = false;
+        return;
+      }
+      const nextQuoteStatus = button.dataset.stage === "completion" ? "completed" : "handed_over";
+      await client.from("service_quotes").update({ status: nextQuoteStatus }).eq("id", button.dataset.quoteId);
+      if (typeof toast === "function") toast("Milestone is now due.");
+      await renderQuotePayments(root);
+    }));
+
+    root.querySelectorAll("[data-create-payment-link]").forEach((button) => button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        const { data, error } = await client.functions.invoke("service-quote-create-link", {
+          body: { installment_id: button.dataset.createPaymentLink }
+        });
+        if (error) throw error;
+        if (data?.status === "paid") {
+          if (typeof toast === "function") toast("Paystack payment verified and recorded.");
+          await renderQuotePayments(root);
+          return;
+        }
+        if (data?.status === "pending" || data?.status === "review_required") {
+          if (typeof toast === "function") toast(data.message || "The payment needs attention.");
+          button.disabled = false;
+          return;
+        }
+        if (!data?.checkout_url) throw new Error(data?.error || "Could not create the payment link.");
+        const output = root.querySelector('[data-payment-link-output="' + button.dataset.createPaymentLink + '"]');
+        output.hidden = false;
+        output.innerHTML = '<label>Share this secure payment link<input type="url" readonly value="' + escapeHtml(data.checkout_url) + '"></label><button class="b" type="button" data-copy-payment-link>Copy link</button><small class="mu">Expires ' + escapeHtml(new Date(data.expires_at).toLocaleString()) + '. Generating a new link invalidates this one.</small>';
+        output.querySelector("[data-copy-payment-link]").addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(data.checkout_url);
+            if (typeof toast === "function") toast("Payment link copied.");
+          } catch {
+            output.querySelector("input").focus();
+            output.querySelector("input").select();
+            if (typeof toast === "function") toast("Select and copy the payment link.");
+          }
+        });
+        button.textContent = "Link generated";
+      } catch (error) {
+        if (typeof toast === "function") toast(error.message || "Could not generate payment link.");
+        button.disabled = false;
+      }
+    }));
+  }
+})();
+ + escapeHtml(Number(quote.total_usd).toLocaleString("en-US", { maximumFractionDigits: 2 })) + ' · FX ' + escapeHtml(quote.fx_rate) + ' on ' + escapeHtml(quote.fx_date) : 'USD equivalent unavailable; KES remains the quote and checkout currency') + '</span></div><div class="admin-installments">' + rows + '</div></article>';
+    }).join("");
+
+    root.innerHTML = '<div class="ch"><div><h1>Quote payments</h1><p class="mu">' + filtered.length + ' accepted quote request(s) · 40% deposit, 40% completion, 20% handover</p></div><span class="sp"></span><button class="b" id="venus-payments-refresh" type="button">Refresh</button></div>'
+      + (cards || '<section class="cd"><p class="mu">No accepted quote requests match this search. Mark a quote request as won in Quote requests after the client accepts the written quote.</p></section>');
+    root.querySelector("#venus-payments-refresh").addEventListener("click", () => void renderQuotePayments(root));
+
+    root.querySelectorAll("[data-create-quote]").forEach((form) => form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = form.querySelector('button[type="submit"]');
+      const message = form.querySelector('[role="status"]');
+      const totalKes = Number(form.elements.total_kes.value);
+      if (!Number.isSafeInteger(totalKes) || totalKes < 15) {
+        message.textContent = "Enter a total of at least KES 15 so every milestone meets Paystack's KES 3 minimum.";
+        return;
+      }
+      button.disabled = true;
+      message.textContent = "Preparing the KES quote…";
+      try {
+        const fx = await getFxRate();
+        const { data: userData, error: userError } = await client.auth.getUser();
+        if (userError || !userData.user) throw userError || new Error("Your admin session has expired.");
+        const { error } = await client.from("service_quotes").insert({
+          quote_request_id: form.dataset.createQuote,
+          total_kes: totalKes,
+          total_usd: fx ? Number((totalKes / fx.rate).toFixed(2)) : null,
+          fx_rate: fx?.rate ?? null,
+          fx_date: fx?.date ?? null,
           currency: "KES",
           status: "awaiting_deposit",
           created_by: userData.user.id
