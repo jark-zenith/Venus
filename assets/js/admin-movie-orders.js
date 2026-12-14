@@ -49,13 +49,15 @@
       order.customer_email, order.product_title, order.payment_reference, order.status, order.fulfillment_status
     ].join(" ").toLowerCase().includes(query));
     const paid = rows.filter((order) => order.status === "paid").length;
-    const waiting = rows.filter((order) => order.fulfillment_status === "awaiting_delivery").length;
+    const waiting = rows.filter((order) => order.status === "paid" && order.fulfillment_status === "awaiting_delivery").length;
     const cards = rows.map((order) => {
       const product = Array.isArray(order.product) ? order.product[0] : order.product;
       const canQueue = order.status === "paid" && !order.test_mode && product?.rights_confirmed === true &&
         product?.is_test_only !== true && order.fulfillment_status !== "sent" && order.fulfillment_status !== "awaiting_delivery";
       const canMarkSent = order.status === "paid" && !order.test_mode && product?.rights_confirmed === true &&
         order.fulfillment_status === "awaiting_delivery";
+      const canCompose = order.status === "paid" && !order.test_mode && product?.rights_confirmed === true &&
+        product?.is_test_only !== true;
       const due = order.delivery_due_at ? new Date(order.delivery_due_at) : new Date(new Date(order.created_at).getTime() + 86400000);
       const overdue = order.fulfillment_status !== "sent" && Date.now() > due.getTime();
       const subject = "Your Venus Movie Shop order: " + order.product_title;
@@ -65,7 +67,7 @@
       const mailto = "mailto:" + encodeURIComponent(order.customer_email) + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
       return '<article class="cd movie-order-card"><div class="ch"><div><h2>' + escapeHtml(order.product_title) + '</h2><p class="mu">' +
         escapeHtml(money(order.amount_kes)) + ' · ' + escapeHtml(order.customer_email) + '</p></div><span class="career-status-pill">' +
-        escapeHtml(statusLabel(order.fulfillment_status)) + '</span></div><div class="movie-order-grid">' +
+        escapeHtml(order.status === "paid" ? statusLabel(order.fulfillment_status) : ({ pending: "Payment pending", failed: "Payment failed", review_required: "Payment review required", cancelled: "Cancelled" }[order.status] || statusLabel(order.fulfillment_status))) + '</span></div><div class="movie-order-grid">' +
         '<div><small>Request submitted</small><b>' + escapeHtml(localTime(order.created_at)) + '</b></div>' +
         '<div><small>24-hour deadline</small><b class="' + (overdue ? 'movie-order-overdue' : '') + '">' + escapeHtml(localTime(due.toISOString())) + (overdue ? ' · Overdue' : '') + '</b></div>' +
         '<div><small>Payment</small><b>' + escapeHtml(order.status) + (order.test_mode ? ' · Test mode' : '') + '</b></div>' +
@@ -74,7 +76,7 @@
         (order.test_mode ? '<p class="movie-order-warning">Test payment only — no delivery can be fulfilled from this order.</p>' :
           (!product?.rights_confirmed ? '<p class="movie-order-warning">Fulfilment is blocked until distribution permits are confirmed for this title.</p>' :
             '<p class="mu">Send the authorized movie delivery by email, then record completion below.</p>')) +
-        '<div class="admin-actions"><a class="b" href="' + escapeHtml(mailto) + '">Compose delivery email</a>' +
+        '<div class="admin-actions">' + (canCompose ? '<a class="b" href="' + escapeHtml(mailto) + '">Compose delivery email</a>' : '') +
         (canQueue ? '<button class="b p" type="button" data-queue-order="' + escapeHtml(order.id) + '">Queue for delivery</button>' : '') +
         (canMarkSent ? '<button class="b p" type="button" data-sent-order="' + escapeHtml(order.id) + '">Record as sent</button>' : '') +
         (order.fulfillment_status === "sent" ? '<span class="mu">Sent ' + escapeHtml(localTime(order.delivered_at)) + '</span>' : '') +

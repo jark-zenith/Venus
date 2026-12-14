@@ -23,7 +23,7 @@ Deno.serve(async (req) => {
   if (order.status === "paid") return json(req, {
     status: "paid", amount_kes: order.amount_kes, product_title: order.product_title,
     customer_email: order.customer_email, created_at: order.created_at,
-    delivery_due_at: order.delivery_due_at, fulfillment_status: order.fulfillment_status,
+    delivery_due_at: order.delivery_due_at, fulfillment_status: order.status === "paid" ? order.fulfillment_status : "awaiting_delivery",
     test_mode: order.test_mode,
   });
 
@@ -47,13 +47,13 @@ Deno.serve(async (req) => {
       }).eq("id", attempt.id).in("status", ["pending", "failed"]);
       if (attemptUpdateError) return json(req, { error: "could_not_record_payment" }, 500);
       const { error: orderUpdateError } = await admin.from("movie_shop_orders")
-        .update({ status: "paid", paid_at: paidAt })
+        .update({ status: "paid", paid_at: paidAt, fulfillment_status: "awaiting_delivery" })
         .eq("id", order.id).neq("status", "paid");
       if (orderUpdateError) return json(req, { error: "could_not_complete_order" }, 500);
       return json(req, {
         status: "paid", amount_kes: order.amount_kes, product_title: order.product_title,
         customer_email: order.customer_email, created_at: order.created_at,
-        delivery_due_at: order.delivery_due_at, fulfillment_status: order.fulfillment_status,
+        delivery_due_at: order.delivery_due_at, fulfillment_status: order.status === "paid" ? order.fulfillment_status : "awaiting_delivery",
         test_mode: order.test_mode,
       });
     }

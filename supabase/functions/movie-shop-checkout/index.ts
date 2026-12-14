@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
     status: "pending",
     test_mode: false,
     payment_reference: reference,
-    fulfillment_status: "awaiting_delivery",
+    fulfillment_status: "blocked_pending_rights",
   }).select("id,created_at,delivery_due_at").single();
   if (orderError || !order) return json(req, { error: "could_not_create_order" }, 500);
 
