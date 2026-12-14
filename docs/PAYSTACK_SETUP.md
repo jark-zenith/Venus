@@ -27,7 +27,7 @@ The webhook accepts the current Paystack-Signature header using the webhook sign
 
 ## Required Supabase function secrets
 
-Set these in the VenusWork Supabase project. Never commit them to GitHub or paste them into a chat.
+Set these in the VenusWork Supabase project. Never commit them to GitHub or paste them into a chat. Paystack test and live modes use separate API keys and separate webhook signing secrets; the two values configured in Supabase must always belong to the same mode.
 
 - PAYSTACK_SECRET_KEY — Paystack test secret key during testing, then live secret key after the owner approves activation.
 - PAYSTACK_WEBHOOK_SECRET — Paystack webhook signing secret (starts with whsec_). The legacy signature fallback is retained while the new signing secret is being configured.
@@ -45,9 +45,9 @@ After the owner connects and verifies the Paystack merchant account:
    https://xfaiafiftivdekhuqwnz.supabase.co/functions/v1/paystack-webhook
 
 3. Generate a webhook signing secret under Paystack Dashboard → Developers → API configuration → Webhook signing secret. Store it in Supabase as PAYSTACK_WEBHOOK_SECRET.
-4. Store the matching test secret key in Supabase as PAYSTACK_SECRET_KEY.
+4. Store the matching test secret key in Supabase as PAYSTACK_SECRET_KEY. Keep the test webhook signing secret and test API key paired.
 5. Test a complete 40% / 40% / 20% sequence with test transactions. Confirm that each transaction is verified by reference, amount and currency and that webhook retries do not create duplicate payments.
-6. Only after successful test verification should the owner decide whether to add live credentials and activate live collections.
+6. Only after successful test verification should the owner decide whether to add live credentials and activate live collections. When switching, replace both PAYSTACK_SECRET_KEY and PAYSTACK_WEBHOOK_SECRET with the matching live-mode values.
 
 Paystack expects transaction amounts in the smallest currency unit. For KES, Venus sends the KES amount multiplied by 100. The current KES minimum is KSh 3 per transaction.
 
