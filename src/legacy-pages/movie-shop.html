@@ -3,39 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Venus Movie Shop is preparing a catalogue of movies and series. Movie and season pricing will be shown before launch.">
+<meta name="description" content="Browse movies and complete seasons in the Venus Movie Shop.">
 <meta name="theme-color" content="#ffffff">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Venus">
 <meta property="og:title" content="Movie Shop | Venus">
-<meta property="og:description" content="Movies and series from Venus. The first catalogue is coming soon.">
+<meta property="og:description" content="Browse movies and complete seasons at Venus Movie Shop.">
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 <link rel="stylesheet" href="/assets/css/info-pages.css">
+<link rel="stylesheet" href="/assets/css/movie-shop.css">
 <title>Movie Shop | Venus</title>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0" integrity="sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5" crossorigin="anonymous"></script>
+<script defer src="/assets/js/supabase-config.js"></script>
 <script defer src="/assets/js/info-pages.js"></script>
+<script defer src="/assets/js/movie-shop.js"></script>
 </head>
 <body data-page-group="Movie Shop" data-page-title="Movie Shop | Venus">
 <div id="site-header"></div>
-<section class="page-hero">
+<section class="page-hero movie-shop-hero">
   <div class="page-wrap">
     <p class="eyebrow">VENUS <span aria-hidden="true">/</span> MOVIE SHOP</p>
-    <h1>Movies and series, coming soon.</h1>
-    <p class="page-lede">A simple place to discover the movies and series selected for the Venus catalogue. We are preparing the first collection before opening purchases.</p>
+    <h1>Movies and complete seasons.</h1>
+    <p class="page-lede">Browse the Venus Movie Shop catalogue. Each listing shows its price, details and trailer before checkout.</p>
     <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><span aria-current="page">Movie Shop</span></nav>
   </div>
 </section>
-<main class="page-wrap page-main">
-  <section class="content-section">
-    <h2>Planned launch pricing</h2>
-    <p><strong>Movies:</strong> KSh 30 per movie. <strong>Series:</strong> KSh 50 per complete season. The season listing will show its episode count before purchase.</p>
+<main class="page-wrap page-main movie-shop-main">
+  <section class="movie-shop-pricing" aria-label="Movie Shop pricing">
+    <div><span>Movies</span><strong>KSh 30</strong><small>per movie</small></div>
+    <div><span>Complete seasons</span><strong>KSh 50</strong><small>per season</small></div>
   </section>
-  <section class="content-section">
-    <h2>The first catalogue is being prepared</h2>
-    <p>Movie posters, descriptions, trailers and purchase options will appear here when the catalogue opens. Venus will list only titles it is authorized to distribute.</p>
+  <div id="movie-shop-notice" class="movie-shop-notice" role="status" aria-live="polite" hidden></div>
+  <section class="movie-shop-section" aria-labelledby="movie-shop-heading">
+    <div class="movie-shop-section-heading"><div><p class="eyebrow">THE CATALOGUE</p><h2 id="movie-shop-heading">Available listings</h2></div><span id="movie-shop-count" class="movie-shop-count"></span></div>
+    <div id="movie-shop-catalog" class="movie-shop-grid" aria-live="polite"><p class="movie-shop-loading">Loading the Movie Shop catalogue…</p></div>
   </section>
-  <section class="bottom-cta">
-    <div><p class="eyebrow">COMING SOON</p><h2>Check back when Movie Shop opens.</h2><p>We will add the first titles after the catalogue and distribution permissions have been confirmed.</p></div>
-    <a class="page-button page-button-dark" href="/pages/contact">Contact Venus <span aria-hidden="true">→</span></a>
+  <section class="movie-shop-test-note">
+    <strong>Checkout testing notice</strong>
+    <p>The first Rise of the Guardians listing is a Paystack test-mode item. It verifies the payment flow only; no movie file or viewing access is delivered. Standard movie sales remain unavailable until distribution rights and content delivery are confirmed.</p>
   </section>
 </main>
 <div id="site-footer"></div>

@@ -53,8 +53,15 @@ export function siteOrigin(): string {
   return (Deno.env.get("SITE_ORIGIN") || "https://venuswork.co.ke").replace(/\/+$/, "");
 }
 
-export async function verifyPaystack(reference: string, expectedKes: number) {
-  const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
+export function paystackTestSecret(): string | null {
+  const configured = Deno.env.get("PAYSTACK_TEST_SECRET_KEY") ?? "";
+  if (configured.startsWith("sk_test_")) return configured;
+  const existing = Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
+  return existing.startsWith("sk_test_") ? existing : null;
+}
+
+export async function verifyPaystack(reference: string, expectedKes: number, secretOverride?: string) {
+  const secret = secretOverride ?? Deno.env.get("PAYSTACK_SECRET_KEY");
   if (!secret) throw new Error("PAYSTACK_SECRET_KEY is not configured.");
   const response = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference), {
     headers: { Authorization: "Bearer " + secret },
@@ -100,7 +107,7 @@ async function hmacHex(secret: string, value: string | Uint8Array): Promise<stri
 export async function validPaystackWebhook(req: Request, rawBody: Uint8Array): Promise<boolean> {
   const signingSecret = Deno.env.get("PAYSTACK_WEBHOOK_SECRET") ?? "";
   const newHeader = req.headers.get("Paystack-Signature") ?? "";
-  if (signingSecret && newHeader) {
+  if (newHeader) {
     let timestamp: string | null = null;
     const signatures: string[] = [];
     for (const part of newHeader.split(",")) {
@@ -125,16 +132,21 @@ export async function validPaystackWebhook(req: Request, rawBody: Uint8Array): P
       const message = new Uint8Array(prefix.length + rawBody.length);
       message.set(prefix, 0);
       message.set(rawBody, prefix.length);
-      const expected = await hmacHex(signingSecret, message);
-      if (signatures.some((signature) => constantTimeEqual(expected, signature))) return true;
+      const candidateSecrets = [signingSecret, paystackTestSecret() ?? "", Deno.env.get("PAYSTACK_SECRET_KEY") ?? ""].filter(Boolean);
+      for (const secret of candidateSecrets) {
+        const expected = await hmacHex(secret, message);
+        if (signatures.some((signature) => constantTimeEqual(expected, signature))) return true;
+      }
     }
   }
 
-  const secretKey = Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
   const legacyHeader = req.headers.get("x-paystack-signature") ?? "";
-  if (secretKey && /^[0-9a-f]{128}$/.test(legacyHeader)) {
-    const expected = await hmacHex(secretKey, rawBody);
-    return constantTimeEqual(expected, legacyHeader);
+  if (/^[0-9a-f]{128}$/.test(legacyHeader)) {
+    const candidateSecrets = [Deno.env.get("PAYSTACK_SECRET_KEY") ?? "", paystackTestSecret() ?? ""].filter(Boolean);
+    for (const secret of candidateSecrets) {
+      const expected = await hmacHex(secret, rawBody);
+      if (constantTimeEqual(expected, legacyHeader)) return true;
+    }
   }
   return false;
 }
