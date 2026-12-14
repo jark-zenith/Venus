@@ -11,9 +11,40 @@
   })[character]);
   const money = (value) => "KSh " + Number(value || 0).toLocaleString("en-KE");
   const showNotice = (message, kind = "") => {
-    notice.hidden = false; notice.dataset.kind = kind; notice.textContent = message;
+    notice.hidden = false;
+    notice.dataset.kind = kind;
+    notice.textContent = message;
   };
   const publicPoster = (path) => path ? client.storage.from("movie-posters").getPublicUrl(path).data.publicUrl : "";
+  const kenyaTime = (value) => value ? new Intl.DateTimeFormat("en-KE", {
+    dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Nairobi"
+  }).format(new Date(value)) + " EAT" : "";
+
+  let selectedProduct = null;
+  let dialog = null;
+
+  function ensureDialog() {
+    if (dialog) return dialog;
+    dialog = document.createElement("dialog");
+    dialog.className = "movie-checkout-dialog";
+    dialog.setAttribute("aria-labelledby", "movie-checkout-title");
+    dialog.innerHTML = '<form id="movie-checkout-form" method="dialog">' +
+      '<button class="movie-dialog-close" type="button" aria-label="Close">×</button>' +
+      '<p class="eyebrow">VENUS MOVIE SHOP</p><h2 id="movie-checkout-title">Where should we send your movie?</h2>' +
+      '<p class="movie-dialog-copy">Enter the email address where you want your movie delivery sent. Each movie costs KSh 30. After a successful payment, allow up to 24 hours from the time your request is submitted.</p>' +
+      '<label for="movie-customer-email">Delivery email address</label>' +
+      '<input id="movie-customer-email" name="customer_email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com">' +
+      '<p id="movie-checkout-message" class="movie-dialog-message" role="status"></p>' +
+      '<button class="movie-shop-button" type="submit">Continue to secure payment</button>' +
+      '<p class="movie-dialog-footnote">Only proceed when the listing is enabled for authorized sales. Never pay for a test-only listing.</p></form>';
+    document.body.append(dialog);
+    dialog.querySelector(".movie-dialog-close").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.querySelector("form").addEventListener("submit", submitCheckout);
+    return dialog;
+  }
 
   function renderProduct(product) {
     const poster = publicPoster(product.poster_path);
@@ -21,7 +52,7 @@
     const detail = [product.release_year, product.age_rating, product.runtime_minutes ? product.runtime_minutes + " min" : null]
       .filter(Boolean).join(" · ");
     const genres = Array.isArray(product.genres) ? product.genres : [];
-    const purchaseAllowed = product.is_test_only === true;
+    const purchaseAllowed = product.rights_confirmed === true && product.is_test_only !== true;
     return '<article class="movie-shop-card">' +
       (poster ? '<img class="movie-shop-poster" src="' + escapeHtml(poster) + '" alt="' + escapeHtml(product.title) + ' poster" loading="lazy">' : '<div class="movie-shop-poster-placeholder" aria-hidden="true">🎬</div>') +
       '<div class="movie-shop-card-body"><div class="movie-shop-badges"><span class="movie-shop-badge">' + type + '</span>' +
@@ -33,8 +64,10 @@
       (genres.length ? '<div class="movie-shop-meta">' + escapeHtml(genres.join(" · ")) + '</div>' : '') +
       (product.trailer_url ? '<a class="movie-shop-trailer" href="' + escapeHtml(product.trailer_url) + '" target="_blank" rel="noopener noreferrer">Watch trailer ↗</a>' : '') +
       '<div class="movie-shop-price-row"><strong class="movie-shop-price">' + money(product.price_kes) + '</strong>' +
-      (purchaseAllowed ? '<button class="movie-shop-button" type="button" data-buy-product="' + escapeHtml(product.id) + '">Test checkout</button>' : '<button class="movie-shop-button" type="button" disabled>Purchases unavailable</button>') +
-      '</div>' + (!purchaseAllowed ? '<p class="movie-shop-meta">Purchases will open after distribution rights and secure content delivery are confirmed.</p>' : '<p class="movie-shop-meta">Test checkout only. No movie file or viewing access is delivered.</p>') +
+      (purchaseAllowed ? '<button class="movie-shop-button" type="button" data-buy-product="' + escapeHtml(product.id) + '">Continue</button>' : '<button class="movie-shop-button" type="button" disabled>Purchases not open</button>') +
+      '</div>' +
+      (!purchaseAllowed ? '<p class="movie-shop-meta">This title is listed for browsing only. Purchases will open after distribution permits and secure delivery are approved.</p>' :
+        '<p class="movie-shop-meta">Enter your email at checkout. Delivery is due within 24 hours of request submission.</p>') +
       '</div></article>';
   }
 
@@ -45,11 +78,12 @@
       .eq("is_published", true).order("created_at", { ascending: false });
     if (error) {
       catalog.innerHTML = '<p class="movie-shop-empty">The catalogue could not load. Please refresh the page in a moment.</p>';
-      showNotice("Movie Shop is waiting for its catalogue database migration.", "error");
+      showNotice("Movie Shop is temporarily unable to load its catalogue.", "error");
       return;
     }
     count.textContent = (data || []).length + " listing(s)";
-    catalog.innerHTML = data?.length ? data.map(renderProduct).join("") : '<p class="movie-shop-empty">No titles are listed yet. Please check back soon.</p>';
+    catalog.innerHTML = data?.length ? data.map(renderProduct).join("") :
+      '<p class="movie-shop-empty">No titles are listed yet. Please check back soon.</p>';
   }
 
   async function startCheckout(button) {
@@ -57,28 +91,60 @@
     const { data: sessionData, error: sessionError } = await client.auth.getSession();
     const session = sessionData?.session;
     if (sessionError || !session) {
-      showNotice("Sign in to your Venus account before starting checkout. After signing in, return to Movie Shop.", "error");
+      showNotice("Sign in to your Venus account before checkout. After signing in, return to Movie Shop.", "error");
       return;
     }
-    button.disabled = true; button.textContent = "Preparing checkout…";
+    selectedProduct = productId;
+    const activeDialog = ensureDialog();
+    const email = activeDialog.querySelector("#movie-customer-email");
+    const message = activeDialog.querySelector("#movie-checkout-message");
+    email.value = session.user?.email || "";
+    message.textContent = "";
+    activeDialog.showModal();
+    email.focus();
+  }
+
+  async function submitCheckout(event) {
+    event.preventDefault();
+    if (!selectedProduct) return;
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    const message = form.querySelector("#movie-checkout-message");
+    const email = String(form.elements.customer_email.value || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      message.textContent = "Enter a valid email address for delivery.";
+      return;
+    }
+    const { data: sessionData } = await client.auth.getSession();
+    const session = sessionData?.session;
+    if (!session) {
+      message.textContent = "Your Venus session has expired. Sign in again before checkout.";
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "Preparing secure checkout…";
+    message.textContent = "Creating your order…";
     try {
       const response = await fetch(config.url + "/functions/v1/movie-shop-checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: config.publishableKey, Authorization: "Bearer " + session.access_token },
-        body: JSON.stringify({ product_id: productId }),
+        body: JSON.stringify({ product_id: selectedProduct, customer_email: email }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.authorization_url) {
         const messages = {
-          paystack_test_mode_not_configured: "Paystack test mode is not configured. Add a dedicated PAYSTACK_TEST_SECRET_KEY in Supabase Edge Function secrets; the live payment key is not used for this test.",
           authentication_required: "Sign in to your Venus account before checkout.",
+          distribution_rights_not_confirmed: "Sales are paused until Venus receives the required distribution permits.",
+          payment_live_mode_required: "Real payments are not open yet. Please check back after Venus payment approval.",
+          product_not_available: "This movie is not available for purchase.",
         };
-        throw new Error(messages[payload.error] || payload.message || "Paystack could not start this checkout.");
+        throw new Error(messages[payload.error] || payload.message || "Secure checkout could not be started.");
       }
       window.location.assign(payload.authorization_url);
     } catch (error) {
-      showNotice(error?.message || "Could not start checkout. Please try again.", "error");
-      button.disabled = false; button.textContent = "Test checkout";
+      message.textContent = error?.message || "Could not start checkout. Please try again.";
+      button.disabled = false;
+      button.textContent = "Continue to secure payment";
     }
   }
 
@@ -86,11 +152,11 @@
     const params = new URLSearchParams(window.location.search);
     const reference = params.get("reference") || params.get("trxref");
     if (!reference) return;
-    showNotice("Checking your Paystack test payment…");
+    showNotice("Checking your payment confirmation…");
     const { data: sessionData } = await client.auth.getSession();
     const session = sessionData?.session;
     if (!session) {
-      showNotice("Your Paystack return was received. Sign in to the same Venus account to verify the payment.", "error");
+      showNotice("Your payment return was received. Sign in to the same Venus account to verify this order.", "error");
       return;
     }
     try {
@@ -101,11 +167,16 @@
       });
       const payload = await response.json().catch(() => ({}));
       if (payload.status === "paid") {
-        showNotice("Paystack test payment verified: " + money(payload.amount_kes) + " for " + (payload.product_title || "your Movie Shop order") + ". No movie file or viewing access was delivered.", "success");
-        const clean = new URL(window.location.href); clean.searchParams.delete("reference"); clean.searchParams.delete("trxref");
+        showNotice("Payment confirmed for " + money(payload.amount_kes) + " — " + (payload.product_title || "your movie") +
+          ". Delivery email: " + (payload.customer_email || "the address provided at checkout") +
+          ". Your 24-hour delivery window ends " + kenyaTime(payload.delivery_due_at) + ".",
+          "success");
+        const clean = new URL(window.location.href);
+        clean.searchParams.delete("reference");
+        clean.searchParams.delete("trxref");
         window.history.replaceState({}, "", clean.pathname + clean.search + clean.hash);
       } else if (payload.status === "pending") {
-        showNotice("Paystack has not confirmed the test payment yet. Refresh this page shortly to check again.");
+        showNotice("Your payment has not been confirmed yet. Refresh this page shortly to check again.");
       } else {
         showNotice(payload.message || payload.error || "The payment could not be confirmed. Contact Venus if money was deducted.", "error");
       }
