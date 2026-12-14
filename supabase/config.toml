@@ -7,3 +7,12 @@ verify_jwt = false
 verify_jwt = false
 [functions.mpesa-callback]
 verify_jwt = false
+
+[functions.service-quote-create-link]
+verify_jwt = false
+[functions.service-quote-checkout]
+verify_jwt = false
+[functions.service-quote-verify]
+verify_jwt = false
+[functions.paystack-webhook]
+verify_jwt = false

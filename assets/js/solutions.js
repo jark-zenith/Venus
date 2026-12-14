@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const cfg=window.VENUS_SUPABASE_CONFIG,sb=window.supabase.createClient(cfg.url,cfg.publishableKey);
+const cfg=window.VENUS_SUPABASE_CONFIG,sb=window.getVenusSupabaseClient?window.getVenusSupabaseClient():window.supabase.createClient(cfg.url,cfg.publishableKey);
 const f=document.getElementById('quote-form'),msg=document.getElementById('quote-msg'),btn=document.getElementById('quote-submit');
 if(!f)return;
 const pre=new URLSearchParams(location.search).get('service');

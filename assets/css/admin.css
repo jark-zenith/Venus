@@ -61,3 +61,36 @@ body.pending{visibility:hidden}
 .visitor-message-body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
 .visitor-message-source{margin:0;font-size:12px}
 .visitor-message-reply{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+
+.admin-service-list{display:grid;gap:12px}
+.admin-service-item{display:grid;gap:8px}
+.admin-service-item h2{margin:0;font-size:16px}
+.admin-service-item p{margin:0;line-height:1.55}
+.admin-service-form{display:grid;gap:14px}
+.admin-service-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.admin-service-form label,.admin-create-quote label{display:grid;gap:6px;font-size:13px;font-weight:600}
+.admin-service-form input,.admin-service-form select,.admin-service-form textarea,.admin-create-quote input,.admin-payment-link input{width:100%;min-height:38px;padding:8px 11px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit}
+.admin-package-editor{display:grid;gap:10px}
+.admin-package-editor h3{margin:0;font-size:14px}
+.admin-package-row{display:grid;grid-template-columns:70px minmax(120px,.7fr) minmax(180px,1.3fr);gap:10px;align-items:end;padding:10px 0;border-bottom:1px solid var(--line)}
+.admin-package-row>b{padding-bottom:10px}
+.admin-service-active{display:flex!important;align-items:center;gap:8px}
+.admin-service-active input{width:auto;min-height:auto}
+.admin-accepted-quote{display:grid;gap:14px}
+.admin-create-quote{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.admin-create-quote label{min-width:220px}
+.admin-quote-total{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.admin-quote-total>b{font-size:22px}
+.admin-installments{display:grid;gap:10px}
+.admin-installment-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.admin-installment-row p{margin:4px 0}
+.admin-payment-link{grid-column:1/-1;display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.admin-payment-link label{display:grid;gap:5px;flex:1;min-width:220px;font-size:12px}
+.admin-payment-link small{flex-basis:100%}
+@media(max-width:650px){
+  .admin-service-grid{grid-template-columns:1fr}
+  .admin-package-row{grid-template-columns:1fr}
+  .admin-package-row>b{padding:0}
+  .admin-installment-row{grid-template-columns:1fr}
+  .admin-payment-link{grid-column:auto}
+}

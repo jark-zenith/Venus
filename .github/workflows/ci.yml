@@ -22,6 +22,24 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check browser scripts
+        run: |
+          node --check assets/js/service-catalog.js
+          node --check assets/js/service-options.js
+          node --check assets/js/solutions.js
+          node --check assets/js/admin-services.js
+          node --check assets/js/quote-payment.js
+      - name: Check Paystack Edge Functions
+        run: |
+          deno check supabase/functions/_shared/quote-payments.ts
+          deno check supabase/functions/service-quote-create-link/index.ts
+          deno check supabase/functions/service-quote-checkout/index.ts
+          deno check supabase/functions/service-quote-verify/index.ts
+          deno check supabase/functions/paystack-webhook/index.ts
       - name: Type-check
         run: npm run typecheck
       - name: Build and prerender all routes

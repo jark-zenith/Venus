@@ -13,3 +13,20 @@
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 #quote-msg{min-height:24px;margin:0;font-weight:600}#quote-msg.ok{color:#15803d}#quote-msg.error{color:#dc2626}
 .faq{border-bottom:1px solid var(--line)}.faq summary{padding:16px 0;font-weight:650;cursor:pointer}.faq p{margin:0 0 16px;color:var(--mut)}
+
+.quote-payment-page{max-width:760px;padding-top:clamp(36px,8vh,90px);padding-bottom:60px}
+.venus-payment-brand{display:inline-block;margin-bottom:22px;color:var(--acc);font-weight:800;text-decoration:none}
+.quote-payment-card{display:grid;gap:14px}
+.quote-payment-card h1{font-size:clamp(26px,5vw,38px);line-height:1.15}
+.quote-payment-card .page-lede{margin:0;color:var(--mut);line-height:1.65}
+.payment-summary{display:grid;gap:6px;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.payment-summary span,.payment-summary small{color:var(--mut);font-size:12px}
+.payment-summary b{font-size:15px}
+.payment-summary strong{font-size:26px;font-variant-numeric:tabular-nums}
+.payment-state{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);line-height:1.6}
+.payment-state.success{border-color:#16a34a;color:#15803d}
+.payment-state.error{border-color:#dc2626;color:#b91c1c}
+.payment-actions{display:flex;gap:10px;flex-wrap:wrap}
+.payment-footnote{margin:0;color:var(--mut);font-size:12px;line-height:1.6}
+
+.svc[hidden]{display:none!important}
