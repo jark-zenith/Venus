@@ -145,7 +145,7 @@ insert into public.movie_shop_products
 values
   ('rise-of-the-guardians-2012', 'Rise of the Guardians', 'movie', 2012,
    'A group of legendary protectors join forces to defend children’s hopes and dreams when a dark threat puts them at risk.',
-   array['Animation', 'Family', 'Fantasy'], 97, 'PG',
+   array['Animation', 'Family'], 97, 'PG',
    'rise-of-the-guardians-2012.jpeg', 'https://www.youtube.com/watch?v=aPLiBxhoug0',
    30, true, true, false)
 on conflict (slug) do nothing;
