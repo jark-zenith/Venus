@@ -11,7 +11,7 @@
         .select("service_key,title,description,icon,sort_order")
         .eq("is_active", true)
         .order("sort_order", { ascending: true });
-      if (error || !Array.isArray(data) || !data.length) return;
+      if (error || !Array.isArray(data)) return;
 
       const services = data.filter((item) => item.service_key !== "other");
       const byKey = new Map(services.map((item) => [item.service_key, item]));
