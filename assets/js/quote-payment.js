@@ -30,7 +30,7 @@
       body: JSON.stringify(body)
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok && response.status !== 202) throw new Error(data.error || "The payment service could not complete this request.");
+    if (!response.ok && response.status !== 202 && response.status !== 402) throw new Error(data.error || "The payment service could not complete this request.");
     return { data, status: response.status };
   };
   const showSummary = (amount, stage, percentage) => {
@@ -61,6 +61,10 @@
       if (data.status === "failed") {
         setState("Paystack did not confirm this payment. You can try again using the same secure link.", "error");
         showRetry();
+        return;
+      }
+      if (data.status === "review_required") {
+        setState("The payment details need a manual check. Please contact Venus before trying again.", "error");
         return;
       }
       setState(status === 202 ? "Your payment is still being confirmed. Please check again shortly." : "Payment is not yet confirmed.");

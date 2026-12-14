@@ -27,8 +27,8 @@ create table if not exists public.service_quotes (
   fx_rate numeric(14,6) not null check (fx_rate > 0),
   fx_date date not null,
   currency text not null default 'KES' check (currency = 'KES'),
-  status text not null default 'active'
-    check (status in ('active', 'completed', 'handed_over', 'cancelled')),
+  status text not null default 'awaiting_deposit'
+    check (status in ('awaiting_deposit', 'in_progress', 'completed', 'handed_over', 'cancelled')),
   notes text,
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
@@ -161,10 +161,16 @@ security definer
 set search_path = public, pg_temp
 as $
 begin
-  if new.status = 'paid' and old.status is distinct from 'paid' and new.stage = 'handover' then
-    update public.service_quotes
-      set status = 'handed_over'
-      where id = new.service_quote_id and status <> 'cancelled';
+  if new.status = 'paid' and old.status is distinct from 'paid' then
+    if new.stage = 'deposit' then
+      update public.service_quotes
+        set status = 'in_progress'
+        where id = new.service_quote_id and status = 'awaiting_deposit';
+    elsif new.stage = 'handover' then
+      update public.service_quotes
+        set status = 'handed_over'
+        where id = new.service_quote_id and status <> 'cancelled';
+    end if;
   end if;
   return new;
 end;

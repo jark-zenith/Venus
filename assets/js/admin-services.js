@@ -179,7 +179,7 @@
     root.innerHTML = '<div class="ch"><div><h1>Quote payments</h1><p class="mu">Create accepted quotes and manage the 40 / 40 / 20 payment milestones.</p></div><span class="sp"></span><button class="b" id="venus-payments-refresh" type="button">Refresh</button></div><section class="cd"><p class="mu">Loading accepted quotes…</p></section>';
     const [{ data: requests, error: requestError }, { data: quotes, error: quoteError }] = await Promise.all([
       client.from("quote_requests").select("id,name,email,service,status,created_at").eq("status", "won").order("created_at", { ascending: false }).limit(300),
-      client.from("service_quotes").select("id,quote_request_id,total_kes,total_usd,fx_rate,fx_date,status,service_quote_installments(id,stage,percentage,amount_kes,status,token_expires_at,authorization_url,paystack_reference,paid_at)").order("created_at", { ascending: false }).limit(500)
+      client.from("service_quotes").select("id,quote_request_id,total_kes,total_usd,fx_rate,fx_date,status,service_quote_installments(id,stage,percentage,amount_kes,status,token_expires_at,authorization_url,paystack_reference,paid_at,service_quote_payment_attempts(id,reference,status,amount_kes,channel,receipt_number,paid_at,created_at))").order("created_at", { ascending: false }).limit(500)
     ]);
     if (requestError || quoteError) {
       root.innerHTML = '<div><h1>Quote payments</h1></div><section class="cd"><p>Could not load quote payment records: ' + escapeHtml(requestError?.message || quoteError?.message) + '</p></section>';
@@ -200,7 +200,9 @@
         const canUnlock = item.status === "locked" && previous?.status === "paid";
         const canLink = ["due", "failed", "link_issued"].includes(item.status);
         const linkExpired = item.status === "link_issued" && (!item.token_expires_at || new Date(item.token_expires_at).getTime() <= Date.now());
-        return '<div class="admin-installment-row"><div><b>' + escapeHtml(stageLabels[item.stage] || human(item.stage)) + '</b><p class="mu">' + escapeHtml(money(item.amount_kes)) + ' · ' + escapeHtml(item.percentage) + '% · ' + escapeHtml(human(item.status)) + '</p>' + (item.paid_at ? '<small class="mu">Paid ' + escapeHtml(new Date(item.paid_at).toLocaleString()) + '</small>' : '') + '</div><div class="admin-actions">'
+        const attempts = [...(item.service_quote_payment_attempts || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        const attemptDetails = attempts.length ? '<small class="mu">Latest attempt: ' + escapeHtml(attempts[0].reference) + ' · ' + escapeHtml(human(attempts[0].status)) + (attempts[0].channel ? ' · ' + escapeHtml(attempts[0].channel) : '') + (attempts[0].receipt_number ? ' · Receipt ' + escapeHtml(attempts[0].receipt_number) : '') + '</small>' : '';
+        return '<div class="admin-installment-row"><div><b>' + escapeHtml(stageLabels[item.stage] || human(item.stage)) + '</b><p class="mu">' + escapeHtml(money(item.amount_kes)) + ' · ' + escapeHtml(item.percentage) + '% · ' + escapeHtml(human(item.status)) + '</p>' + (item.paid_at ? '<small class="mu">Paid ' + escapeHtml(new Date(item.paid_at).toLocaleString()) + '</small>' : '') + attemptDetails + '</div><div class="admin-actions">'
           + (canUnlock ? '<button class="b" type="button" data-unlock-installment="' + escapeHtml(item.id) + '" data-quote-id="' + escapeHtml(quote.id) + '" data-stage="' + escapeHtml(item.stage) + '">Unlock milestone</button>' : '')
           + (canLink ? '<button class="b p" type="button" data-create-payment-link="' + escapeHtml(item.id) + '">' + (linkExpired ? "Renew payment link" : "Generate payment link") + '</button>' : '')
           + (item.authorization_url && item.status === "pending" ? '<a class="b" href="' + escapeHtml(item.authorization_url) + '" target="_blank" rel="noopener">Open Paystack checkout</a>' : '')
@@ -235,7 +237,7 @@
           fx_rate: fx.rate,
           fx_date: fx.date,
           currency: "KES",
-          status: "active",
+          status: "awaiting_deposit",
           created_by: userData.user.id
         });
         if (error) throw error;

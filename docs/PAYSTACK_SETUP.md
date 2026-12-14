@@ -1,0 +1,63 @@
+# Venus Paystack connection checklist
+
+This repository contains the Venus Digital Solutions quote-payment integration. The integration is intentionally inactive until the owner configures Paystack credentials and webhook settings in the Venus Supabase project.
+
+## Payment flow
+
+A customer first submits a free quote request. Venus reviews the request, sends a written quote, and changes the request status to Won only after the customer accepts it. An administrator then creates a service quote in the Venus admin dashboard.
+
+The database creates three KES installments from the accepted quote total:
+
+1. **40% deposit** — due before project work begins.
+2. **40% completion payment** — unlocked by an administrator when the agreed project is completed.
+3. **20% handover payment** — unlocked by an administrator after the client has received the service.
+
+Amounts are calculated from the accepted quote total and stored as fixed KES amounts. The final installment absorbs rounding differences so the three amounts add up exactly to the quote total. Each installment must meet Paystack's KES 3 minimum.
+
+Marketplace contract payments and the existing M-Pesa functions are separate and are not changed by this integration.
+
+## Supabase functions
+
+- service-quote-create-link — authenticated administrator-only tokenized payment-link creation.
+- service-quote-checkout — validates a time-limited payment token and initializes a KES Paystack transaction.
+- service-quote-verify — verifies the exact reference, amount and currency before recording payment.
+- paystack-webhook — verifies Paystack webhook signatures, re-verifies the transaction with Paystack, and records the payment idempotently.
+
+The webhook accepts the current Paystack-Signature header using the webhook signing secret and the legacy x-paystack-signature header using the Paystack secret key.
+
+## Required Supabase function secrets
+
+Set these in the VenusWork Supabase project. Never commit them to GitHub or paste them into a chat.
+
+- PAYSTACK_SECRET_KEY — Paystack test secret key during testing, then live secret key after the owner approves activation.
+- PAYSTACK_WEBHOOK_SECRET — Paystack webhook signing secret (starts with whsec_). The legacy signature fallback is retained while the new signing secret is being configured.
+- SITE_ORIGIN — canonical Venus website origin, normally https://venuswork.co.ke.
+
+Supabase supplies SUPABASE_URL, SUPABASE_ANON_KEY / SUPABASE_PUBLISHABLE_KEY, and SUPABASE_SERVICE_ROLE_KEY to deployed Edge Functions. The service-role key must never be exposed to the browser.
+
+## Paystack Dashboard setup
+
+After the owner connects and verifies the Paystack merchant account:
+
+1. Start with test mode and configure KES as the checkout currency.
+2. Set the webhook URL to:
+
+   https://xfaiafiftivdekhuqwnz.supabase.co/functions/v1/paystack-webhook
+
+3. Generate a webhook signing secret under Paystack Dashboard → Developers → API configuration → Webhook signing secret. Store it in Supabase as PAYSTACK_WEBHOOK_SECRET.
+4. Store the matching test secret key in Supabase as PAYSTACK_SECRET_KEY.
+5. Test a complete 40% / 40% / 20% sequence with test transactions. Confirm that each transaction is verified by reference, amount and currency and that webhook retries do not create duplicate payments.
+6. Only after successful test verification should the owner decide whether to add live credentials and activate live collections.
+
+Paystack expects transaction amounts in the smallest currency unit. For KES, Venus sends the KES amount multiplied by 100. The current KES minimum is KSh 3 per transaction.
+
+## Settlement account
+
+Paystack settlement destination is configured in the Paystack merchant dashboard, not in the Venus website. The owner's preferred destination is KCB Bank, with M-Pesa as a fallback if the merchant account supports it. Verify the actual options and account-name requirements in the merchant dashboard. Do not store bank account numbers, M-Pesa PINs, or payout credentials in Venus.
+
+## Not done by this repository change
+
+- No Paystack credentials are stored.
+- No live payment is activated.
+- No payout bank or M-Pesa destination is configured.
+- No customer is charged automatically when submitting a quote request.
