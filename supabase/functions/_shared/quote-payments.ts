@@ -4,7 +4,7 @@ export const SITE_ORIGINS = [
   Deno.env.get("SITE_ORIGIN") ?? "",
   "https://venuswork.co.ke",
   "https://venus-work.onrender.com",
-].filter(Boolean);
+].filter(Boolean).map((origin) => origin.replace(/\/+$/, ""));
 
 export function corsHeaders(req: Request): HeadersInit {
   const origin = req.headers.get("Origin") ?? "";

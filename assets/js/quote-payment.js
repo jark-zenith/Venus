@@ -97,6 +97,10 @@
       showRetry();
     } catch (error) {
       const message = error.message || "Could not prepare the payment.";
+      if (message === "payment_link_expired") {
+        setState("This payment link has expired. Please ask Venus for a new secure payment link.", "error");
+        return;
+      }
       setState(message === "payment_not_configured"
         ? "Venus is finishing its payment-provider setup. Please contact Venus; do not send money through another link."
         : message, "error");

@@ -9,7 +9,8 @@ Deno.serve(async (req) => {
 
   let event: { event?: string; data?: { reference?: string } };
   try { event = JSON.parse(rawBody); } catch { return new Response("Invalid JSON", { status: 400 }); }
-  if (!["charge.success", "transaction.success"].includes(String(event.event))) {
+  const eventName = String(event.event ?? "");
+  if (!["charge.success", "transaction.success", "charge.failed", "transaction.failed"].includes(eventName)) {
     return new Response("Event received", { status: 200 });
   }
 
@@ -23,6 +24,15 @@ Deno.serve(async (req) => {
   const { data: installment } = await admin.from("service_quote_installments")
     .select("id,status,paystack_reference").eq("id", attempt.installment_id).maybeSingle();
   if (!installment || installment.status === "paid" || installment.paystack_reference !== reference) return new Response("Event received", { status: 200 });
+
+  if (eventName === "charge.failed" || eventName === "transaction.failed") {
+    await admin.from("service_quote_payment_attempts").update({
+      status: "failed",
+      gateway_response: String(event.data?.reference ?? "Paystack reported a failed charge").slice(0, 200),
+    }).eq("id", attempt.id);
+    await admin.from("service_quote_installments").update({ status: "failed" }).eq("id", installment.id);
+    return new Response("Failure recorded", { status: 200 });
+  }
 
   try {
     const verified = await verifyPaystack(reference, attempt.amount_kes);
