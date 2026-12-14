@@ -115,3 +115,9 @@ dialog input[type="checkbox"]{height:16px;width:16px;padding:0;accent-color:var(
 #ad{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;width:min(460px,calc(100vw - 24px));margin:auto;padding:clamp(18px,4vw,26px)}
 #ad form{min-width:0}
 @media(max-width:420px){#ad .auth-name{grid-template-columns:1fr}#ad .rl{flex-direction:column}}
+
+/* Use the existing mobile drawer when the expanded Venus navigation would be cramped. */
+@media (min-width:1024px) and (max-width:1179px) { .menu { display:none; } .srch { display:none; } .lnk { display:none; } .burger { display:inline-grid; place-items:center; } }
+@media (min-width:1180px) and (max-width:1279px) { .nav { gap:6px; } .menu { gap:0; } .menu>li>button,.menu>li>a { padding:8px 8px; font-size:13px; } .srch { width:170px; padding-inline:10px; } }
+#dm .mobile-primary-links { display:grid; gap:8px; padding:14px 0; }
+#dm .mobile-primary-links a { display:block; padding:12px 10px; border:1px solid var(--line); border-radius:10px; text-decoration:none; font-weight:650; }

@@ -83,3 +83,9 @@ a { color:inherit; } button { font:inherit; cursor:pointer; color:inherit; } :fo
 .founder-copy p:not(.eyebrow){max-width:620px;margin:14px 0 0;color:var(--mut);line-height:1.75}
 .founder-copy .founder-role{margin:0!important;color:var(--acc)!important;font-weight:700;line-height:1.5!important}
 @media(max-width:700px){.founder-profile{grid-template-columns:minmax(0,1fr);gap:22px}.founder-portrait{width:min(100%,340px);aspect-ratio:4/4.4}.founder-copy h2{font-size:34px}}
+
+/* Keep the expanded public navigation usable at tablet and compact desktop widths. */
+@media (min-width:901px) and (max-width:1140px) { .site-nav { gap:12px; } .desktop-nav { display:none; } .mobile-toggle { display:inline-grid; place-items:center; } .site-nav > .nav-action:not(.primary) { display:none; } }
+@media (min-width:1141px) and (max-width:1279px) { .site-nav { gap:12px; } .desktop-nav { gap:2px; } .nav-group summary { padding:9px 8px; font-size:13px; } .nav-action { padding-inline:12px; font-size:13px; } }
+.mobile-primary-links { display:flex; flex-wrap:wrap; gap:8px 18px; padding:14px 0; border-top:1px solid var(--line); }
+.mobile-primary-links a { color:var(--acc); font-weight:650; }

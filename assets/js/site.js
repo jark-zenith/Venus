@@ -8,11 +8,17 @@
 const venusSupabase = window.getVenusSupabaseClient();
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2400)};
-const MENUS={"Find talent":[["Post a job","Hire a pro in minutes"],["Browse talent","Search by skill"],["Venus Business","Teams at scale"]],"Find work":[["Find freelance jobs","Browse open projects"],["Create a profile","Stand out to clients"],["Venus Academy","Grow your freelance career"]],"Why Venus":[["How it works","From brief to payment"],["Success stories","Teams who hired on Venus"],["Trust & safety","Secure payments"]],"What’s new":[["Product updates","Latest features"],["Venus Blog","Tips and guides"]]};
-$('#menu').innerHTML=Object.entries(MENUS).map(([k,v])=>`<li><button aria-expanded="false">${k} ▾</button><div class="dd">${v.map(i=>`<a href="#">${'<b>'+i[0]+'</b><small>'+i[1]+'</small>'}</a>`).join('')}</div></li>`).join('');
-$('#dm').innerHTML=Object.entries(MENUS).map(([k,v])=>`<details><summary>${k}</summary>${v.map(i=>`<a href="#">${i[0]}</a>`).join('')}</details>`).join('');
-$('#menu').insertAdjacentHTML('beforeend','<li><a href="pages/digital-solutions.html">Digital Solutions</a></li>');
-$('#dm').insertAdjacentHTML('beforeend','<a href="pages/digital-solutions.html" style="display:block;padding:14px 0;font-weight:600;text-decoration:none">Digital Solutions</a>');
+const MENUS={
+"For clients":[["Post a job","Hire a pro in minutes","/pages/how-to-hire"],["Browse talent","Search by skill","/pages/talent-marketplace"],["How to hire","Understand the hiring process","/pages/how-to-hire"],["Talent marketplace","Explore freelancer profiles","/pages/talent-marketplace"],["Project catalog","Browse service packages","/pages/project-catalog"],["Venus Business","Teams at scale","/pages/venus-business"],["Enterprise","Solutions for larger teams","/pages/enterprise"]],
+"For talent":[["Find freelance jobs","Browse open projects","/pages/freelance-jobs"],["Create a profile","Set up your Venus account","/?auth=signup","up"],["How to find work","Prepare to work with clients","/pages/how-to-find-work"],["Direct contracts","Work directly with clients","/pages/direct-contracts"],["Venus Academy","Grow your freelance career","/pages/venus-academy"],["Success stories","See how Venus works","/pages/success-stories"]],
+"Resources":[["Product updates","The latest Venus updates","/pages/blog"],["Help & support","Get assistance","/pages/help"],["Blog","Tips and guides","/pages/blog"],["Community","Connect with the community","/pages/community"],["Affiliate program","Partner with Venus","/pages/affiliate-program"],["Free business tools","Explore useful tools","/pages/business-tools"]],
+"Company":[["About us","Learn about Venus","/pages/about"],["Leadership","Meet Venus leadership","/pages/leadership"],["Careers","Opportunities at Venus","/pages/careers"],["Trust, safety & security","How Venus protects users","/pages/trust-and-safety"],["Contact us","Get in touch","/pages/contact"]]
+};
+const makeMenuLink=(item,compact=false)=>`<a href="${item[2]}"${item[3]?` data-auth="${item[3]}"`:""}>${compact?item[0]:`<b>${item[0]}</b><small>${item[1]}</small>`}</a>`;
+$('#menu').innerHTML=Object.entries(MENUS).map(([k,v])=>`<li><button aria-expanded="false">${k} ▾</button><div class="dd">${v.map(i=>makeMenuLink(i)).join('')}</div></li>`).join('');
+$('#dm').innerHTML=Object.entries(MENUS).map(([k,v])=>`<details><summary>${k}</summary>${v.map(i=>makeMenuLink(i,true)).join('')}</details>`).join('');
+$('#menu').insertAdjacentHTML('beforeend','<li><a href="/pages/digital-solutions">Digital Solutions</a></li><li><a href="/movie-shop">Movie Shop</a></li>');
+$('#dm').insertAdjacentHTML('beforeend','<div class="mobile-primary-links"><a href="/pages/digital-solutions">Digital Solutions</a><a href="/movie-shop">Movie Shop</a></div>');
 $$('#menu>li>button').forEach(b=>b.onclick=e=>{e.stopPropagation();const li=b.parentNode,o=li.classList.contains('open');$$('#menu>li').forEach(x=>{x.classList.remove('open');x.firstChild.setAttribute('aria-expanded','false')});if(!o){li.classList.add('open');b.setAttribute('aria-expanded','true')}});
 document.onclick=()=>$$('#menu>li').forEach(x=>x.classList.remove('open'));
 document.onkeydown=e=>{if(e.key==='Escape'){$$('#menu>li').forEach(x=>x.classList.remove('open'));dr.classList.remove('on')}};
