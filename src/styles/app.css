@@ -1,0 +1,117 @@
+/*
+ * Base styles for React app routes only (storefront, workspace, dashboards).
+ * Imported by src/app/App.tsx, so it is never loaded on legacy pages.
+ */
+@import "tailwindcss/preflight" layer(base);
+
+@layer base {
+  :root {
+    --v-bg: #ffffff;
+    --v-surface: #ffffff;
+    --v-card: #faf6ef;
+    --v-ink: #1c1917;
+    --v-mut: #5e5a55;
+    --v-line: #e6e0d8;
+    --v-acc: #3d7bff;
+    --v-acc-strong: #2f63d9;
+    --v-acc-soft: #edf3ff;
+    --v-link: #2f63d9;
+    --v-on-acc: #ffffff;
+    --v-ok: #15803d;
+    --v-ok-soft: #e9f7ee;
+    --v-wn: #a14a06;
+    --v-wn-soft: #fdf3e2;
+    --v-er: #c81e1e;
+    --v-er-soft: #fdeded;
+    --v-hero: #141414;
+    --v-hero-ink: #f5f3ef;
+    color-scheme: light;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --v-bg: #141414;
+      --v-surface: #1a1918;
+      --v-card: #1f1e1c;
+      --v-ink: #f5f3ef;
+      --v-mut: #aaa7a3;
+      --v-line: #2f2d2a;
+      --v-acc: #5b8fff;
+      --v-acc-strong: #2f63d9;
+      --v-acc-soft: #1b2540;
+      --v-link: #93b4ff;
+      --v-ok: #4ade80;
+      --v-ok-soft: #12291b;
+      --v-wn: #fbbf24;
+      --v-wn-soft: #2d2410;
+      --v-er: #f87171;
+      --v-er-soft: #321616;
+      --v-hero: #0d0d0d;
+      color-scheme: dark;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --v-bg: #141414;
+    --v-surface: #1a1918;
+    --v-card: #1f1e1c;
+    --v-ink: #f5f3ef;
+    --v-mut: #aaa7a3;
+    --v-line: #2f2d2a;
+    --v-acc: #5b8fff;
+    --v-acc-strong: #2f63d9;
+    --v-acc-soft: #1b2540;
+    --v-link: #93b4ff;
+    --v-ok: #4ade80;
+    --v-ok-soft: #12291b;
+    --v-wn: #fbbf24;
+    --v-wn-soft: #2d2410;
+    --v-er: #f87171;
+    --v-er-soft: #321616;
+    --v-hero: #0d0d0d;
+    color-scheme: dark;
+  }
+
+  html {
+    background: var(--v-bg);
+    color: var(--v-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    min-height: 100vh;
+    line-height: 1.5;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--v-acc);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--v-acc-soft);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  @media print {
+    .no-print {
+      display: none !important;
+    }
+    html,
+    body {
+      background: #fff !important;
+      color: #000 !important;
+    }
+  }
+}

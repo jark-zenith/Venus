@@ -1,0 +1,63 @@
+// Unit tests for the React route table and the post-login redirect guard.
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { appRoutes, matchAppRoute, normalizePath, safeNextPath } from "./routes.ts";
+
+describe("route table", () => {
+  it("has unique, clean paths", () => {
+    const paths = appRoutes.map((route) => route.path);
+    assert.equal(new Set(paths).size, paths.length);
+    for (const path of paths) {
+      assert.match(path, /^\/[a-z0-9-]+(\/[a-z0-9-]+)*$/);
+    }
+  });
+
+  it("keeps private areas out of search indexes", () => {
+    for (const route of appRoutes) {
+      if (route.area === "workspace" || route.area === "admin" || route.area === "auth") {
+        assert.equal(route.index, false, `${route.path} must not be indexed`);
+      }
+    }
+    for (const path of ["/cart", "/checkout", "/checkout/confirmation"]) {
+      assert.equal(matchAppRoute(path)?.index, false, `${path} must not be indexed`);
+    }
+  });
+
+  it("does not claim routes served by legacy pages", () => {
+    for (const path of ["/", "/account", "/movie-shop", "/verify", "/careers", "/admin", "/pages/about"]) {
+      assert.equal(matchAppRoute(path), undefined, `${path} belongs to a legacy page`);
+    }
+  });
+
+  it("normalises trailing slashes", () => {
+    assert.equal(normalizePath("/services/"), "/services");
+    assert.equal(normalizePath("/"), "/");
+    assert.equal(matchAppRoute("/workspace/orders/")?.path, "/workspace/orders");
+  });
+});
+
+describe("safeNextPath", () => {
+  it("accepts same-site app routes and keeps their query", () => {
+    assert.equal(safeNextPath("/checkout"), "/checkout");
+    assert.equal(safeNextPath("/workspace/receipt?ref=VENUSQ-1"), "/workspace/receipt?ref=VENUSQ-1");
+  });
+
+  it("rejects other sites and unknown paths", () => {
+    for (const value of [
+      "https://evil.example/workspace",
+      "//evil.example/workspace",
+      "/\\evil.example",
+      "javascript:alert(1)",
+      "/not-a-route",
+      "",
+      null,
+      undefined,
+    ]) {
+      assert.equal(safeNextPath(value), "/workspace", `rejected ${String(value)}`);
+    }
+  });
+
+  it("uses the supplied fallback", () => {
+    assert.equal(safeNextPath("https://evil.example", "/services"), "/services");
+  });
+});

@@ -1,0 +1,61 @@
+import { lazy, type ComponentType, type LazyExoticComponent } from "react";
+
+/** Route path -> lazily loaded page component (keeps each area in its own chunk). */
+export const pages: Record<string, LazyExoticComponent<ComponentType>> = {
+  // Storefront
+  "/services": lazy(() => import("@/features/storefront/ServicesPage")),
+  "/services/detail": lazy(() => import("@/features/storefront/ServiceDetailPage")),
+  "/services/compare": lazy(() => import("@/features/storefront/ComparePage")),
+  "/shop": lazy(() => import("@/features/storefront/ShopPage")),
+  "/cart": lazy(() => import("@/features/storefront/CartPage")),
+  "/checkout": lazy(() => import("@/features/storefront/CheckoutPage")),
+  "/checkout/confirmation": lazy(() => import("@/features/storefront/ConfirmationPage")),
+
+  // Authentication
+  "/login": lazy(() => import("@/features/auth/LoginPage")),
+  "/signup": lazy(() => import("@/features/auth/SignupPage")),
+
+  // Customer and freelancer workspace
+  "/workspace": lazy(() => import("@/features/workspace/OverviewPage")),
+  "/workspace/orders": lazy(() => import("@/features/workspace/OrdersPage")),
+  "/workspace/requests": lazy(() => import("@/features/workspace/RequestsPage")),
+  "/workspace/quotations": lazy(() => import("@/features/workspace/QuotationsPage")),
+  "/workspace/payments": lazy(() => import("@/features/workspace/PaymentsPage")),
+  "/workspace/receipts": lazy(() => import("@/features/workspace/ReceiptsPage")),
+  "/workspace/receipt": lazy(() => import("@/features/workspace/ReceiptPage")),
+  "/workspace/projects": lazy(() => import("@/features/workspace/ProjectsPage")),
+  "/workspace/notifications": lazy(() => import("@/features/workspace/NotificationsPage")),
+  "/workspace/support": lazy(() => import("@/features/workspace/SupportPage")),
+  "/workspace/profile": lazy(() => import("@/features/workspace/ProfilePage")),
+  "/workspace/settings": lazy(() => import("@/features/workspace/SettingsPage")),
+  "/workspace/verification": lazy(() => import("@/features/workspace/VerificationPage")),
+  "/workspace/jobs": lazy(() => import("@/features/workspace/JobsPage")),
+  "/workspace/proposals": lazy(() => import("@/features/workspace/ProposalsPage")),
+  "/workspace/contracts": lazy(() => import("@/features/workspace/ContractsPage")),
+  "/workspace/assigned": lazy(() => import("@/features/workspace/AssignedProjectsPage")),
+  "/workspace/tasks": lazy(() => import("@/features/workspace/TasksPage")),
+
+  // Business analytics dashboard
+  "/admin/analytics": lazy(() => import("@/features/admin/analytics/DashboardPage")),
+  "/admin/analytics/insights": lazy(() => import("@/features/admin/analytics/InsightsPage")),
+  "/admin/analytics/reports": lazy(() => import("@/features/admin/analytics/ReportsPage")),
+  "/admin/analytics/users": lazy(() => import("@/features/admin/analytics/UsersPage")),
+  "/admin/analytics/integrations": lazy(() => import("@/features/admin/analytics/IntegrationsPage")),
+
+  // SaaS workspace dashboard
+  "/admin/saas": lazy(() => import("@/features/admin/saas/OverviewPage")),
+  "/admin/saas/projects": lazy(() => import("@/features/admin/saas/ProjectsPage")),
+  "/admin/saas/team": lazy(() => import("@/features/admin/saas/TeamPage")),
+  "/admin/saas/settings": lazy(() => import("@/features/admin/saas/SettingsPage")),
+  "/admin/saas/catalogue": lazy(() => import("@/features/admin/saas/CataloguePage")),
+  "/admin/saas/clients": lazy(() => import("@/features/admin/saas/ClientWorkPage")),
+  "/admin/saas/commerce": lazy(() => import("@/features/admin/saas/CommercePage")),
+
+  // Project management dashboard
+  "/admin/pm": lazy(() => import("@/features/admin/pm/ProjectsPage")),
+  "/admin/pm/project": lazy(() => import("@/features/admin/pm/ProjectDetailPage")),
+  "/admin/pm/tasks": lazy(() => import("@/features/admin/pm/TasksPage")),
+  "/admin/pm/team": lazy(() => import("@/features/admin/pm/TeamPage")),
+  "/admin/pm/calendar": lazy(() => import("@/features/admin/pm/CalendarPage")),
+  "/admin/pm/reports": lazy(() => import("@/features/admin/pm/ReportsPage")),
+};
