@@ -9,13 +9,17 @@ Deno.serve(async (req) => {
   const actor = authData?.user;
   if (authError || !actor) return json(req, { error: "authentication_required" }, 401);
 
-  let body: { product_id?: string; customer_email?: string };
+  let body: { product_id?: string; customer_email?: string; customer_whatsapp?: string };
   try { body = await req.json(); } catch { return json(req, { error: "invalid_request" }, 400); }
   const productId = String(body.product_id ?? "");
   const customerEmail = String(body.customer_email ?? "").trim().toLowerCase();
+  const customerWhatsapp = String(body.customer_whatsapp ?? "").replace(/[\s()-]/g, "");
   if (!/^[0-9a-f-]{36}$/i.test(productId)) return json(req, { error: "invalid_product" }, 400);
   if (customerEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
     return json(req, { error: "invalid_customer_email" }, 400);
+  }
+  if (!/^[+][1-9][0-9]{7,14}$/.test(customerWhatsapp)) {
+    return json(req, { error: "invalid_customer_whatsapp" }, 400);
   }
 
   const admin = serviceClient();
@@ -29,6 +33,11 @@ Deno.serve(async (req) => {
   }
   if (!product.rights_confirmed) return json(req, { error: "distribution_rights_not_confirmed" }, 403);
 
+  // Keep checkout closed until delivery operations and distribution permissions are signed off.
+  // This hard gate prevents an accidentally configured Live key from opening sales.
+  const MOVIE_SHOP_PAYMENTS_ENABLED = false;
+  if (!MOVIE_SHOP_PAYMENTS_ENABLED) return json(req, { error: "movie_shop_payments_disabled" }, 503);
+
   // Real customer payments remain closed until the merchant has an approved Live Mode key.
   const secret = Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
   if (!secret.startsWith("sk_live_")) return json(req, { error: "payment_live_mode_required" }, 503);
@@ -38,6 +47,7 @@ Deno.serve(async (req) => {
     product_id: product.id,
     user_id: actor.id,
     customer_email: customerEmail,
+    customer_whatsapp: customerWhatsapp,
     product_title: product.title,
     product_type: product.product_type,
     amount_kes: product.price_kes,
@@ -76,10 +86,12 @@ Deno.serve(async (req) => {
           movie_shop_product_id: product.id,
           product_title: product.title,
           customer_email: customerEmail,
+          customer_whatsapp: customerWhatsapp,
           test_mode: false,
           custom_fields: [
             { display_name: "Venus product", variable_name: "venus_product", value: product.title },
             { display_name: "Delivery email", variable_name: "delivery_email", value: customerEmail },
+            { display_name: "WhatsApp contact", variable_name: "customer_whatsapp", value: customerWhatsapp },
             { display_name: "Order reference", variable_name: "venus_order", value: reference },
           ],
         },
@@ -113,6 +125,7 @@ Deno.serve(async (req) => {
     currency: "KES",
     test_mode: false,
     customer_email: customerEmail,
+    customer_whatsapp: customerWhatsapp,
     created_at: order.created_at,
     delivery_due_at: order.delivery_due_at,
   });
