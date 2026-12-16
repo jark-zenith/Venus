@@ -4,6 +4,14 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
   if (req.method !== "POST") return json(req, { error: "method_not_allowed" }, 405);
 
+  // Hard sales switch. Movie Shop purchases stay closed until the owner has
+  // confirmed distribution rights and deliberately sets this secret to "true".
+  // It is independent of the per-title rights flags and the Paystack live key,
+  // so service-quotation payments can go live without opening Movie Shop sales.
+  if (Deno.env.get("MOVIE_SHOP_SALES_ENABLED") !== "true") {
+    return json(req, { error: "movie_shop_sales_closed" }, 503);
+  }
+
   const user = userClient(req);
   const { data: authData, error: authError } = await user.auth.getUser();
   const actor = authData?.user;

@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const cfg=window.VENUS_SUPABASE_CONFIG,sb=window.supabase.createClient(cfg.url,cfg.publishableKey);
+const sb=window.getVenusSupabaseClient();
 const $=id=>document.getElementById(id),VERSION='2026-12-06',BOXES=['v-loading','v-notfl','v-status','v-form'];
 const msg=(t,type)=>{$('v-msg').className=type||'';$('v-msg').textContent=t||''};
 const show=id=>BOXES.forEach(x=>{$(x).hidden=x!==id});

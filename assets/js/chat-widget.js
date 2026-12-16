@@ -73,14 +73,16 @@
             "sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5"
           );
         }
-        if (!window.VENUS_SUPABASE_CONFIG?.url || !window.VENUS_SUPABASE_CONFIG?.publishableKey) {
+        if (typeof window.getVenusSupabaseClient !== "function") {
           await loadScript("/assets/js/supabase-config.js");
         }
         const config = window.VENUS_SUPABASE_CONFIG;
-        if (!window.supabase?.createClient || !config?.url || !config?.publishableKey) {
+        if (!window.supabase?.createClient || typeof window.getVenusSupabaseClient !== "function" ||
+            !config?.url || !config?.publishableKey) {
           throw new Error("Messaging is temporarily unavailable.");
         }
-        return window.supabase.createClient(config.url, config.publishableKey);
+        // Reuse the page's shared client so only one instance refreshes the session.
+        return window.getVenusSupabaseClient();
       })();
     }
     return clientPromise;

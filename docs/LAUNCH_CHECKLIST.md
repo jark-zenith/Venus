@@ -28,3 +28,10 @@
 - [ ] Add an email alert for new quote requests and reply within the time promised on the page.
 - [ ] Add CAPTCHA to the quote form before heavy promotion.
 - [ ] Replace the photos' placeholder credits in `docs/CREDITS.md`.
+
+**Movie Shop sales (added 16 Dec 2026)**
+Movie Shop purchases are closed. The current catalogue is test-only and its distribution rights are not confirmed. Before opening sales, all four server-side locks in `supabase/functions/movie-shop-checkout` must be cleared on purpose:
+- [ ] Written distribution rights for each title, then `rights_confirmed = true` and `is_test_only = false` on that product.
+- [ ] A Paystack live secret key (`sk_live_…`) set as the `PAYSTACK_SECRET_KEY` function secret.
+- [ ] The function secret `MOVIE_SHOP_SALES_ENABLED=true`. Without it, checkout returns `movie_shop_sales_closed` even when the other checks pass, so service-quotation payments can go live without opening Movie Shop sales.
+- [ ] Redeploy `movie-shop-checkout` so the hard switch is live (until then, production runs the previous build with three locks).
