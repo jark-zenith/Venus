@@ -31,9 +31,12 @@
     dialog.innerHTML = '<form id="movie-checkout-form" method="dialog">' +
       '<button class="movie-dialog-close" type="button" aria-label="Close">×</button>' +
       '<p class="eyebrow">VENUS MOVIE SHOP</p><h2 id="movie-checkout-title">Where should we send your movie?</h2>' +
-      '<p class="movie-dialog-copy">Enter the email address where you want your movie delivery sent. Each movie costs KSh 30. After a successful payment, allow up to 24 hours from the time your request is submitted.</p>' +
+      '<p class="movie-dialog-copy">Enter the email address for delivery and your WhatsApp number for order updates. Each movie costs KSh 30. Once checkout is enabled, allow up to 24 hours after a successful request for delivery.</p>' +
       '<label for="movie-customer-email">Delivery email address</label>' +
       '<input id="movie-customer-email" name="customer_email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com">' +
+      '<label for="movie-customer-whatsapp">WhatsApp number (include country code)</label>' +
+      '<input id="movie-customer-whatsapp" name="customer_whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" pattern="[+][1-9][0-9]{7,14}" required placeholder="+254712345678" aria-describedby="movie-whatsapp-help">' +
+      '<small id="movie-whatsapp-help" class="movie-dialog-copy">Use international format, for example +254712345678.</small>' +
       '<p id="movie-checkout-message" class="movie-dialog-message" role="status"></p>' +
       '<button class="movie-shop-button" type="submit">Continue to secure payment</button>' +
       '<p class="movie-dialog-footnote">Only proceed when the listing is enabled for authorized sales. Never pay for a test-only listing.</p></form>';
@@ -98,7 +101,9 @@
     const activeDialog = ensureDialog();
     const email = activeDialog.querySelector("#movie-customer-email");
     const message = activeDialog.querySelector("#movie-checkout-message");
+    const whatsapp = activeDialog.querySelector("#movie-customer-whatsapp");
     email.value = session.user?.email || "";
+    whatsapp.value = session.user?.phone || session.user?.user_metadata?.whatsapp || "";
     message.textContent = "";
     activeDialog.showModal();
     email.focus();
@@ -111,8 +116,13 @@
     const button = form.querySelector('button[type="submit"]');
     const message = form.querySelector("#movie-checkout-message");
     const email = String(form.elements.customer_email.value || "").trim().toLowerCase();
+    const whatsapp = String(form.elements.customer_whatsapp.value || "").replace(/[\s()-]/g, "");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
       message.textContent = "Enter a valid email address for delivery.";
+      return;
+    }
+    if (!/^[+][1-9][0-9]{7,14}$/.test(whatsapp)) {
+      message.textContent = "Enter a valid WhatsApp number in international format, such as +254712345678.";
       return;
     }
     const { data: sessionData } = await client.auth.getSession();
@@ -128,7 +138,7 @@
       const response = await fetch(config.url + "/functions/v1/movie-shop-checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: config.publishableKey, Authorization: "Bearer " + session.access_token },
-        body: JSON.stringify({ product_id: selectedProduct, customer_email: email }),
+        body: JSON.stringify({ product_id: selectedProduct, customer_email: email, customer_whatsapp: whatsapp }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.authorization_url) {
@@ -136,6 +146,9 @@
           authentication_required: "Sign in to your Venus account before checkout.",
           distribution_rights_not_confirmed: "Sales are paused until Venus receives the required distribution permits.",
           payment_live_mode_required: "Real payments are not open yet. Please check back after Venus payment approval.",
+          movie_shop_payments_disabled: "Movie Shop checkout is temporarily paused while Venus completes delivery and distribution-permission setup. No payment was taken and your contact details have not been saved.",
+          invalid_customer_whatsapp: "Enter a valid WhatsApp number in international format, such as +254712345678.",
+          invalid_customer_email: "Enter a valid email address for delivery.",
           product_not_available: "This movie is not available for purchase.",
         };
         throw new Error(messages[payload.error] || payload.message || "Secure checkout could not be started.");

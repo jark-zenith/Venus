@@ -58,7 +58,10 @@ const tools = [
   { name: "list_clients", description: "Read client profiles and company details.", input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_services", description: "Read the Venus Digital Solutions public service catalogue and package prices.", input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_movie_products", description: "Read Movie Shop catalogue listings and publication/rights flags.", input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
-  { name: "list_movie_orders", description: "Read Movie Shop orders and fulfilment status.", input_schema: { type: "object", properties: { status: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
+  { name: "list_movie_orders", description: "Read Movie Shop orders, customer email and WhatsApp contact, payment and fulfilment status.", input_schema: { type: "object", properties: { status: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
+  { name: "propose_update_movie_product", description: "Prepare an approval-gated edit to a Movie Shop listing's title, synopsis, price or published state. Distribution-rights and test-only flags cannot be changed by Ivy.", input_schema: { type: "object", properties: { id: { type: "string" }, title: { type: "string", maxLength: 160 }, synopsis: { type: "string", maxLength: 1200 }, price_kes: { type: "integer", minimum: 3, maximum: 100000 }, is_published: { type: "boolean" } }, required: ["id"], additionalProperties: false } },
+  { name: "propose_update_service", description: "Prepare an approval-gated edit to a Venus service title, description, package names/descriptions/prices or active state. Does not change payment settings.", input_schema: { type: "object", properties: { id: { type: "string" }, title: { type: "string", maxLength: 120 }, description: { type: "string", maxLength: 2000 }, packages: { type: "array", minItems: 1, maxItems: 10, items: { type: "object", properties: { name: { type: "string", minLength: 1, maxLength: 80 }, price_kes: { type: "integer", minimum: 3, maximum: 10000000 }, description: { type: "string", maxLength: 300 } }, required: ["name", "price_kes", "description"], additionalProperties: false } }, is_active: { type: "boolean" } }, required: ["id"], additionalProperties: false } },
+  { name: "propose_update_movie_order_fulfillment", description: "Prepare an approval-gated Movie Shop fulfilment status change. Marking an order sent requires delivery_confirmed=true and is only allowed for paid, non-test orders with confirmed distribution rights.", input_schema: { type: "object", properties: { id: { type: "string" }, fulfillment_status: { type: "string", enum: ["awaiting_delivery", "sent", "cancelled"] }, delivery_confirmed: { type: "boolean" } }, required: ["id", "fulfillment_status"], additionalProperties: false } },
   { name: "navigate_admin_section", description: "Navigate the administrator to an existing section of the Venus admin dashboard.", input_schema: { type: "object", properties: { section: { type: "string", enum: ADMIN_SECTIONS } }, required: ["section"], additionalProperties: false } },
   { name: "propose_update_team_application", description: "Propose changing a Venus team application status or review note. This only creates an approval request; it never changes the record until the administrator approves it.", input_schema: { type: "object", properties: { user_id: { type: "string" }, status: { type: "string", enum: ["pending", "approved", "rejected"] }, review_note: { type: "string", maxLength: 500 } }, required: ["user_id", "status"], additionalProperties: false } },
   { name: "propose_update_career_application", description: "Propose a founder review or meeting change for an existing career application. Confirmation/completion requires a date-time and HTTPS meeting link. This only creates an approval request.", input_schema: { type: "object", properties: { id: { type: "string" }, application_status: { type: "string", enum: ["pending", "under_review", "shortlisted", "accepted", "rejected"] }, meeting_status: { type: "string", enum: ["requested", "confirmed", "rescheduled", "completed", "cancelled"] }, meeting_time: { type: "string", description: "ISO 8601 date-time with timezone offset." }, meeting_link: { type: "string", maxLength: 1000 }, founder_note: { type: "string", maxLength: 2000 } }, required: ["id"], additionalProperties: false } },
@@ -76,6 +79,9 @@ const SYSTEM_PROMPT = [
   "Use live tools for questions about records, counts, applications, meetings, messages, jobs, contracts, services, products or orders. Never invent counts, people, statuses, dates or business facts.",
   "Summarise private applicant/customer data only when it is relevant to the administrator's request. Do not expose secrets, credentials, payment keys or authentication tokens.",
   "You may navigate the administrator to existing dashboard sections using navigate_admin_section.",
+  "You can prepare approved edits to Movie Shop listing text/prices/publication, service titles/descriptions/active state, and paid order fulfilment. All edits must use propose_* tools and the administrator's Approve button.",
+  "Never change or claim to confirm movie distribution rights, test-only status, payment credentials, live payment settings, delivery URLs, or licence status. These require separate manual verification and remain outside Ivy's editing tools.",
+  "Marking a movie order sent is only a record update after the administrator confirms the authorized delivery was actually sent. Ivy does not send movie files or customer messages.",
   "All changes are approval-gated. For any write, call the relevant propose_* tool, explain exactly what will change, and tell the administrator to use the Approve button. Never claim a change is complete before the approval endpoint confirms it.",
   "Never attempt to bypass approval, execute a write through a read tool, or invent a tool. If an operation is not supported, explain the limitation and direct the administrator to the relevant dashboard section.",
   "For meetings, use the existing Career applications workflow. Confirming a virtual meeting requires a valid date-time and HTTPS meeting link. Do not claim that a calendar invitation was sent; the existing Venus workflow records the meeting time and link.",
@@ -168,7 +174,7 @@ async function readTool(admin: ReturnType<typeof serviceClient>, name: string, i
     fail(error); return data ?? [];
   }
   if (name === "list_movie_orders") {
-    let query = admin.from("movie_shop_orders").select("id,customer_email,product_title,amount_kes,status,created_at,paid_at,test_mode,fulfillment_status,delivery_due_at").order("created_at", { ascending: false }).limit(limit);
+    let query = admin.from("movie_shop_orders").select("id,customer_email,customer_whatsapp,product_title,amount_kes,status,created_at,paid_at,test_mode,fulfillment_status,delivery_due_at").order("created_at", { ascending: false }).limit(limit);
     if (input.status) query = query.eq("status", String(input.status));
     const { data, error } = await query; fail(error); return data ?? [];
   }
@@ -262,6 +268,90 @@ async function buildProposal(admin: ReturnType<typeof serviceClient>, name: stri
     const details = payload.is_suspended === true ? " and suspend the account" : payload.is_suspended === false ? " and remove its suspension" : "";
     return { action_type: "update_account_status", payload, record_id: id, summary: "Update account " + id.slice(0, 8) + details + "." };
   }
+  if (name === "propose_update_movie_product") {
+    const id = uuid(input.id);
+    const { data: product, error } = await admin.from("movie_shop_products")
+      .select("id,title,is_test_only,rights_confirmed").eq("id", id).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!product) throw new Error("That Movie Shop listing could not be found.");
+    const payload: Record<string, unknown> = { id };
+    if (input.title !== undefined) {
+      const title = String(input.title).trim();
+      if (!title || title.length > 160) throw new Error("Movie title must contain 1–160 characters.");
+      payload.title = title;
+    }
+    if (input.synopsis !== undefined) payload.synopsis = String(input.synopsis).trim().slice(0, 1200);
+    if (input.price_kes !== undefined) {
+      const price = Number(input.price_kes);
+      if (!Number.isInteger(price) || price < 3 || price > 100000) throw new Error("Movie price must be a whole KES amount between 3 and 100,000.");
+      payload.price_kes = price;
+    }
+    if (input.is_published !== undefined) {
+      const publish = input.is_published === true;
+      if (publish && product.is_test_only !== true && product.rights_confirmed !== true) {
+        throw new Error("Cannot publish this listing as a standard sale: distribution rights are not confirmed. Ivy cannot change rights flags.");
+      }
+      payload.is_published = publish;
+    }
+    if (Object.keys(payload).length === 1) throw new Error("Specify at least one listing field to edit.");
+    const changes = Object.entries(payload).filter(([key]) => key !== "id")
+      .map(([key, value]) => key + " = " + String(value)).join(", ");
+    return { action_type: "update_movie_product", payload, record_id: id, summary: ("Edit Movie Shop listing " + product.title + ": " + changes + ".").slice(0, 480) };
+  }
+  if (name === "propose_update_service") {
+    const id = uuid(input.id);
+    const { data: service, error } = await admin.from("service_catalog").select("id,title").eq("id", id).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!service) throw new Error("That Venus service could not be found.");
+    const payload: Record<string, unknown> = { id };
+    if (input.title !== undefined) {
+      const title = String(input.title).trim();
+      if (!title || title.length > 120) throw new Error("Service title must contain 1–120 characters.");
+      payload.title = title;
+    }
+    if (input.description !== undefined) payload.description = String(input.description).trim().slice(0, 2000);
+    if (input.packages !== undefined) {
+      if (!Array.isArray(input.packages) || input.packages.length < 1 || input.packages.length > 10) throw new Error("Provide between 1 and 10 service packages.");
+      payload.packages = input.packages.map((item) => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("Each package must include a name, price_kes and description.");
+        const entry = item as Record<string, unknown>;
+        const name = String(entry.name ?? "").trim();
+        const description = String(entry.description ?? "").trim();
+        const price = Number(entry.price_kes);
+        if (!name || name.length > 80 || description.length > 300 || !Number.isInteger(price) || price < 3 || price > 10000000) {
+          throw new Error("Each package needs a name (1–80 characters), description (up to 300 characters) and whole KES price (3–10,000,000).");
+        }
+        return { name, price_kes: price, description };
+      });
+    }
+    if (input.is_active !== undefined) payload.is_active = input.is_active === true;
+    if (Object.keys(payload).length === 1) throw new Error("Specify at least one service field to edit.");
+    const changes = Object.entries(payload).filter(([key]) => key !== "id")
+      .map(([key, value]) => key + " = " + (Array.isArray(value)
+        ? value.map((item) => { const entry = item as Record<string, unknown>; return String(entry.name) + " (KSh " + String(entry.price_kes) + ")"; }).join("; ")
+        : String(value))).join(", ");
+    return { action_type: "update_service_catalog", payload, record_id: id, summary: ("Edit Venus service " + service.title + ": " + changes + ".").slice(0, 480) };
+  }
+  if (name === "propose_update_movie_order_fulfillment") {
+    const id = uuid(input.id);
+    const status = String(input.fulfillment_status ?? "");
+    if (!["awaiting_delivery", "sent", "cancelled"].includes(status)) throw new Error("Invalid movie order fulfilment status.");
+    const { data: order, error } = await admin.from("movie_shop_orders")
+      .select("id,product_title,status,test_mode,product:movie_shop_products(rights_confirmed,is_test_only)")
+      .eq("id", id).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!order) throw new Error("That Movie Shop order could not be found.");
+    const product = Array.isArray(order.product) ? order.product[0] : order.product;
+    if (status !== "cancelled" && (order.status !== "paid" || order.test_mode || product?.rights_confirmed !== true || product?.is_test_only === true)) {
+      throw new Error("Fulfilment is blocked: this must be a paid, non-test order for a title with confirmed distribution rights.");
+    }
+    if (status === "sent" && input.delivery_confirmed !== true) {
+      throw new Error("Before marking this order sent, explicitly confirm delivery_confirmed=true after the authorized delivery has actually been sent.");
+    }
+    const payload: Record<string, unknown> = { id, fulfillment_status: status };
+    if (status === "sent") payload.delivered_at = new Date().toISOString();
+    return { action_type: "update_movie_order_fulfillment", payload, record_id: id, summary: "Set Movie Shop order " + order.product_title + " (" + id.slice(0, 8) + ") fulfilment to " + status + (status === "sent" ? " after delivery confirmation" : "") + "." };
+  }
   throw new Error("That write operation is not available.");
 }
 
@@ -311,6 +401,46 @@ async function applyAction(admin: ReturnType<typeof serviceClient>, actorId: str
     if (payload.verification_status !== undefined) update.verification_status = payload.verification_status;
     if (payload.is_suspended !== undefined) update.is_suspended = payload.is_suspended;
     const { data, error } = await admin.from("account_status").update(update).eq("user_id", payload.user_id).select("user_id,verification_status,is_suspended").single();
+    if (error) throw new Error(error.message); result = data;
+  } else if (actionType === "update_movie_product") {
+    if (payload.is_published === true) {
+      const { data: current, error: readError } = await admin.from("movie_shop_products")
+        .select("is_test_only,rights_confirmed").eq("id", payload.id).single();
+      if (readError) throw new Error(readError.message);
+      if (current.is_test_only !== true && current.rights_confirmed !== true) {
+        throw new Error("Publishing blocked: distribution rights are not confirmed. Ivy cannot alter rights flags.");
+      }
+    }
+    const update: Record<string, unknown> = {};
+    for (const key of ["title", "synopsis", "price_kes", "is_published"]) {
+      if (payload[key] !== undefined) update[key] = payload[key];
+    }
+    const { data, error } = await admin.from("movie_shop_products").update(update).eq("id", payload.id).select("id,title,price_kes,is_published,is_test_only,rights_confirmed").single();
+    if (error) throw new Error(error.message); result = data;
+  } else if (actionType === "update_service_catalog") {
+    const update: Record<string, unknown> = {};
+    for (const key of ["title", "description", "packages", "is_active"]) {
+      if (payload[key] !== undefined) update[key] = payload[key];
+    }
+    const { data, error } = await admin.from("service_catalog").update(update).eq("id", payload.id).select("id,title,description,packages,is_active").single();
+    if (error) throw new Error(error.message); result = data;
+  } else if (actionType === "update_movie_order_fulfillment") {
+    if (payload.fulfillment_status !== "cancelled") {
+      const { data: current, error: readError } = await admin.from("movie_shop_orders")
+        .select("status,test_mode,product:movie_shop_products(rights_confirmed,is_test_only)")
+        .eq("id", payload.id).single();
+      if (readError) throw new Error(readError.message);
+      const product = Array.isArray(current.product) ? current.product[0] : current.product;
+      if (current.status !== "paid" || current.test_mode || product?.rights_confirmed !== true || product?.is_test_only === true) {
+        throw new Error("Fulfilment blocked: the order must be paid, non-test and covered by confirmed distribution rights.");
+      }
+      if (payload.fulfillment_status === "sent" && !payload.delivered_at) {
+        throw new Error("A sent order must include a delivery timestamp.");
+      }
+    }
+    const update: Record<string, unknown> = { fulfillment_status: payload.fulfillment_status };
+    if (payload.delivered_at) update.delivered_at = payload.delivered_at;
+    const { data, error } = await admin.from("movie_shop_orders").update(update).eq("id", payload.id).select("id,product_title,fulfillment_status,delivered_at").single();
     if (error) throw new Error(error.message); result = data;
   } else {
     throw new Error("The approved action is not supported.");

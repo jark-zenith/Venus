@@ -38,7 +38,7 @@
   async function renderOrders(root) {
     root.innerHTML = '<div class="ch"><div><h1>Movie Orders</h1><p class="mu">Customer requests, payment state and 24-hour email-delivery tracking.</p></div><span class="sp"></span><button class="b" id="venus-movie-orders-refresh" type="button">Refresh</button></div><section class="cd"><p class="mu">Loading movie orders…</p></section>';
     const { data, error } = await client.from("movie_shop_orders")
-      .select("id,customer_email,product_title,amount_kes,status,test_mode,payment_reference,created_at,paid_at,fulfillment_status,delivery_due_at,delivered_at,product:movie_shop_products(title,rights_confirmed,is_test_only)")
+      .select("id,customer_email,customer_whatsapp,product_title,amount_kes,status,test_mode,payment_reference,created_at,paid_at,fulfillment_status,delivery_due_at,delivered_at,product:movie_shop_products(title,rights_confirmed,is_test_only)")
       .order("created_at", { ascending: false }).limit(500);
     if (error) {
       root.innerHTML = '<div><h1>Movie Orders</h1></div><section class="cd"><p>Could not load Movie Shop orders: ' + escapeHtml(error.message) + '</p><p class="mu">Check the Movie Shop fulfilment migration and administrator access.</p></section>';
@@ -46,7 +46,7 @@
     }
     const query = String(q || "").trim().toLowerCase();
     const rows = (data || []).filter((order) => [
-      order.customer_email, order.product_title, order.payment_reference, order.status, order.fulfillment_status
+      order.customer_email, order.customer_whatsapp, order.product_title, order.payment_reference, order.status, order.fulfillment_status
     ].join(" ").toLowerCase().includes(query));
     const paid = rows.filter((order) => order.status === "paid").length;
     const waiting = rows.filter((order) => order.status === "paid" && order.fulfillment_status === "awaiting_delivery").length;
@@ -66,7 +66,7 @@
         "[Insert the authorized delivery link or attachment here.]", "", "Thank you,", "Venus"].join(nl);
       const mailto = "mailto:" + encodeURIComponent(order.customer_email) + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
       return '<article class="cd movie-order-card"><div class="ch"><div><h2>' + escapeHtml(order.product_title) + '</h2><p class="mu">' +
-        escapeHtml(money(order.amount_kes)) + ' · ' + escapeHtml(order.customer_email) + '</p></div><span class="career-status-pill">' +
+        escapeHtml(money(order.amount_kes)) + ' · ' + escapeHtml(order.customer_email) + '</p><p class=\"mu\">WhatsApp: ' + escapeHtml(order.customer_whatsapp || 'Not provided on legacy order') + '</p></div><span class="career-status-pill">' +
         escapeHtml(order.status === "paid" ? statusLabel(order.fulfillment_status) : ({ pending: "Payment pending", failed: "Payment failed", review_required: "Payment review required", cancelled: "Cancelled" }[order.status] || statusLabel(order.fulfillment_status))) + '</span></div><div class="movie-order-grid">' +
         '<div><small>Request submitted</small><b>' + escapeHtml(localTime(order.created_at)) + '</b></div>' +
         '<div><small>24-hour deadline</small><b class="' + (overdue ? 'movie-order-overdue' : '') + '">' + escapeHtml(localTime(due.toISOString())) + (overdue ? ' · Overdue' : '') + '</b></div>' +
