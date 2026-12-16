@@ -36,6 +36,7 @@ jobs:
           node --check assets/js/admin-data.js
           node --check assets/js/admin-movie-shop.js
           node --check assets/js/admin-movie-orders.js
+          node --check assets/js/ivy-assistant.js
           node --check assets/js/movie-shop.js
           node --check assets/js/quote-payment.js
       - name: Check Paystack Edge Functions
@@ -47,6 +48,7 @@ jobs:
           deno check supabase/functions/paystack-webhook/index.ts
           deno check supabase/functions/movie-shop-checkout/index.ts
           deno check supabase/functions/movie-shop-verify/index.ts
+          deno check supabase/functions/ivy-assistant/index.ts
       - name: Type-check
         run: npm run typecheck
       - name: Build and prerender all routes

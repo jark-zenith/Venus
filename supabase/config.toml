@@ -16,3 +16,6 @@ verify_jwt = false
 verify_jwt = false
 [functions.paystack-webhook]
 verify_jwt = false
+
+[functions.ivy-assistant]
+verify_jwt = true
