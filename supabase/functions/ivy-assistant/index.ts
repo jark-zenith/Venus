@@ -1,4 +1,41 @@
-import { json, serviceClient, userClient } from "../_shared/quote-payments.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const SITE_ORIGINS = [
+  Deno.env.get("SITE_ORIGIN") ?? "",
+  "https://venuswork.co.ke",
+  "https://venus-work.onrender.com",
+].filter(Boolean).map((origin) => origin.replace(/\/+$/, ""));
+
+function corsHeaders(req: Request): HeadersInit {
+  const origin = req.headers.get("Origin") ?? "";
+  return {
+    "Access-Control-Allow-Origin": SITE_ORIGINS.includes(origin) ? origin : "null",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
+
+function json(req: Request, body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders(req), "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+}
+
+function serviceClient() {
+  return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+function userClient(req: Request) {
+  const key = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!;
+  return createClient(Deno.env.get("SUPABASE_URL")!, key, {
+    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
 
 type ToolInput = Record<string, unknown>;
 type IvyMessage = { role: "user" | "assistant"; content: string };
@@ -321,11 +358,7 @@ async function rejectAction(admin: ReturnType<typeof serviceClient>, actorId: st
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: {
-    "Access-Control-Allow-Origin": req.headers.get("Origin") === "https://venus-work.onrender.com" ? "https://venus-work.onrender.com" : "null",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin",
-  } });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
   if (req.method !== "POST") return json(req, { error: "method_not_allowed" }, 405);
 
   try {
