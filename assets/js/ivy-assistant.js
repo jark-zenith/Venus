@@ -16,7 +16,7 @@
       '<header class="ivy-head"><div class="ivy-head-orb" aria-hidden="true"></div><div class="ivy-head-copy"><strong>IVY AI</strong><small>Venus · Co-Founder Assistant</small></div><span class="ivy-head-status">ADMIN</span><button class="ivy-head-button" id="ivy-close" type="button" aria-label="Close Ivy">×</button></header>' +
       '<div class="ivy-toolbar"><label><input id="ivy-auto-read" type="checkbox"> Read responses aloud</label><button id="ivy-stop-read" type="button">Stop reading</button><button id="ivy-new-chat" type="button">New chat</button></div>' +
       '<div class="ivy-messages" id="ivy-messages" aria-live="polite" aria-relevant="additions text"></div>' +
-      '<div class="ivy-hints" id="ivy-hints"><button type="button" data-prompt="Give me a brief of pending team applications.">Team applications</button><button type="button" data-prompt="What needs my attention in Venus today?">Today's priorities</button><button type="button" data-prompt="Show upcoming and requested career meetings.">Meetings</button></div>' +
+      '<div class="ivy-hints" id="ivy-hints"><button type="button" data-prompt="Give me a brief of pending team applications.">Team applications</button><button type="button" data-prompt="What needs my attention in Venus today?">Today&#39;s priorities</button><button type="button" data-prompt="Show upcoming and requested career meetings.">Meetings</button></div>' +
       '<form class="ivy-composer" id="ivy-form"><textarea id="ivy-input" maxlength="4000" rows="1" placeholder="Ask Ivy to review, plan or prepare a task…" aria-label="Message Ivy"></textarea><button class="ivy-send" id="ivy-send" type="submit" aria-label="Send message">➤</button></form>' +
     '</section>';
   document.body.appendChild(root);
