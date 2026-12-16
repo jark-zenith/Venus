@@ -10,7 +10,8 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build && node scripts/copy-static.mjs && node scripts/prerender.mjs && node scripts/generate-site-meta.mjs",
     "preview": "vite preview --host 0.0.0.0",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-reporter=spec \"src/**/*.test.ts\" \"supabase/tests/*.test.mjs\""
   },
   "dependencies": {
     "html-react-parser": "5.2.10",
@@ -20,6 +21,8 @@
     "tailwind-merge": "3.3.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@supabase/supabase-js": "2.120.0",
     "@tailwindcss/vite": "4.1.17",
     "@types/node": "22.19.0",
     "@types/react": "19.2.7",
