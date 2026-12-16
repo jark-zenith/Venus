@@ -405,13 +405,13 @@ Deno.serve(async (req: Request) => {
     const pendingActions: Array<Record<string, unknown>> = [];
     const navigation: Array<{ section: string }> = [];
     let finalText = "";
-    const model = Deno.env.get("IVY_ANTHROPIC_MODEL") || "claude-sonnet-4-5-20250929";
+    const model = Deno.env.get("IVY_ANTHROPIC_MODEL") || "claude-sonnet-5-5";
 
     for (let turn = 0; turn < 5; turn++) {
       const response = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model, max_tokens: 1400, temperature: 0.2, system: SYSTEM_PROMPT, tools, messages }),
+        body: JSON.stringify({ model, max_tokens: 4096, output_config: { effort: "medium" }, system: SYSTEM_PROMPT, tools, messages }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
