@@ -151,6 +151,11 @@ export default function LoginPage() {
           type="email"
           autoComplete="email"
           inputMode="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="next"
+          className="text-base sm:text-[15px]"
           aria-describedby={describedBy}
           aria-invalid={invalid}
           value={email}
@@ -201,6 +206,8 @@ export default function LoginPage() {
                   ref={passwordRef}
                   id={id}
                   autoComplete="current-password"
+                  enterKeyHint="go"
+                  className="text-base sm:text-[15px]"
                   aria-describedby={describedBy}
                   aria-invalid={invalid}
                   value={password}

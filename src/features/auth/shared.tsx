@@ -122,7 +122,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttribut
         onClick={() => setVisible((value) => !value)}
         aria-pressed={visible}
         aria-label="Show password"
-        className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-mut hover:bg-card hover:text-ink"
+        className="absolute right-0 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-lg text-mut hover:bg-card hover:text-ink"
       >
         <EyeIcon crossed={visible} />
       </button>
