@@ -79,9 +79,9 @@ function safeReturnUrl(value: unknown, plan: string) {
   const fallbackPath = plan === "prepaid" ? "/host-meeting/new" : "/host-meeting";
   let url: URL;
   try { url = new URL(String(value ?? APP_URL + fallbackPath)); } catch { throw new Error("Invalid payment return URL."); }
-  const allowed = (url.protocol === "https:" && ["venus-work.onrender.com", "venuswork.co.ke"].includes(url.hostname))
+  const allowed = (url.protocol === "https:" && ["venus-work.onrender.com", "venuswork.co.ke"].includes(url.hostname) && !url.port)
     || (url.protocol === "http:" && url.hostname === "localhost");
-  if (!allowed || !["/host-meeting/new", "/host-meeting"].includes(url.pathname)) throw new Error("Payment return URL is not an approved Venus address.");
+  if (!allowed || url.username || url.password || !["/host-meeting/new", "/host-meeting"].includes(url.pathname)) throw new Error("Payment return URL is not an approved Venus address.");
   url.search = ""; url.hash = "";
   return url.toString();
 }
@@ -247,8 +247,15 @@ Deno.serve(async (req) => {
       if (meeting.status === "ended" || meeting.status === "expired") return response({ error: "This meeting has ended." }, 410);
       if (meeting.ends_at && new Date(meeting.ends_at).getTime() < Date.now()) return response({ error: "The prepaid time for this meeting has ended." }, 410);
       let role: "host" | "guest" | null = null;
-      if (body.hostKey) role = await verifySecret(String(body.hostKey), meeting.host_key_salt, meeting.host_key_hash) ? "host" : null;
-      else if (body.password) role = await verifySecret(String(body.password), meeting.password_salt, meeting.password_hash) ? "guest" : null;
+      const hostKeyInput = String(body.hostKey ?? "");
+      const passwordInput = String(body.password ?? "");
+      if (hostKeyInput) {
+        if (hostKeyInput.length > 128) return response({ error: "That host key is not valid." }, 400);
+        role = await verifySecret(hostKeyInput, meeting.host_key_salt, meeting.host_key_hash) ? "host" : null;
+      } else if (passwordInput) {
+        if (passwordInput.length < 6 || passwordInput.length > 64) return response({ error: "Enter the meeting password." }, 400);
+        role = await verifySecret(passwordInput, meeting.password_salt, meeting.password_hash) ? "guest" : null;
+      }
       if (!role) return response({ error: body.hostKey ? "That host key is not correct." : "That password is not correct." }, 401);
       const { data: existingParticipant, error: existingError } = await admin.from("host_meeting_participants").select("id,state,seat")
         .eq("meeting_id", meeting.id).eq("user_id", userId).maybeSingle();
