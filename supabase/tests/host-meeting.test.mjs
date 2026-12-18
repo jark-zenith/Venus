@@ -122,11 +122,17 @@ describe("Host Meeting Supabase schema and access controls", () => {
     assert.equal((await rpc(db, guest, "select id from public.host_meeting_payment_intents")).length, 0);
   });
 
-  it("blocks private Realtime access after prepaid meeting expiry", async () => {
+  it("keeps the final events channel readable but expires media and presence", async () => {
     await db.query("update public.host_meetings set status = 'active', ends_at = now() - interval '1 second' where id = $1", [meetingId]);
     await rpc(db, host, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:events`]);
-    const rows = await rpc(db, host, "select id from realtime.messages");
-    assert.equal(rows.length, 0);
+    const events = await rpc(db, host, "select id from realtime.messages where extension = 'broadcast'");
+    await rpc(db, host, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:signals:${hostParticipantId}`]);
+    const signals = await rpc(db, host, "select id from realtime.messages where extension = 'broadcast'");
+    await rpc(db, host, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:presence:${hostParticipantId}`]);
+    const presence = await rpc(db, host, "select id from realtime.messages where extension = 'presence'");
+    assert.ok(events.length > 0, "attendees must receive the final meeting-ended event");
+    assert.equal(signals.length, 0);
+    assert.equal(presence.length, 0);
   });
 
   it("keeps meeting uploads in a private, size-limited bucket", async () => {
