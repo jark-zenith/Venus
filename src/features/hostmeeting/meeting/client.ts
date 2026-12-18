@@ -137,7 +137,9 @@ export class MeetingClient {
     });
     on("started", ({ startedAt, endsAt }) => {
       this.state.started = true;
-      this.state.meeting = { ...this.state.meeting, startedAt: Number(startedAt), billing: { ...this.state.meeting.billing, endsAt: endsAt ? Number(endsAt) : null } };
+      this.state.meeting = { ...this.state.meeting,
+        startedAt: typeof startedAt === "number" ? startedAt : Date.parse(String(startedAt)),
+        billing: { ...this.state.meeting.billing, endsAt: endsAt ? (typeof endsAt === "number" ? endsAt : Date.parse(String(endsAt))) : null } };
       this.scheduleExpiry(this.state.meeting.billing.endsAt);
       this.emit();
     });
