@@ -220,3 +220,21 @@
     background-color: #0d1d35;
   }
 }
+
+/* Preserve the new React header/footer styling on legacy pages whose older
+   stylesheets contain broad, unlayered anchor and button selectors. */
+.venus-public-shell {
+  color: var(--v-ink);
+  background: var(--v-bg);
+}
+.venus-public-shell header a[href="/host-meeting"],
+.venus-public-shell header a[href="/signup"],
+.venus-public-shell header a[href="/workspace"] {
+  color: #ffffff;
+}
+.venus-public-shell footer a {
+  color: var(--v-mut);
+}
+.venus-public-shell footer a:hover {
+  color: var(--v-ink);
+}
