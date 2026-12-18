@@ -153,7 +153,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
     if (!pres) { scene?.setScreen(null); return; }
     if (pres.kind === "file" && pres.fileId) {
       let live = true;
-      renderToCanvas(docCanvas.current, pres.fileId, token, pres.mime, pres.page)
+      renderToCanvas(docCanvas.current, pres.fileId, meeting.code, token, pres.mime, pres.page)
         .then((aspect) => {
           if (!live) return;
           sceneRef.current?.setScreen(docCanvas.current, aspect);
@@ -181,7 +181,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
     setUploadMsg(`Uploading ${f.name}…`);
     try {
       const pages = await countPages(f).catch((e) => { console.warn("[VenusHQ] PDF page count failed", e); return 1; });
-      const { fileId } = await api.upload(meeting.code, token, f);
+      const { fileId } = await api.upload(meeting.id, meeting.code, token, f);
       client.presentFile({ fileId, fileName: f.name, mime: f.type, pages });
       setUploadMsg(null);
     } catch (e) { setUploadMsg((e as Error).message); }
