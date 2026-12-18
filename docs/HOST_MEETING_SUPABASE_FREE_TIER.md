@@ -1,0 +1,61 @@
+# Host Meeting — Supabase free-tier backend
+
+This is the replacement backend for the former local-JSON / standalone WebSocket meeting server. The Venus site remains a static Render site; meeting APIs and realtime transport run on the existing Supabase project.
+
+## Architecture
+
+- **Postgres** — durable room, participant, chat, attendance, file metadata and payment-intent records.
+- **Supabase Realtime** — private events, signals and presence topics per meeting.
+  - Events are server-published only. Host actions, lobby admission, chat and lifecycle changes go through the Edge Function.
+  - Signals carries ephemeral WebRTC offer/answer/ICE data plus media, hand, reaction and presentation events.
+  - Presence tracks connected participants and their media state.
+- **Storage** — private host-meeting-files bucket. Uploads are limited to 25 MB and an allowlist of PDF/image MIME types. The Edge Function returns five-minute signed read URLs.
+- **Edge Functions** — host-meeting validates the caller's Supabase Auth session, room password/host key, participant membership and host-only actions. host-meeting-paystack-webhook verifies Paystack's HMAC signature and reconciles payment status.
+- **PGlite + GitHub Actions** — migrations and RLS policies are exercised in an in-memory Postgres-compatible database. CI also type-checks both Edge Functions.
+
+## Guest identity and authorization
+
+The browser signs in with Supabase Anonymous Auth when no Venus account session exists. This gives each guest a real Auth UID so private Realtime policies can authorize that attendee without requiring an email/password account.
+
+The migration modifies the existing private.handle_new_venus_user() trigger carefully:
+- anonymous meeting users do not get incomplete client/freelancer profiles;
+- Google OAuth onboarding continues to create an incomplete profile and use the existing complete_venus_oauth_profile() flow;
+- ordinary Venus signups retain the existing required profile validation.
+
+Room passwords and host keys are stored as salted PBKDF2-SHA-256 hashes. The host key is returned only once at room creation. Clients cannot directly insert or update room, participant, message, file-metadata or payment records.
+
+## Payment flow
+
+Existing meeting pricing is retained at **USD 5/hour**:
+- prepaid meetings initialize Paystack before the room is created; the callback verifies the transaction against the stored amount, currency and reference;
+- metered meetings create a pending billing record, calculate started minutes when the host ends the meeting, and return a Paystack checkout link to the host;
+- the webhook independently verifies the transaction with Paystack before marking it paid;
+- amount/currency/reference mismatches are moved to review_required, not treated as successful payments.
+
+No mock-payment path is enabled. The UI remains blocked while PAYSTACK_SECRET_KEY is absent.
+
+## Required Supabase project settings
+
+Before enabling the new backend in production:
+
+1. Enable **Authentication → Sign-in / Providers → Anonymous Sign-ins**. This is required for password-invited guests who do not have Venus accounts.
+2. Set Edge Function secrets:
+   - PAYSTACK_SECRET_KEY — the Paystack secret key; never put it in Vite/client environment variables.
+   - VENUS_PUBLIC_URL — optional override for the approved public site origin.
+   - TURN_URLS, TURN_USERNAME, TURN_CREDENTIAL — optional TURN service credentials. Without these, the browser uses STUN only; some restrictive NAT/firewall combinations may fail to establish media.
+3. Configure the Paystack webhook URL after deploying the webhook function:
+   https://xfaiafiftivdekhuqwnz.supabase.co/functions/v1/host-meeting-paystack-webhook
+4. Verify the merchant's Paystack account is enabled to accept USD. The current product pricing is USD; do not silently convert to KES without an agreed FX source/rate.
+
+## Deployment safety
+
+The migration and Edge Function source are committed for review only. They have **not** been applied/deployed to the production Supabase project. The production migration history currently needs reconciliation with repository migrations before applying any new migration; do not blindly run supabase db push.
+
+Use the repository's documented migration workflow, review the generated SQL, apply it first to an isolated test database, run the full PGlite/GitHub Actions suite, then request owner approval before production migration, Edge Function deployment, anonymous-auth setting changes, or live Paystack activation.
+
+## Known limitations
+
+- TURN is optional and not currently configured. STUN-only WebRTC can be unreliable on some networks.
+- Realtime WebRTC is a peer mesh; the current room capacity remains small (the room UI currently caps the boardroom at eight participants).
+- Meeting file cleanup/retention automation is not yet configured.
+- Live Paystack transactions remain disabled until the secret and merchant USD eligibility are confirmed.
