@@ -77,7 +77,7 @@ async function paystackInitialize(email: string, amountMinor: number, reference:
     headers: { authorization: "Bearer " + PAYSTACK_SECRET, "content-type": "application/json" },
     body: JSON.stringify({
       email, amount: amountMinor, currency: "USD", reference,
-      callback_url: APP_URL + "/host-meeting/create?payment_reference=" + encodeURIComponent(reference),
+      callback_url: APP_URL + "/host-meeting/new?payment_reference=" + encodeURIComponent(reference),
       metadata: { service: "venus-host-meeting", reference },
     }),
   });
@@ -366,9 +366,11 @@ Deno.serve(async (req) => {
           if (intentError) throw intentError;
           if (intent) {
             const reference = intent.reference;
+            const { error: amountError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: amountMinor }).eq("id", intent.id);
+            if (amountError) throw amountError;
             const checkout = await paystackInitialize(intent.customer_email, amountMinor, reference);
             const { error: updateError } = await admin.from("host_meeting_payment_intents").update({
-              amount_minor: amountMinor, checkout_url: checkout.authorization_url,
+              checkout_url: checkout.authorization_url,
             }).eq("id", intent.id);
             if (updateError) throw updateError;
             paymentUrl = checkout.authorization_url;
