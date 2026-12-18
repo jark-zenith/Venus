@@ -122,6 +122,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
     <AppShell
       label={`${current.label} navigation`}
+      className="venus-dashboard-background"
       sections={sections}
       sidebarTop={<DashboardSwitcher access={context} />}
       sidebarBottom={
