@@ -293,9 +293,11 @@ Deno.serve(async (req) => {
       if (meeting.status === "ended") return response({ ok: true, expired: true });
       if (!meeting.ends_at || new Date(meeting.ends_at).getTime() > Date.now()) return response({ ok: true, expired: false });
       const endedAt = new Date().toISOString();
+      // Keep the read-only events channel authorized long enough for every
+      // connected attendee to receive the final expiry event.
+      await broadcast(meeting.id, "ended", { by: "the Venus meeting timer", paymentUrl: null });
       const { error } = await admin.from("host_meetings").update({ status: "ended", ended_at: endedAt, updated_at: endedAt }).eq("id", meeting.id);
       if (error) throw error;
-      await broadcast(meeting.id, "ended", { by: "the Venus meeting timer", paymentUrl: null });
       return response({ ok: true, expired: true });
     }
 
@@ -397,41 +399,34 @@ Deno.serve(async (req) => {
         return response({ ok: true });
       }
       if (kind === "end") {
-        if (meeting.status === "ended") {
-          const { data: existingInvoice, error: invoiceError } = await admin.from("host_meeting_payment_intents").select("*")
-            .eq("meeting_id", meeting.id).eq("plan", "metered").maybeSingle();
-          if (invoiceError) throw invoiceError;
-          if (existingInvoice?.checkout_url) return response({ ok: true, paymentUrl: existingInvoice.checkout_url });
-          if (existingInvoice && Number(existingInvoice.amount_minor) > 0) {
-            const checkout = await paystackInitialize(existingInvoice.customer_email, Number(existingInvoice.amount_minor), existingInvoice.reference, existingInvoice.return_url);
-            const { error: updateError } = await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", existingInvoice.id);
-            if (updateError) throw updateError;
-            return response({ ok: true, paymentUrl: checkout.authorization_url });
-          }
-          return response({ ok: true, paymentUrl: null });
-        }
+        const { data: existingInvoice, error: invoiceError } = await admin.from("host_meeting_payment_intents").select("*")
+          .eq("meeting_id", meeting.id).eq("plan", "metered").maybeSingle();
+        if (invoiceError) throw invoiceError;
+        if (meeting.status === "ended") return response({ ok: true, paymentUrl: existingInvoice?.checkout_url ?? null });
         const endedAt = new Date().toISOString();
-        const { error } = await admin.from("host_meetings").update({ status: "ended", ended_at: endedAt, updated_at: endedAt }).eq("id", meeting.id);
-        if (error) throw error;
         let paymentUrl: string | null = null;
-        if (meeting.billing_plan === "metered") {
+        if (meeting.billing_plan === "metered" && existingInvoice) {
           const started = meeting.started_at ? new Date(meeting.started_at).getTime() : Date.now();
           const minutes = Math.max(1, Math.ceil((Date.now() - started) / 60000));
           const amountMinor = Math.ceil(minutes * USD_PER_HOUR * 100 / 60);
-          const { data: intent, error: intentError } = await admin.from("host_meeting_payment_intents").select("*").eq("meeting_id", meeting.id).eq("plan", "metered").maybeSingle();
-          if (intentError) throw intentError;
-          if (intent) {
-            const { error: amountError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: amountMinor }).eq("id", intent.id);
+          if (existingInvoice.checkout_url) {
+            paymentUrl = existingInvoice.checkout_url;
+          } else {
+            const { error: amountError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: amountMinor }).eq("id", existingInvoice.id);
             if (amountError) throw amountError;
             const { error: meetingAmountError } = await admin.from("host_meetings").update({ billing_amount_minor: amountMinor }).eq("id", meeting.id);
             if (meetingAmountError) throw meetingAmountError;
-            const checkout = await paystackInitialize(intent.customer_email, amountMinor, intent.reference, intent.return_url);
-            const { error: updateError } = await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", intent.id);
+            const checkout = await paystackInitialize(existingInvoice.customer_email, amountMinor, existingInvoice.reference, existingInvoice.return_url);
+            const { error: updateError } = await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", existingInvoice.id);
             if (updateError) throw updateError;
             paymentUrl = checkout.authorization_url;
           }
         }
+        // Send the final event while participants still have read access to
+        // the events topic, then close the room in Postgres.
         await broadcast(meeting.id, "ended", { by: participant.display_name, paymentUrl });
+        const { error: endError } = await admin.from("host_meetings").update({ status: "ended", ended_at: endedAt, updated_at: endedAt }).eq("id", meeting.id);
+        if (endError) throw endError;
         return response({ ok: true, paymentUrl });
       }
       const targetId = clean(body.participantId, 64);
@@ -456,9 +451,17 @@ Deno.serve(async (req) => {
         if (error) throw error;
         if (!target) return response({ error: "Participant not found." }, 404);
         const state = kind === "admit" ? "admitted" : kind === "reject" ? "removed" : "removed";
+        if (state === "removed") {
+          // Deliver the final removal event before RLS revokes the attendee's
+          // read access to the events topic.
+          await broadcast(meeting.id, kind === "reject" ? "rejected" : "removed", {
+            participantId: target.id,
+            message: kind === "reject" ? "The host declined your request." : "The host removed you from this meeting.",
+          });
+        }
         const { error: updateError } = await admin.from("host_meeting_participants").update({ state, left_at: state === "removed" ? new Date().toISOString() : null }).eq("id", target.id);
         if (updateError) throw updateError;
-        await broadcast(meeting.id, kind === "admit" ? "admitted" : kind === "reject" ? "rejected" : "removed", { participantId: target.id, message: kind === "reject" ? "The host declined your request." : "The host removed you from this meeting." });
+        if (state === "admitted") await broadcast(meeting.id, "admitted", { participantId: target.id });
         return response({ ok: true });
       }
       return response({ error: "Unknown host action." }, 400);
