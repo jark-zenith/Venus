@@ -10,6 +10,7 @@ on:
       - feat/venus-commerce-platform
       - fix/unified-public-navigation-hero
       - feat/host-meeting-supabase-free-tier
+      - fix/paystack-test-mode-only
 
 permissions:
   contents: read
