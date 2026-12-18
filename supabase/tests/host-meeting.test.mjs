@@ -8,6 +8,8 @@ describe("Host Meeting Supabase schema and access controls", () => {
   let guest;
   let stranger;
   let meetingId;
+  let hostParticipantId;
+  let guestParticipantId;
 
   before(async () => {
     db = await createDatabase();
@@ -23,16 +25,16 @@ describe("Host Meeting Supabase schema and access controls", () => {
       [host],
     )).rows[0].id;
     await db.query("insert into realtime.messages (extension) values ('broadcast')");
-    await db.query(
+    hostParticipantId = (await db.query(
       `insert into public.host_meeting_participants (meeting_id, user_id, role, display_name, state)
-       values ($1, $2, 'host', 'Host', 'admitted')`,
+       values ($1, $2, 'host', 'Host', 'admitted') returning id`,
       [meetingId, host],
-    );
-    await db.query(
+    )).rows[0].id;
+    guestParticipantId = (await db.query(
       `insert into public.host_meeting_participants (meeting_id, user_id, role, display_name, state)
-       values ($1, $2, 'guest', 'Guest', 'waiting')`,
+       values ($1, $2, 'guest', 'Guest', 'waiting') returning id`,
       [meetingId, guest],
-    );
+    )).rows[0].id;
   });
 
   it("allows anonymous attendees without creating incomplete Venus profiles", async () => {
@@ -77,10 +79,22 @@ describe("Host Meeting Supabase schema and access controls", () => {
   it("allows waiting guests to listen for admission but not join active media channels", async () => {
     await rpc(db, guest, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:events`]);
     const events = await rpc(db, guest, "select id from realtime.messages");
-    await rpc(db, guest, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:signals`]);
+    await rpc(db, guest, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:signals:${hostParticipantId}`]);
     const signals = await rpc(db, guest, "select id from realtime.messages");
     assert.equal(events.length, 1);
     assert.equal(signals.length, 0);
+  });
+
+  it("lets a participant publish only to their own signal topic", async () => {
+    const ownTopic = `meeting:${meetingId}:signals:${hostParticipantId}`;
+    await rpc(db, host, "select set_config('realtime.topic', $1, false)", [ownTopic]);
+    await rpc(db, host, "insert into realtime.messages (extension) values ('broadcast')");
+    const otherTopic = `meeting:${meetingId}:signals:${guestParticipantId}`;
+    await rpc(db, host, "select set_config('realtime.topic', $1, false)", [otherTopic]);
+    await rejects(
+      rpc(db, host, "insert into realtime.messages (extension) values ('broadcast')"),
+      /row-level security|permission denied/,
+    );
   });
 
   it("restricts payment history to the owner", async () => {
