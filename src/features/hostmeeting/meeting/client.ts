@@ -180,7 +180,15 @@ export class MeetingClient {
     this.connected = true;
     // A participant may publish only on their own topic. Wait for our channel
     // authorization before starting ICE negotiation.
-    await this.subscribeSignalChannel(this.participantId);
+    try {
+      await this.subscribeSignalChannel(this.participantId);
+    } catch (error) {
+      this.connected = false;
+      this.state.phase = { kind: "reconnecting" };
+      this.notice = (error as Error).message || "Could not open your private signalling channel.";
+      this.emit();
+      return;
+    }
     const topic = `meeting:${this.state.meeting.id}`;
     this.presence = supabase.channel(topic + ":presence", { config: { private: true, presence: { key: this.participantId } } });
     this.presence
