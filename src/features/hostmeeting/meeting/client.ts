@@ -36,7 +36,7 @@ export class MeetingClient {
   private channels: Channel[] = [];
   private signalChannels = new Map<string, Channel>();
   private supabaseClient: Awaited<ReturnType<typeof getSupabase>> | null = null;
-  private presence: Channel | null = null;
+  private presenceChannels = new Map<string, Channel>();
   private events: Channel | null = null;
   private micOn = false;
   private pttHeld = false;
@@ -101,16 +101,20 @@ export class MeetingClient {
     const on = (event: string, handler: (payload: any) => void) => channel.on("broadcast", { event }, ({ payload }: { payload: any }) => handler(payload ?? {}));
     on("participant-updated", ({ participant }) => {
       if (!participant) return;
-      this.upsert(participantFrom(participant));
+      const updated = participantFrom(participant);
+      this.upsert(updated);
+      if (this.connected && updated.id !== this.participantId && updated.state === "admitted") void this.subscribePresenceChannel(updated.id);
       this.refreshWaiting();
     });
     on("participant-left", ({ participantId }) => {
       const next = new Map(this.state.participants); next.delete(participantId); this.state.participants = next;
-      this.rtc.removePeer(participantId); this.refreshWaiting(); this.emit();
+      this.rtc.removePeer(participantId); void this.removePresenceChannel(participantId); void this.removeSignalChannel(participantId);
+      this.refreshWaiting(); this.emit();
     });
     on("admitted", ({ participantId }) => {
       const p = this.state.participants.get(participantId);
-      if (p) this.upsert({ ...p, connected: true, state: "admitted" } as Participant);
+      if (p) this.upsert({ ...p, connected: false, state: "admitted" } as Participant);
+      if (participantId !== this.participantId && p) void this.subscribePresenceChannel(participantId);
       if (participantId === this.participantId) {
         this.state.phase = { kind: "in" };
         void this.connectLiveChannels();
@@ -178,38 +182,79 @@ export class MeetingClient {
     const supabase = existingClient ?? await getSupabase();
     this.supabaseClient = supabase;
     this.connected = true;
-    // A participant may publish only on their own topic. Wait for our channel
-    // authorization before starting ICE negotiation.
     try {
       await this.subscribeSignalChannel(this.participantId);
+      await this.subscribePresenceChannel(this.participantId);
     } catch (error) {
       if (this.closedByUs) return;
       this.connected = false;
       this.state.phase = { kind: "reconnecting" };
-      this.notice = (error as Error).message || "Could not open your private signalling channel.";
+      this.notice = (error as Error).message || "Could not open your private meeting channels.";
       this.emit();
       return;
     }
     if (this.closedByUs || this.state.phase.kind !== "in") return;
-    const topic = `meeting:${this.state.meeting.id}`;
-    this.presence = supabase.channel(topic + ":presence", { config: { private: true, presence: { key: this.participantId } } });
-    this.presence
-      .on("presence", { event: "sync" }, () => this.syncPresence())
-      .on("presence", { event: "join" }, () => this.syncPresence())
-      .on("presence", { event: "leave" }, () => this.syncPresence())
-      .subscribe(async (status) => {
+    for (const participant of this.state.participants.values()) {
+      if (participant.id !== this.participantId && participant.state === "admitted") void this.subscribePresenceChannel(participant.id);
+    }
+  }
+
+  private async subscribePresenceChannel(senderId: string) {
+    if (!this.supabaseClient || this.presenceChannels.has(senderId)) return;
+    const topic = `meeting:${this.state.meeting.id}:presence:${senderId}`;
+    const channel = this.supabaseClient.channel(topic, { config: { private: true, presence: { key: senderId } } });
+    this.presenceChannels.set(senderId, channel);
+    this.channels.push(channel);
+    channel
+      .on("presence", { event: "sync" }, () => this.syncPresenceChannel(senderId, channel))
+      .on("presence", { event: "join" }, () => this.syncPresenceChannel(senderId, channel))
+      .on("presence", { event: "leave" }, () => this.syncPresenceChannel(senderId, channel));
+    await new Promise<void>((resolve, reject) => {
+      channel.subscribe(async (status) => {
         if (status === "SUBSCRIBED") {
-          await this.presence?.track({
-            id: this.participantId, name: this.identity.name, avatar: this.identity.avatar,
-            role: this.state.me?.role ?? "guest", seat: this.state.me?.seat ?? 0, state: "admitted",
-            joinedAt: this.state.me?.joinedAt ?? Date.now(), ...this.mediaState,
-          });
-        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          this.notice = "Your presence connection is reconnecting.";
-          this.emit();
+          if (senderId === this.participantId) {
+            await channel.track({
+              id: this.participantId, name: this.identity.name, avatar: this.identity.avatar,
+              role: this.state.me?.role ?? "guest", seat: this.state.me?.seat ?? 0, state: "admitted",
+              joinedAt: this.state.me?.joinedAt ?? Date.now(), ...this.mediaState,
+            });
+          }
+          this.syncPresenceChannel(senderId, channel);
+          resolve();
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          reject(new Error("A private participant presence channel could not be opened."));
         }
       });
-    if (this.presence) this.channels.push(this.presence);
+    }).catch(async (error) => {
+      this.presenceChannels.delete(senderId);
+      this.channels = this.channels.filter((item) => item !== channel);
+      await this.supabaseClient?.removeChannel(channel);
+      if (senderId === this.participantId) throw error;
+      this.notice = "A participant presence channel could not be reached.";
+      this.emit();
+    });
+  }
+
+  private syncPresenceChannel(senderId: string, channel: Channel) {
+    const values = Object.values(channel.presenceState() as Record<string, any[]>).flat();
+    const current = this.state.participants.get(senderId);
+    if (values.length > 0) {
+      const value = values[0];
+      this.updateParticipant(senderId, {
+        connected: true, mic: Boolean(value.mic), cam: Boolean(value.cam), screen: Boolean(value.screen),
+        hand: Boolean(value.hand), streams: value.streams ?? { mic: null, cam: null, screen: null },
+      });
+      if (senderId !== this.participantId) void this.subscribeSignalChannel(senderId);
+    } else if (current?.connected) {
+      this.updateParticipant(senderId, {
+        connected: false, mic: false, cam: false, screen: false,
+        streams: { mic: null, cam: null, screen: null },
+      });
+      if (senderId !== this.participantId) {
+        this.rtc.removePeer(senderId);
+        void this.removeSignalChannel(senderId);
+      }
+    }
   }
 
   private async subscribeSignalChannel(senderId: string) {
@@ -243,35 +288,6 @@ export class MeetingClient {
       this.notice = "A participant media channel could not be reached.";
       this.emit();
     });
-  }
-
-  private syncPresence() {
-    if (!this.presence) return;
-    const presenceValues = Object.values(this.presence.presenceState() as Record<string, any[]>).flat();
-    const presentIds = new Set<string>();
-    const next = new Map(this.state.participants);
-    for (const item of presenceValues) {
-      const p = participantFrom({ ...item, connected: true, state: "admitted" });
-      presentIds.add(p.id);
-      next.set(p.id, p);
-      void this.subscribeSignalChannel(p.id);
-    }
-    for (const [id, p] of next) if (id !== this.participantId && p.connected && !presentIds.has(id)) {
-      next.set(id, { ...p, connected: false });
-      this.rtc.removePeer(id);
-      void this.removeSignalChannel(id);
-    }
-    this.state.participants = next;
-    this.refreshWaiting();
-    this.emit();
-  }
-
-  private async removeSignalChannel(participantId: string) {
-    const channel = this.signalChannels.get(participantId);
-    if (!channel) return;
-    this.signalChannels.delete(participantId);
-    this.channels = this.channels.filter((item) => item !== channel);
-    await this.supabaseClient?.removeChannel(channel);
   }
 
   private upsert(participant: Participant) {
@@ -310,8 +326,10 @@ export class MeetingClient {
     else if (message.t === "media") {
       this.mediaState = { mic: Boolean(message.mic), cam: Boolean(message.cam), screen: Boolean(message.screen), streams: message.streams ?? this.mediaState.streams };
       this.updateParticipant(this.participantId, { mic: this.mediaState.mic, cam: this.mediaState.cam, screen: this.mediaState.screen, streams: this.mediaState.streams });
-      void this.presence?.track({ id: this.participantId, name: this.identity.name, avatar: this.identity.avatar, role: this.state.me?.role ?? "guest",
-        seat: this.state.me?.seat ?? 0, state: "admitted", joinedAt: this.state.me?.joinedAt ?? Date.now(), ...this.mediaState });
+      void this.presenceChannels.get(this.participantId)?.track({
+        id: this.participantId, name: this.identity.name, avatar: this.identity.avatar, role: this.state.me?.role ?? "guest",
+        seat: this.state.me?.seat ?? 0, state: "admitted", joinedAt: this.state.me?.joinedAt ?? Date.now(), ...this.mediaState,
+      });
       void this.sendSignal("media", this.mediaState);
     } else if (message.t === "hand") void this.sendSignal("hand", { up: Boolean(message.up) });
     else if (message.t === "react") void this.sendSignal("react", { emoji: message.emoji });
@@ -437,7 +455,7 @@ export class MeetingClient {
     this.micStream = this.camStream = this.screenStream = null;
     this.rtc.close();
     for (const channel of this.channels) void this.supabaseClient?.removeChannel(channel);
-    this.channels = []; this.events = this.presence = null; this.signalChannels.clear(); this.supabaseClient = null; this.connected = false;
+    this.channels = []; this.events = null; this.presenceChannels.clear(); this.signalChannels.clear(); this.supabaseClient = null; this.connected = false;
   }
   leave() {
     void api.leave(this.state.meeting.code).catch(() => {});
