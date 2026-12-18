@@ -200,10 +200,10 @@ Deno.serve(async (req) => {
       const title = clean(body.title, 120);
       const roomId = clean(body.roomId, 48);
       const password = String(body.password ?? "");
-      const capacity = Math.round(Number(body.capacity ?? 8));
+      const capacity = Number(body.capacity ?? 8);
       const plan = (body.billing as any)?.plan;
       const intentId = clean((body.billing as any)?.intentId, 64);
-      if (title.length < 2 || !/^[a-z0-9-]{2,48}$/.test(roomId) || password.length < 6 || password.length > 64 || capacity < 2 || capacity > 200) {
+      if (title.length < 2 || !/^[a-z0-9-]{2,48}$/.test(roomId) || password.length < 6 || password.length > 64 || !Number.isInteger(capacity) || capacity < 2 || capacity > 8) {
         return response({ error: "Check the meeting title, room, password and capacity." }, 400);
       }
       if (!["prepaid", "metered"].includes(plan) || !intentId) return response({ error: "A verified meeting payment plan is required." }, 402);
