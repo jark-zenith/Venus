@@ -1,13 +1,13 @@
 .movie-shop-test-note{margin-top:34px;padding:20px 22px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
 .movie-shop-test-note strong{display:block;margin-bottom:7px}
 .movie-shop-test-note p{margin:0;color:var(--mut);font-size:13px;line-height:1.65}
-.movie-checkout-dialog{width:min(520px,calc(100% - 28px));max-width:520px;padding:0;border:1px solid var(--line);border-radius:20px;background:var(--bg);color:var(--ink);box-shadow:0 24px 90px #0004}
+.movie-checkout-dialog{width:min(520px,calc(100% - 28px));max-width:520px;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;padding:0;border:1px solid var(--line);border-radius:20px;background:var(--bg);color:var(--ink);box-shadow:0 24px 90px #0004}
 .movie-checkout-dialog::backdrop{background:#07111f99;backdrop-filter:blur(3px)}
-.movie-checkout-dialog form{position:relative;display:grid;gap:13px;padding:28px}
+.movie-checkout-dialog form{position:relative;display:grid;gap:13px;padding:28px;min-width:0}
 .movie-checkout-dialog h2{margin:0;font-size:25px;line-height:1.2;letter-spacing:-.03em}
 .movie-dialog-copy,.movie-dialog-footnote{margin:0;color:var(--mut);font-size:13px;line-height:1.6}
 .movie-checkout-dialog label{font-size:13px;font-weight:700}
-.movie-checkout-dialog input{width:100%;min-height:48px;padding:0 13px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+.movie-checkout-dialog input{box-sizing:border-box;width:100%;min-height:48px;padding:0 13px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
 .movie-dialog-close{position:absolute;top:14px;right:14px;width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:var(--card);color:var(--ink);font-size:22px;cursor:pointer}
 .movie-dialog-message{min-height:18px;margin:0;color:var(--mut);font-size:12px}
 .movie-checkout-dialog .movie-shop-button{width:100%;min-height:48px;cursor:pointer}
@@ -28,3 +28,5 @@
 .movie-order-overdue{color:#b42318}
 .movie-order-warning{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:9px;color:var(--mut);font-size:12px;line-height:1.5}
 @media(max-width:560px){.movie-checkout-dialog form{padding:24px 19px}.movie-checkout-dialog h2{font-size:22px}.movie-orders-summary{grid-template-columns:1fr 1fr}.movie-order-grid{grid-template-columns:1fr}}
+
+@media(max-height:620px){.movie-checkout-dialog{max-height:calc(100dvh - 12px);border-radius:14px}.movie-checkout-dialog form{padding:20px 18px;gap:10px}.movie-checkout-dialog h2{font-size:21px}}
