@@ -119,6 +119,7 @@ create table public.host_meeting_payment_intents (
   provider text not null default 'paystack' check (provider = 'paystack'),
   reference text not null unique,
   checkout_url text,
+  return_url text not null check (char_length(return_url) <= 500),
   status text not null default 'pending' check (status in ('pending', 'paid', 'failed', 'review_required', 'expired', 'consumed')),
   gateway_transaction_id text,
   gateway_response text,
