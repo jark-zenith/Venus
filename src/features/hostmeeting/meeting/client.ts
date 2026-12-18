@@ -113,6 +113,16 @@ export class MeetingClient {
       }
       this.refreshWaiting(); this.emit();
     });
+    on("rejected", ({ participantId, message }) => {
+      if (participantId === this.participantId) {
+        this.teardown();
+        this.state.phase = { kind: "closed", reason: "rejected", message: message ?? "The host declined your request." };
+      } else {
+        const next = new Map(this.state.participants); next.delete(participantId); this.state.participants = next;
+        this.rtc.removePeer(participantId); this.refreshWaiting();
+      }
+      this.emit();
+    });
     on("removed", ({ participantId, message }) => {
       if (participantId === this.participantId) {
         this.teardown();
@@ -164,7 +174,7 @@ export class MeetingClient {
       .on("broadcast", { event: "react" }, ({ payload }: any) => this.onReaction(payload?.id, payload?.emoji))
       .on("broadcast", { event: "present" }, ({ payload }: any) => this.applyPresentation(payload))
       .subscribe((status) => {
-        if (status === "SUBSCRIBED") this.rtc.connectTo([...this.state.participants.keys()]);
+        if (status === "SUBSCRIBED") this.rtc.connectTo([...this.state.participants.values()].filter((p) => p.connected && p.id !== this.participantId).map((p) => p.id));
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") this.notice = "Your media connection is reconnecting.";
       });
     this.presence = supabase.channel(topic + ":presence", { config: { private: true, presence: { key: this.participantId } } });
@@ -199,7 +209,7 @@ export class MeetingClient {
       this.rtc.removePeer(id);
     }
     this.state.participants = next;
-    this.rtc.connectTo([...next.keys()]);
+    this.rtc.connectTo([...next.values()].filter((p) => p.connected && p.id !== this.participantId).map((p) => p.id));
     this.refreshWaiting(); this.emit();
   }
 
