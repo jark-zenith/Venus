@@ -234,6 +234,12 @@ create policy "Meeting members can upload into their meeting folder"
       select 1 from public.host_meeting_participants p
       where p.user_id = (select auth.uid())
         and p.state = 'admitted'
+        and exists (
+          select 1 from public.host_meetings m
+          where m.id = p.meeting_id
+            and m.status in ('scheduled', 'active')
+            and (m.ends_at is null or m.ends_at > now())
+        )
         and name like p.meeting_id::text || '/%'
     )
   );
@@ -255,6 +261,7 @@ begin
           where p.user_id = (select auth.uid())
             and p.state in ('waiting', 'admitted')
             and m.status in ('scheduled', 'active')
+            and (m.ends_at is null or m.ends_at > now())
             and realtime.topic() = 'meeting:' || p.meeting_id::text || ':events'
         )
         or exists (
@@ -263,6 +270,7 @@ begin
           where p.user_id = (select auth.uid())
             and p.state = 'admitted'
             and m.status in ('scheduled', 'active')
+            and (m.ends_at is null or m.ends_at > now())
             and realtime.topic() in (
               'meeting:' || p.meeting_id::text || ':signals',
               'meeting:' || p.meeting_id::text || ':presence'
