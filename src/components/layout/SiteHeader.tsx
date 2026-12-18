@@ -4,7 +4,7 @@ import { useAuth } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
 import { cn } from "@/lib/utils";
 import { buttonClasses } from "../ui/button";
-import { IconCart, IconMenu, IconX } from "../ui/icons";
+import { IconCart, IconMenu, IconUser, IconX } from "../ui/icons";
 import { Container } from "../ui/layout";
 import { Logo } from "./Logo";
 
@@ -35,6 +35,7 @@ export function SiteHeader() {
   }, [open]);
 
   const signedIn = status === "signed_in";
+  const accountHref = signedIn ? "/workspace/profile" : `/login?next=${encodeURIComponent(pathname)}`;
 
   return (
     <header className="no-print sticky top-0 z-40 border-b border-line bg-bg/92 backdrop-blur supports-[backdrop-filter]:bg-bg/80">
@@ -73,28 +74,25 @@ export function SiteHeader() {
           ) : null}
         </Link>
         <div className="hidden items-center gap-2 sm:flex">
-          {signedIn ? (
+          {signedIn && isStaff ? (
             <>
-              {isStaff ? (
-                <Link to="/admin/analytics" className={buttonClasses("ghost", "sm")}>
-                  Dashboards
-                </Link>
-              ) : null}
+              <Link to="/admin/analytics" className={buttonClasses("ghost", "sm")}>
+                Dashboards
+              </Link>
               <Link to="/workspace" className={buttonClasses("primary", "sm")}>
                 My workspace
               </Link>
             </>
-          ) : (
-            <>
-              <Link to={`/login?next=${encodeURIComponent(pathname)}`} className={buttonClasses("ghost", "sm")}>
-                Log in
-              </Link>
-              <Link to="/signup" className={buttonClasses("primary", "sm")}>
-                Sign up
-              </Link>
-            </>
-          )}
+          ) : null}
         </div>
+        <Link
+          to={accountHref}
+          className="grid size-11 place-items-center rounded-full border border-line bg-card text-ink transition-colors hover:bg-surface"
+          aria-label={signedIn ? "Your account profile" : "Log in or create an account"}
+          title="Account"
+        >
+          <IconUser size={20} />
+        </Link>
         <button
           type="button"
           className="grid size-11 place-items-center rounded-full text-ink hover:bg-card lg:hidden"
@@ -114,29 +112,16 @@ export function SiteHeader() {
                 {link.label}
               </Link>
             ))}
-            <div className="mt-2 grid grid-cols-2 gap-2 border-t border-line pt-3 sm:hidden">
-              {signedIn ? (
-                <>
-                  <Link to="/workspace" className={buttonClasses("primary", "md", "col-span-2")}>
-                    My workspace
-                  </Link>
-                  {isStaff ? (
-                    <Link to="/admin/analytics" className={buttonClasses("secondary", "md", "col-span-2")}>
-                      Dashboards
-                    </Link>
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <Link to={`/login?next=${encodeURIComponent(pathname)}`} className={buttonClasses("secondary")}>
-                    Log in
-                  </Link>
-                  <Link to="/signup" className={buttonClasses("primary")}>
-                    Sign up
-                  </Link>
-                </>
-              )}
-            </div>
+            {signedIn && isStaff ? (
+              <div className="mt-2 grid grid-cols-2 gap-2 border-t border-line pt-3">
+                <Link to="/workspace" className={buttonClasses("primary", "md")}>
+                  My workspace
+                </Link>
+                <Link to="/admin/analytics" className={buttonClasses("secondary", "md")}>
+                  Dashboards
+                </Link>
+              </div>
+            ) : null}
           </Container>
         </nav>
       ) : null}
