@@ -157,6 +157,101 @@ create table public.host_meeting_payment_intents (
 create index host_meeting_payment_user_idx on public.host_meeting_payment_intents(user_id, created_at desc);
 create index host_meeting_payment_status_idx on public.host_meeting_payment_intents(status, expires_at);
 
+-- Atomically consume a paid/metered intent and create the room + host participant.
+-- The Edge Function uses the service role; browsers cannot call this function.
+create or replace function public.create_host_meeting(
+  p_intent_id uuid,
+  p_user_id uuid,
+  p_code text,
+  p_title text,
+  p_room_id text,
+  p_password_salt bytea,
+  p_password_hash bytea,
+  p_host_key_salt bytea,
+  p_host_key_hash bytea,
+  p_capacity integer,
+  p_atmosphere text,
+  p_appearance text,
+  p_branding text,
+  p_lobby boolean,
+  p_entry text,
+  p_in_person boolean,
+  p_plan text,
+  p_hours integer
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_intent public.host_meeting_payment_intents%rowtype;
+  v_meeting public.host_meetings%rowtype;
+begin
+  select * into v_intent
+  from public.host_meeting_payment_intents
+  where id = p_intent_id and user_id = p_user_id
+  for update;
+
+  if not found then
+    raise exception 'Meeting payment intent not found';
+  end if;
+  if v_intent.meeting_id is not null then
+    raise exception 'Meeting payment intent has already been used';
+  end if;
+  if v_intent.expires_at <= now() then
+    raise exception 'Meeting payment intent has expired';
+  end if;
+  if v_intent.plan <> p_plan then
+    raise exception 'Meeting plan does not match the payment intent';
+  end if;
+  if p_plan = 'prepaid' and (v_intent.status <> 'paid' or v_intent.hours is distinct from p_hours) then
+    raise exception 'Prepaid meeting payment has not been verified';
+  end if;
+  if p_plan = 'metered' and (v_intent.status <> 'pending' or v_intent.hours is not null or p_hours is not null) then
+    raise exception 'Metered billing intent is not valid';
+  end if;
+  if p_plan not in ('prepaid', 'metered') then
+    raise exception 'Unsupported meeting plan';
+  end if;
+
+  insert into public.host_meetings (
+    code, host_user_id, title, room_id, password_salt, password_hash,
+    host_key_salt, host_key_hash, capacity, atmosphere, appearance,
+    branding, lobby, entry, in_person, billing_plan, billing_hours,
+    billing_amount_minor, billing_currency
+  ) values (
+    p_code, p_user_id, p_title, p_room_id, p_password_salt, p_password_hash,
+    p_host_key_salt, p_host_key_hash, p_capacity, p_atmosphere, p_appearance,
+    p_branding, p_lobby, p_entry, p_in_person, p_plan, p_hours,
+    v_intent.amount_minor, v_intent.currency
+  ) returning * into v_meeting;
+
+  insert into public.host_meeting_participants (
+    meeting_id, user_id, role, seat, display_name, state
+  ) values (
+    v_meeting.id, p_user_id, 'host', 0, 'Host', 'admitted'
+  );
+
+  update public.host_meeting_payment_intents
+  set meeting_id = v_meeting.id,
+      status = case when p_plan = 'prepaid' then 'consumed' else 'pending' end,
+      consumed_at = case when p_plan = 'prepaid' then now() else null end
+  where id = v_intent.id;
+
+  return to_jsonb(v_meeting);
+end;
+$function$;
+
+revoke all on function public.create_host_meeting(
+  uuid, uuid, text, text, text, bytea, bytea, bytea, bytea, integer,
+  text, text, text, boolean, text, boolean, text, integer
+) from public, anon, authenticated;
+grant execute on function public.create_host_meeting(
+  uuid, uuid, text, text, text, bytea, bytea, bytea, bytea, integer,
+  text, text, text, boolean, text, boolean, text, integer
+) to service_role;
+
 -- Helpers are kept in the unexposed private schema. They intentionally use
 -- auth.uid() and never trust user_metadata for authorization.
 create or replace function private.is_host_meeting_participant(p_meeting_id uuid)
