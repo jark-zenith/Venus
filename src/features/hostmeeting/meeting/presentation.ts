@@ -31,8 +31,8 @@ let active: { cancel: () => void; promise: Promise<unknown> } | null = null;
 
 /** Renders the requested page into `canvas` (max ~1920px wide). Returns the aspect ratio.
  *  A newer request cancels an in-flight render (pdf.js can't render twice into one canvas). */
-export async function renderToCanvas(canvas: HTMLCanvasElement, fileId: string, token: string, mime: string, page: number): Promise<number> {
-  const url = api.fileUrl(fileId, token);
+export async function renderToCanvas(canvas: HTMLCanvasElement, fileId: string, code: string, participantId: string, mime: string, page: number): Promise<number> {
+  const url = await api.fileUrl(fileId, code, participantId);
   const ctx = canvas.getContext("2d")!;
   if (mime === "application/pdf") {
     const doc = await loadPdf(url);
