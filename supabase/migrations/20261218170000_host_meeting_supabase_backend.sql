@@ -109,6 +109,7 @@ create index host_meeting_files_room_idx on public.host_meeting_files(meeting_id
 create table public.host_meeting_payment_intents (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
+  customer_email text not null check (char_length(customer_email) between 5 and 254),
   meeting_id uuid references public.host_meetings(id) on delete set null,
   plan text not null check (plan in ('prepaid', 'metered')),
   hours integer check (hours between 1 and 8),
