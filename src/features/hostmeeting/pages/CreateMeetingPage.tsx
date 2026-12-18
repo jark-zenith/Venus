@@ -11,6 +11,10 @@ import { InvitationCard, CopyButton } from "../components/Invitation";
 import { PRESETS, type Atmosphere } from "../three/atmosphere";
 import { MEETING_ROOM_ID } from "../lib/config";
 
+function readSessionJson(key: string): any {
+  try { return JSON.parse(sessionStorage.getItem(key) ?? "null"); } catch { return null; }
+}
+
 function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint: string }) {
   return (
     <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--hq-line)] p-3.5 hover:border-[var(--hq-mist)]/50">
