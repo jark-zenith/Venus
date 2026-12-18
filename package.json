@@ -11,15 +11,19 @@
     "build": "vite build && node scripts/copy-static.mjs && node scripts/prerender.mjs && node scripts/generate-site-meta.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
+    "meeting:server": "node services/meeting/index.mjs",
+    "test:meeting": "node --test --test-reporter=spec \"services/meeting/*.test.mjs\"",
     "test": "node --test --test-reporter=spec \"src/**/*.test.ts\" \"supabase/tests/*.test.mjs\""
   },
   "dependencies": {
+    "clsx": "2.1.1",
     "html-react-parser": "5.2.10",
+    "pdfjs-dist": "6.5.438",
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "clsx": "2.1.1",
     "tailwind-merge": "3.3.1",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "ws": "8.23.3"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",
