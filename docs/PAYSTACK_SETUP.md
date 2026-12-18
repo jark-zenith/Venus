@@ -29,7 +29,7 @@ The webhook accepts the current Paystack-Signature header using the webhook sign
 
 Set these in the VenusWork Supabase project. Never commit them to GitHub or paste them into a chat. Paystack test and live modes use separate API keys and separate webhook signing secrets; the two values configured in Supabase must always belong to the same mode.
 
-- PAYSTACK_SECRET_KEY — Paystack test secret key during testing, then live secret key after the owner approves activation.
+- PAYSTACK_TEST_SECRET_KEY — dedicated Paystack test secret key (must start with `sk_test_`). Required for all Venus Paystack test checkouts.\n- PAYSTACK_SECRET_KEY — retain the matching test key during testing for older integrations; never set this to a live key until the owner approves go-live.
 - PAYSTACK_WEBHOOK_SECRET — Paystack webhook signing secret (starts with whsec_). The legacy signature fallback is retained while the new signing secret is being configured.
 - SITE_ORIGIN — canonical Venus website origin, normally https://venuswork.co.ke.
 
@@ -39,15 +39,15 @@ Supabase supplies SUPABASE_URL, SUPABASE_ANON_KEY / SUPABASE_PUBLISHABLE_KEY, an
 
 After the owner connects and verifies the Paystack merchant account:
 
-1. Start with test mode and configure KES as the checkout currency.
+1. Start with test mode and configure KES as the checkout currency. Host Meeting uses USD and must be confirmed separately for this merchant.
 2. Set the webhook URL to:
 
    https://xfaiafiftivdekhuqwnz.supabase.co/functions/v1/paystack-webhook
 
 3. Generate a webhook signing secret under Paystack Dashboard → Developers → API configuration → Webhook signing secret. Store it in Supabase as PAYSTACK_WEBHOOK_SECRET.
-4. Store the matching test secret key in Supabase as PAYSTACK_SECRET_KEY. Keep the test webhook signing secret and test API key paired.
-5. Test a complete 40% / 40% / 20% sequence with test transactions. Confirm that each transaction is verified by reference, amount and currency and that webhook retries do not create duplicate payments.
-6. Only after successful test verification should the owner decide whether to add live credentials and activate live collections. When switching, replace both PAYSTACK_SECRET_KEY and PAYSTACK_WEBHOOK_SECRET with the matching live-mode values.
+4. Store the test secret key in Supabase as PAYSTACK_TEST_SECRET_KEY. Keep PAYSTACK_SECRET_KEY on the same test key while testing older integrations, and pair PAYSTACK_WEBHOOK_SECRET with the test webhook.\n5. To test Movie Shop checkout, set MOVIE_SHOP_TEST_SALES_ENABLED=true. Only catalogue entries flagged is_test_only=true are accepted; their orders remain non-fulfillable. Keep MOVIE_SHOP_SALES_ENABLED unset/false.
+6. Test a complete 40% / 40% / 20% sequence with test transactions. Confirm that each transaction is verified by reference, amount and currency and that webhook retries do not create duplicate payments.
+7. Only after successful test verification should the owner decide whether to add live credentials and activate live collections. When switching, replace both PAYSTACK_SECRET_KEY and PAYSTACK_WEBHOOK_SECRET with the matching live-mode values.
 
 Paystack expects transaction amounts in the smallest currency unit. For KES, Venus sends the KES amount multiplied by 100. The current KES minimum is KSh 3 per transaction.
 
