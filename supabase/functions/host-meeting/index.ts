@@ -8,16 +8,18 @@ const APP_URL = (Deno.env.get("VENUS_PUBLIC_URL") ?? "https://venuswork.co.ke").
 const USD_PER_HOUR = 5;
 const MAX_PREPAID_HOURS = 8;
 const CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz";
-const cors = {
-  "access-control-allow-origin": APP_URL,
+const ALLOWED_ORIGINS = new Set([APP_URL, "https://venuswork.co.ke", "https://venus-work.onrender.com", "http://localhost:5173"]);
+const corsFor = (origin: string | null) => ({
+  "access-control-allow-origin": origin && ALLOWED_ORIGINS.has(origin) ? origin : APP_URL,
   "access-control-allow-headers": "authorization, apikey, content-type, x-client-info",
   "access-control-allow-methods": "POST, OPTIONS",
   "vary": "Origin",
-};
+});
 
 type Json = Record<string, unknown>;
+let reqOrigin: string | null = null;
 const response = (body: Json, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json", "cache-control": "no-store" } });
+  new Response(JSON.stringify(body), { status, headers: { ...corsFor(reqOrigin), "content-type": "application/json", "cache-control": "no-store" } });
 const clean = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max);
 const randomBytes = (length: number) => crypto.getRandomValues(new Uint8Array(length));
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -94,7 +96,8 @@ async function verifyPaystack(reference: string) {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  reqOrigin = req.headers.get("origin");
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsFor(reqOrigin) });
   if (req.method !== "POST") return response({ error: "Method not allowed" }, 405);
   const authorization = req.headers.get("authorization") ?? "";
   if (!authorization.startsWith("Bearer ")) return response({ error: "Sign in to continue." }, 401);
