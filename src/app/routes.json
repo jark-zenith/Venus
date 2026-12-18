@@ -1,4 +1,5 @@
 [
+  { "path": "/", "area": "store", "index": true, "title": "Venus Digital Solutions | Digital services, commerce and meetings", "description": "Explore Venus Digital Solutions services, packages, digital products and paid meeting hosting." },
   { "path": "/services", "area": "store", "index": true, "title": "Digital services and packages | Venus", "description": "Compare Venus Digital Solutions services and Core, Growth and Advanced packages in KES, then submit your requirements for an approved quotation." },
   { "path": "/services/detail", "area": "store", "index": false, "title": "Service packages | Venus", "description": "Package options, indicative KES prices and the Venus ordering process for this service." },
   { "path": "/services/compare", "area": "store", "index": true, "title": "Compare service packages | Venus", "description": "Side-by-side indicative prices for every Venus service package, with monthly services clearly marked." },
