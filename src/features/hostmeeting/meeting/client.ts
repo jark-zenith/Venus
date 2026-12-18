@@ -1,7 +1,7 @@
 import { getSupabase } from "../../../lib/supabase";
 import { api, type MeetingPublic } from "../lib/api";
 import { MeshRtc } from "./rtc";
-import type { ChatEntry, MeetingState, Participant, Presentation, Waiting, AttendanceRecord } from "./types";
+import type { ChatEntry, MeetingState, Participant, Presentation, AttendanceRecord } from "./types";
 import type { Identity } from "../lib/prefs";
 
 type Listener = () => void;
@@ -43,7 +43,7 @@ export class MeetingClient {
   private mediaState = { mic: false, cam: false, screen: false, streams: { mic: null as string | null, cam: null as string | null, screen: null as string | null } };
   onReaction: (id: string, emoji: string) => void = () => {};
 
-  constructor(private participantId: string, meeting: MeetingPublic, private identity: Identity, private iceServers: RTCIceServer[]) {
+  constructor(private participantId: string, meeting: MeetingPublic, private identity: Identity, iceServers: RTCIceServer[]) {
     this.state = { phase: { kind: "connecting" }, me: null, meeting, participants: new Map(), chat: [], presentation: null, waiting: [], started: Boolean(meeting.startedAt), inPerson: meeting.inPerson, unread: 0 };
     this.rtc = new MeshRtc(() => this.state.me?.id ?? "", iceServers, (to, data) => this.send({ t: "signal", to, data }));
     this.rtc.onRemoteStream = () => this.emit();
