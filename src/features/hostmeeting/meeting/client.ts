@@ -30,6 +30,7 @@ export class MeetingClient {
   notice: string | null = null;
   mediaError: string | null = null;
   personalSpeakerOff = false;
+  paymentUrl: string | null = null;
   private listeners = new Set<Listener>();
   private closedByUs = false;
   private channels: Channel[] = [];
@@ -124,8 +125,9 @@ export class MeetingClient {
     });
     on("started", () => { this.state.started = true; this.emit(); });
     on("ended", ({ by, paymentUrl }) => {
+      this.paymentUrl = this.state.me?.role === "host" && typeof paymentUrl === "string" ? paymentUrl : null;
       this.teardown();
-      this.state.phase = { kind: "closed", reason: "ended", message: paymentUrl ? `Meeting ended by ${by ?? "the host"}. Complete your metered payment: ${paymentUrl}` : `Meeting ended by ${by ?? "the host"}.` };
+      this.state.phase = { kind: "closed", reason: "ended", message: `Meeting ended by ${by ?? "the host"}.` };
       this.emit();
     });
     on("chat", ({ entry }) => {
