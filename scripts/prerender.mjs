@@ -129,6 +129,8 @@ function escapeHtml(value) {
 }
 
 const legacyOutputs = new Set(sourceFiles.map((file) => publicPathFor(path.relative(sourceRoot, file))));
+// The React storefront intentionally replaces the legacy homepage at `/`.
+legacyOutputs.delete("/");
 
 for (const route of appRoutes) {
   // The root path is a valid public route and maps to dist/index.html.
