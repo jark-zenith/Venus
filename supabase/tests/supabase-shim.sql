@@ -24,6 +24,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
 create table auth.users (
   id uuid primary key,
   email text,
+  is_anonymous boolean not null default false,
   raw_user_meta_data jsonb not null default '{}'::jsonb,
   raw_app_meta_data jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
@@ -66,3 +67,16 @@ $$;
 create function public.rls_auto_enable() returns event_trigger
 language plpgsql
 as $$ begin end $$;
+
+-- Supabase Realtime authorization objects, used only by migration tests.
+create schema realtime;
+grant usage on schema realtime to anon, authenticated, service_role;
+create table realtime.messages (
+  id bigint generated always as identity primary key,
+  extension text not null default 'broadcast'
+);
+alter table realtime.messages enable row level security;
+create function realtime.topic() returns text
+language sql stable
+as $$ select coalesce(current_setting('realtime.topic', true), '') $$;
+grant execute on function realtime.topic() to anon, authenticated, service_role;
