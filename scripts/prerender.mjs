@@ -60,6 +60,10 @@ function cleanPageUrl(value, currentPath) {
   return url.pathname + url.search + url.hash;
 }
 
+function isPrivateLegacyPath(publicPath) {
+  return /^\/(?:admin|account|verify)(?:\/|$)/i.test(publicPath);
+}
+
 const sourceFiles = listHtmlFiles(sourceRoot);
 if (sourceFiles.length === 0) {
   throw new Error("No legacy Venus routes were found to prerender.");
@@ -71,6 +75,14 @@ for (const sourceFile of sourceFiles) {
   const source = readFileSync(sourceFile, "utf8");
   const document = new JSDOM(source, { url: "https://venus.invalid" + publicPath }).window.document;
   document.querySelectorAll("script").forEach((script) => script.remove());
+
+  if (!isPrivateLegacyPath(publicPath)) {
+    // Public pages share the React storefront navigation and photo-led hero.
+    // Remove the legacy injection targets before prerendering to keep hydration
+    // markup identical to LegacyPage's runtime transformation.
+    document.querySelectorAll("#site-header, #site-footer").forEach((node) => node.remove());
+    document.querySelectorAll(".page-hero").forEach((hero) => hero.classList.add("venus-storefront-hero"));
+  }
 
   document.querySelectorAll("[href], [action], [formaction], [data-href]").forEach((element) => {
     for (const attribute of ["href", "action", "formaction", "data-href"]) {
@@ -88,10 +100,10 @@ for (const sourceFile of sourceFiles) {
   const output = "<!doctype html>\n<html" + htmlAttributes + "><head>" + head + "</head><body" + bodyAttributes + ">" + root + applicationScript + "</body></html>\n";
 
   const normalizedRelativePath = relativePath.split(path.sep).join("/");
-  const outputRelativePath = normalizedRelativePath === "index.html" || normalizedRelativePath.endsWith("/index.html")
+  const outputRelative = normalizedRelativePath === "index.html" || normalizedRelativePath.endsWith("/index.html")
     ? normalizedRelativePath
     : normalizedRelativePath.slice(0, -".html".length) + "/index.html";
-  const destination = path.join(outputRoot, outputRelativePath);
+  const destination = path.join(outputRoot, outputRelative);
   mkdirSync(path.dirname(destination), { recursive: true });
   writeFileSync(destination, output, "utf8");
 }
@@ -129,12 +141,10 @@ function escapeHtml(value) {
 }
 
 const legacyOutputs = new Set(sourceFiles.map((file) => publicPathFor(path.relative(sourceRoot, file))));
-// The React storefront intentionally replaces the legacy homepage at `/`.
+// The React storefront intentionally replaces the legacy homepage at /.
 legacyOutputs.delete("/");
 
 for (const route of appRoutes) {
-  // The root path is a valid public route and maps to dist/index.html.
-  // All other routes must start with one slash and contain only safe path characters.
   if (!(route.path === "/" || /^\/[a-z0-9/-]+$/.test(route.path)) || route.path.includes("//")) {
     throw new Error("Invalid React route path in src/app/routes.json: " + route.path);
   }

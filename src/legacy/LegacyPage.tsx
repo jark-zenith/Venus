@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { lazy, Suspense, useEffect, useMemo } from "react";
 import parse from "html-react-parser";
 
 type LegacyScript = {
@@ -21,6 +21,8 @@ declare global {
     __VENUS_CHAT_WIDGET_LOADED__?: boolean;
   }
 }
+
+const LegacyPublicShell = lazy(() => import("@/components/layout/LegacyPublicShell"));
 
 const legacyPages = import.meta.glob<string>("../legacy-pages/**/*.html", {
   eager: true,
@@ -52,6 +54,11 @@ function resolvePageKey(): string {
   }
 
   return "../legacy-pages/" + pathname;
+}
+
+/** Staff and account areas retain their purpose-built legacy navigation. */
+function usesPublicShell(): boolean {
+  return !/^\/(?:admin|account|verify)(?:\/|$)/i.test(window.location.pathname);
 }
 
 function cleanPageUrl(value: string): string {
@@ -88,14 +95,28 @@ function normalizePageLinks(root: ParentNode): void {
   }
 }
 
-function readLegacyDocument(source: string): LegacyDocument {
+function readLegacyDocument(source: string, publicShell: boolean): LegacyDocument {
   const documentSource = new DOMParser().parseFromString(source, "text/html");
   normalizePageLinks(documentSource);
-  const scripts = Array.from(documentSource.querySelectorAll("script")).map((script) => ({
-    src: script.getAttribute("src"),
-    content: script.textContent || "",
-    attributes: Array.from(script.attributes).map((attribute) => [attribute.name, attribute.value] as [string, string]),
-  }));
+
+  if (publicShell) {
+    // Public legacy content now sits inside the same React storefront shell.
+    // Remove the old mount points so info-pages.js cannot inject a second nav.
+    documentSource.querySelectorAll("#site-header, #site-footer").forEach((node) => node.remove());
+    // Reuse the current photo-led Venus storefront hero on every public page.
+    documentSource.querySelectorAll(".page-hero").forEach((hero) => hero.classList.add("venus-storefront-hero"));
+  }
+
+  const scripts = Array.from(documentSource.querySelectorAll("script"))
+    .filter((script) => {
+      const src = script.getAttribute("src") ?? "";
+      return !(publicShell && /(?:^|\/)info-pages\.js(?:[?#]|$)/i.test(src));
+    })
+    .map((script) => ({
+      src: script.getAttribute("src"),
+      content: script.textContent || "",
+      attributes: Array.from(script.attributes).map((attribute) => [attribute.name, attribute.value] as [string, string]),
+    }));
 
   documentSource.querySelectorAll("script").forEach((script) => script.remove());
 
@@ -144,8 +165,9 @@ function loadLegacyScript(specification: LegacyScript): Promise<void> {
 }
 
 export default function LegacyPage() {
+  const publicShell = usesPublicShell();
   const source = legacyPages[resolvePageKey()];
-  const page = useMemo(() => (source ? readLegacyDocument(source) : null), [source]);
+  const page = useMemo(() => (source ? readLegacyDocument(source, publicShell) : null), [source, publicShell]);
 
   useEffect(() => {
     if (!page) return;
@@ -216,9 +238,15 @@ export default function LegacyPage() {
     return () => observer.disconnect();
   }, [page]);
 
-  if (!page) {
-    return <main><h1>Page not found</h1><p>The page you requested does not exist.</p><a href="/">Return to Venus</a></main>;
-  }
+  const content = page
+    ? parse(page.bodyHtml)
+    : <section className="mx-auto max-w-xl px-5 py-16"><h1>Page not found</h1><p>The page you requested does not exist.</p><a href="/">Return to Venus</a></section>;
 
-  return <>{parse(page.bodyHtml)}</>;
+  if (!publicShell) return <>{content}</>;
+
+  return (
+    <Suspense fallback={<div className="min-h-screen px-5 py-16 text-center">Loading Venus…</div>}>
+      <LegacyPublicShell>{content}</LegacyPublicShell>
+    </Suspense>
+  );
 }
