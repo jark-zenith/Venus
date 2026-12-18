@@ -234,7 +234,16 @@ Deno.serve(async (req) => {
       if (body.hostKey) role = await verifySecret(String(body.hostKey), meeting.host_key_salt, meeting.host_key_hash) ? "host" : null;
       else if (body.password) role = await verifySecret(String(body.password), meeting.password_salt, meeting.password_hash) ? "guest" : null;
       if (!role) return response({ error: body.hostKey ? "That host key is not correct." : "That password is not correct." }, 401);
-      const state = role === "host" || !meeting.lobby ? "admitted" : "waiting";
+      const { data: existingParticipant, error: existingError } = await admin.from("host_meeting_participants").select("id,state")
+        .eq("meeting_id", meeting.id).eq("user_id", userId).maybeSingle();
+      if (existingError) throw existingError;
+      if (!existingParticipant) {
+        const { count, error: countError } = await admin.from("host_meeting_participants").select("id", { count: "exact", head: true })
+          .eq("meeting_id", meeting.id).in("state", ["waiting", "admitted"]);
+        if (countError) throw countError;
+        if ((count ?? 0) >= meeting.capacity) return response({ error: "This meeting has reached its participant capacity." }, 409);
+      }
+      const state = role === "host" || (!meeting.lobby && meeting.entry !== "together") ? "admitted" : "waiting";
       const { data: participant, error: participantError } = await admin.from("host_meeting_participants").upsert({
         meeting_id: meeting.id, user_id: userId, role, display_name: role === "host" ? "Host" : "Guest", state, left_at: null, last_seen_at: new Date().toISOString(),
       }, { onConflict: "meeting_id,user_id" }).select("*").single();
@@ -269,18 +278,6 @@ Deno.serve(async (req) => {
         admin.from("host_meeting_messages").select("*").eq("meeting_id", meeting.id).order("id").limit(300),
       ]);
       return response({ participants: (participants ?? []).map(publicParticipant), messages: messages ?? [], meeting: publicMeeting(meeting) });
-    }
-
-    if (action === "identify") {
-      const name = clean(body.name, 40);
-      if (!name) return response({ error: "Enter your name." }, 400);
-      const { data: updated, error } = await admin.from("host_meeting_participants").update({
-        display_name: name, avatar: typeof body.avatar === "object" && body.avatar ? body.avatar : {},
-        last_seen_at: new Date().toISOString(),
-      }).eq("id", participant.id).select("*").single();
-      if (error) throw error;
-      await broadcast(meeting.id, "participant-updated", { participant: publicParticipant(updated) });
-      return response({ participant: publicParticipant(updated) });
     }
 
     if (action === "leave") {
@@ -350,28 +347,38 @@ Deno.serve(async (req) => {
         const endsAt = meeting.billing_plan === "prepaid" && meeting.billing_hours ? new Date(new Date(startedAt).getTime() + meeting.billing_hours * 3600000).toISOString() : null;
         const { error } = await admin.from("host_meetings").update({ status: "active", started_at: startedAt, ends_at: endsAt, updated_at: new Date().toISOString() }).eq("id", meeting.id);
         if (error) throw error;
+        if (meeting.entry === "together") {
+          const { data: waiting, error: waitingError } = await admin.from("host_meeting_participants").select("id").eq("meeting_id", meeting.id).eq("state", "waiting");
+          if (waitingError) throw waitingError;
+          const { error: admitError } = await admin.from("host_meeting_participants").update({ state: "admitted" }).eq("meeting_id", meeting.id).eq("state", "waiting");
+          if (admitError) throw admitError;
+          for (const target of waiting ?? []) await broadcast(meeting.id, "admitted", { participantId: target.id });
+        }
         await broadcast(meeting.id, "started", { startedAt });
         return response({ ok: true });
       }
       if (kind === "end") {
+        if (meeting.status === "ended") {
+          const { data: existingInvoice, error: invoiceError } = await admin.from("host_meeting_payment_intents").select("checkout_url")
+            .eq("meeting_id", meeting.id).eq("plan", "metered").maybeSingle();
+          if (invoiceError) throw invoiceError;
+          return response({ ok: true, paymentUrl: existingInvoice?.checkout_url ?? null });
+        }
         const endedAt = new Date().toISOString();
         const { error } = await admin.from("host_meetings").update({ status: "ended", ended_at: endedAt, updated_at: endedAt }).eq("id", meeting.id);
         if (error) throw error;
         let paymentUrl: string | null = null;
         if (meeting.billing_plan === "metered") {
           const started = meeting.started_at ? new Date(meeting.started_at).getTime() : Date.now();
-          const hours = Math.max(1 / 60, (Date.now() - started) / 3600000);
-          const amountMinor = Math.ceil(hours * USD_PER_HOUR * 100);
+          const minutes = Math.max(1, Math.ceil((Date.now() - started) / 60000));
+          const amountMinor = Math.ceil(minutes * USD_PER_HOUR * 100 / 60);
           const { data: intent, error: intentError } = await admin.from("host_meeting_payment_intents").select("*").eq("meeting_id", meeting.id).eq("plan", "metered").maybeSingle();
           if (intentError) throw intentError;
           if (intent) {
-            const reference = intent.reference;
             const { error: amountError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: amountMinor }).eq("id", intent.id);
             if (amountError) throw amountError;
-            const checkout = await paystackInitialize(intent.customer_email, amountMinor, reference);
-            const { error: updateError } = await admin.from("host_meeting_payment_intents").update({
-              checkout_url: checkout.authorization_url,
-            }).eq("id", intent.id);
+            const checkout = await paystackInitialize(intent.customer_email, amountMinor, intent.reference);
+            const { error: updateError } = await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", intent.id);
             if (updateError) throw updateError;
             paymentUrl = checkout.authorization_url;
           }
