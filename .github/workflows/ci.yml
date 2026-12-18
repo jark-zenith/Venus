@@ -8,6 +8,7 @@ on:
       - feat/venus-react-app
       - feat/movie-shop-email-fulfilment
       - feat/venus-commerce-platform
+      - fix/unified-public-navigation-hero
 
 permissions:
   contents: read
