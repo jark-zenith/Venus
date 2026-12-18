@@ -41,7 +41,8 @@ Before enabling the new backend in production:
 
 1. Enable **Authentication → Sign-in / Providers → Anonymous Sign-ins**. This is required for password-invited guests who do not have Venus accounts.
 2. Set Edge Function secrets:
-   - PAYSTACK_TEST_SECRET_KEY — the Paystack test secret key (`sk_test_...`) used by Host Meeting while testing. The function rejects live keys. Never put it in Vite/client environment variables.\n   - PAYSTACK_SECRET_KEY — may also contain the same test key for compatibility with existing Venus payment functions.
+   - PAYSTACK_TEST_SECRET_KEY — the Paystack test secret key (`sk_test_...`) used by Host Meeting while testing. The function rejects live keys. Never put it in Vite/client environment variables.
+   - PAYSTACK_SECRET_KEY — may also contain the same test key for compatibility with existing Venus payment functions.
    - VENUS_PUBLIC_URL — optional override for the approved public site origin.
    - TURN_URLS, TURN_USERNAME, TURN_CREDENTIAL — optional TURN service credentials. Without these, the browser uses STUN only; some restrictive NAT/firewall combinations may fail to establish media.
 3. Configure the Paystack webhook URL after deploying the webhook function:
