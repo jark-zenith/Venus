@@ -1,6 +1,6 @@
 /*
- * Base styles for React app routes only (storefront, workspace, dashboards).
- * Imported by src/app/App.tsx, so it is never loaded on legacy pages.
+ * Base styles for React app routes and the shared public shell.
+ * Imported by App.tsx and LegacyPublicShell.tsx.
  */
 @import "tailwindcss/preflight" layer(base);
 
@@ -116,7 +116,6 @@
   }
 }
 
-
 /* Photo-led storefront hero and glass workspace surfaces. */
 .venus-storefront-hero {
   position: relative;
@@ -132,6 +131,39 @@
 .venus-storefront-hero .border-line { border-color: rgba(255, 255, 255, 0.18); }
 .venus-storefront-hero .text-ok { color: #9de8c1; }
 
+/* Legacy public pages keep their existing content and interactions, but use
+   the same photo-led hero and typography contrast as the React storefront. */
+.venus-legacy-content {
+  min-width: 0;
+  color: var(--v-ink);
+  background: var(--v-bg);
+}
+.venus-legacy-content .page-hero.venus-storefront-hero {
+  border-bottom-color: rgba(255, 255, 255, 0.18);
+}
+.venus-legacy-content .page-hero.venus-storefront-hero .eyebrow {
+  color: #b9d2ff;
+}
+.venus-legacy-content .page-hero.venus-storefront-hero h1,
+.venus-legacy-content .page-hero.venus-storefront-hero .page-lede,
+.venus-legacy-content .page-hero.venus-storefront-hero .breadcrumbs {
+  color: #f7fbff;
+}
+.venus-legacy-content .page-hero.venus-storefront-hero .breadcrumbs a {
+  color: #d7e6ff;
+}
+.venus-legacy-content .page-hero.venus-storefront-hero .breadcrumbs a:hover {
+  color: #ffffff;
+}
+.venus-legacy-content .movie-shop-card,
+.venus-legacy-content .movie-shop-pricing > div,
+.venus-legacy-content .movie-shop-test-note,
+.venus-legacy-content .aside-card {
+  border-color: var(--v-line);
+  background-color: var(--v-surface);
+}
+
+/* Dashboard glass surfaces. */
 .venus-dashboard-background {
   --v-bg: rgba(7, 15, 30, 0.24);
   --v-surface: rgba(12, 26, 49, 0.78);
