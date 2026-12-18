@@ -1,28 +1,19 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+import { validPaystackWebhook } from "../_shared/quote-payments.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const PAYSTACK_SECRET = Deno.env.get("PAYSTACK_SECRET_KEY")!;
+const PAYSTACK_SECRET = (() => {
+  const candidate = Deno.env.get("PAYSTACK_TEST_SECRET_KEY") ?? Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
+  return candidate.startsWith("sk_test_") ? candidate : "";
+})();
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-
-const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-async function validSignature(raw: Uint8Array, signature: string | null) {
-  if (!signature) return false;
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(PAYSTACK_SECRET), { name: "HMAC", hash: "SHA-512" }, false, ["sign"]);
-  const payload = new ArrayBuffer(raw.byteLength);
-  new Uint8Array(payload).set(raw);
-  const expected = hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, payload)));
-  if (expected.length !== signature.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
-  return diff === 0;
-}
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
-  if (!PAYSTACK_SECRET) return new Response("Payment provider not configured", { status: 503 });
+  if (!PAYSTACK_SECRET) return new Response("Paystack test mode is not configured", { status: 503 });
   const raw = new Uint8Array(await req.arrayBuffer());
-  if (!await validSignature(raw, req.headers.get("x-paystack-signature"))) return new Response("Invalid signature", { status: 401 });
+  if (!await validPaystackWebhook(req, raw)) return new Response("Invalid signature", { status: 401 });
   let event: any;
   try { event = JSON.parse(new TextDecoder().decode(raw)); } catch { return new Response("Invalid JSON", { status: 400 }); }
   if (event.event !== "charge.success" && event.event !== "charge.failed") return new Response("Event received", { status: 200 });

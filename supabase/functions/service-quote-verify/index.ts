@@ -1,4 +1,4 @@
-import { corsHeaders, json, serviceClient, sha256, verifyPaystack } from "../_shared/quote-payments.ts";
+import { corsHeaders, json, paystackTestSecret, serviceClient, sha256, verifyPaystack } from "../_shared/quote-payments.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
@@ -41,8 +41,11 @@ Deno.serve(async (req) => {
     return json(req, { error: "payment_attempt_not_payable" }, 409);
   }
 
+  const testSecret = paystackTestSecret();
+  if (!testSecret) return json(req, { error: "paystack_test_mode_not_configured" }, 503);
+
   try {
-    const verified = await verifyPaystack(reference, attempt.amount_kes);
+    const verified = await verifyPaystack(reference, attempt.amount_kes, testSecret);
     if (!verified.success) {
       if (["failed", "abandoned"].includes(verified.status)) {
         if (attempt.status === "paid") {

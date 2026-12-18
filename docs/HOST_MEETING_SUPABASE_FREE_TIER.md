@@ -11,7 +11,7 @@ This is the replacement backend for the former local-JSON / standalone WebSocket
   - Signals carries ephemeral WebRTC offer/answer/ICE data plus media, hand, reaction and presentation events.
   - Presence tracks connected participants and their media state.
 - **Storage** — private host-meeting-files bucket. Uploads are limited to 25 MB and an allowlist of PDF/image MIME types. The Edge Function returns five-minute signed read URLs.
-- **Edge Functions** — host-meeting validates the caller's Supabase Auth session, room password/host key, participant membership and host-only actions. Room creation atomically locks and consumes its payment intent in one Postgres transaction. host-meeting-paystack-webhook verifies Paystack's HMAC signature and reconciles payment status.
+- **Edge Functions** — host-meeting validates the caller's Supabase Auth session, room password/host key, participant membership and host-only actions. Room creation atomically locks and consumes its payment intent in one Postgres transaction. host-meeting-paystack-webhook verifies Paystack's HMAC signature and reconciles payment status. The webhook accepts Paystack's current `Paystack-Signature` header and legacy `x-paystack-signature`, using test-mode credentials only.
 - **PGlite + GitHub Actions** — migrations and RLS policies are exercised in an in-memory Postgres-compatible database. CI also type-checks both Edge Functions.
 
 ## Guest identity and authorization
@@ -33,7 +33,7 @@ Existing meeting pricing is retained at **USD 5/hour**:
 - the webhook independently verifies the transaction with Paystack before marking it paid;
 - amount/currency/reference mismatches are moved to review_required, not treated as successful payments.
 
-No mock-payment path is enabled. The UI remains blocked while PAYSTACK_SECRET_KEY is absent.
+No mock-payment path is enabled. The UI remains blocked unless a valid Paystack test secret key is configured. Live keys are rejected by the Host Meeting functions.
 
 ## Required Supabase project settings
 
@@ -41,7 +41,8 @@ Before enabling the new backend in production:
 
 1. Enable **Authentication → Sign-in / Providers → Anonymous Sign-ins**. This is required for password-invited guests who do not have Venus accounts.
 2. Set Edge Function secrets:
-   - PAYSTACK_SECRET_KEY — the Paystack secret key; never put it in Vite/client environment variables.
+   - PAYSTACK_TEST_SECRET_KEY — the Paystack test secret key (`sk_test_...`) used by Host Meeting while testing. The function rejects live keys. Never put it in Vite/client environment variables.
+   - PAYSTACK_SECRET_KEY — may also contain the same test key for compatibility with existing Venus payment functions.
    - VENUS_PUBLIC_URL — optional override for the approved public site origin.
    - TURN_URLS, TURN_USERNAME, TURN_CREDENTIAL — optional TURN service credentials. Without these, the browser uses STUN only; some restrictive NAT/firewall combinations may fail to establish media.
 3. Configure the Paystack webhook URL after deploying the webhook function:
@@ -59,4 +60,4 @@ Use the repository's documented migration workflow, review the generated SQL, ap
 - TURN is optional and not currently configured. STUN-only WebRTC can be unreliable on some networks.
 - Realtime WebRTC is a peer mesh; the current room capacity remains small (the room UI currently caps the boardroom at eight participants).
 - Meeting file cleanup/retention automation is not yet configured.
-- Live Paystack transactions remain disabled until the secret and merchant USD eligibility are confirmed.
+- Live Paystack transactions remain disabled; Host Meeting accepts test keys only until a separately approved go-live change. USD merchant eligibility must still be confirmed in the Paystack dashboard.
