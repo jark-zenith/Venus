@@ -1,4 +1,5 @@
 import { randomBytes, scryptSync, timingSafeEqual, createHmac, randomInt } from "node:crypto";
+import { PAYMENTS_UNAVAILABLE } from "./billing.mjs";
 
 const CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz"; // no i, l, o
 export const ROOM_IDS_PATTERN = /^[a-z0-9-]{2,48}$/;
@@ -68,7 +69,7 @@ export function validateCreate(input) {
   };
 }
 
-export function createMeetingService({ store, secret, publicUrl, ttlDays = 30, now = () => Date.now() }) {
+export function createMeetingService({ store, secret, publicUrl, ttlDays = 30, now = () => Date.now(), payments = null, billingRequired = false }) {
   const meetings = store.data.meetings;
 
   function purge() {
@@ -81,15 +82,25 @@ export function createMeetingService({ store, secret, publicUrl, ttlDays = 30, n
   function create(input) {
     purge();
     const v = validateCreate(input);
-    if (v.error) return v;
+    if (v.error) return { status: 400, error: v.error };
     let code;
     do code = generateCode(); while (meetings[code]);
+    let billing = { plan: "none", hours: null, amountUsd: 0, intentId: null, endsAt: null };
+    if (input?.billing && payments) {
+      const paid = payments.consume(input.billing, code);
+      if (paid.error) return { status: paid.status, error: paid.error };
+      billing = paid.billing;
+    } else if (billingRequired) {
+      const paymentsOn = Boolean(payments) && payments.mode !== "disabled";
+      return { status: 402, error: paymentsOn ? "Choose a plan and pay before creating a meeting." : PAYMENTS_UNAVAILABLE };
+    }
     const hostKey = b64u(randomBytes(24));
     const { password, ...settings } = v.value;
     meetings[code] = {
       code, ...settings,
       passwordHash: hashSecret(password),
       hostKeyHash: hashSecret(hostKey),
+      billing,
       createdAt: now(), startedAt: null, endedAt: null,
     };
     store.save();
@@ -100,15 +111,21 @@ export function createMeetingService({ store, secret, publicUrl, ttlDays = 30, n
 
   /** What anyone holding the link may see (no secrets). */
   function publicView(m) {
+    const b = m.billing ?? { plan: "none", hours: null, amountUsd: 0, endsAt: null };
     return { code: m.code, title: m.title, roomId: m.roomId, atmosphere: m.atmosphere, appearance: m.appearance, branding: m.branding,
-      capacity: m.capacity, lobby: m.lobby, entry: m.entry, inPerson: m.inPerson, createdAt: m.createdAt, startedAt: m.startedAt, endedAt: m.endedAt };
+      capacity: m.capacity, lobby: m.lobby, entry: m.entry, inPerson: m.inPerson, createdAt: m.createdAt, startedAt: m.startedAt, endedAt: m.endedAt,
+      billing: { plan: b.plan, hours: b.hours, amountUsd: b.amountUsd, endsAt: b.endsAt ?? null } };
   }
+
+  /** A prepaid window ends at a fixed time once the meeting has started. */
+  const prepaidOver = (m) => Boolean(m.billing?.endsAt && now() > m.billing.endsAt);
 
   /** Exchanges a password (guest) or host key (host) for a short-lived signed access token. */
   function access(code, { password, hostKey }) {
     const m = get(code);
     if (!m) return { status: 404, error: "That meeting could not be found. Check the link or code." };
     if (m.endedAt) return { status: 410, error: "This meeting has ended." };
+    if (prepaidOver(m)) return { status: 410, error: "The prepaid time for this meeting has ended." };
     let role = null;
     if (hostKey) role = verifySecret(String(hostKey), m.hostKeyHash) ? "host" : null;
     else if (password) role = verifySecret(String(password), m.passwordHash) ? "guest" : null;
@@ -121,11 +138,18 @@ export function createMeetingService({ store, secret, publicUrl, ttlDays = 30, n
     const p = verifyToken(token, secret);
     if (!p) return null;
     const m = get(p.c);
-    if (!m || m.endedAt) return null;
+    if (!m || m.endedAt || prepaidOver(m)) return null;
     return { meeting: m, role: p.r };
   }
 
-  function markStarted(code) { const m = get(code); if (m && !m.startedAt) { m.startedAt = now(); store.save(); } }
+  function markStarted(code) {
+    const m = get(code);
+    if (m && !m.startedAt) {
+      m.startedAt = now();
+      if (m.billing?.plan === "prepaid") m.billing.endsAt = m.startedAt + m.billing.hours * 3600000;
+      store.save();
+    }
+  }
   function end(code) { const m = get(code); if (m) { m.endedAt = now(); store.save(); } }
 
   return { create, get, publicView, access, verify, markStarted, end, purge };

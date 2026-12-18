@@ -49,4 +49,8 @@ export const config = {
   meetingTtlDays: Number(process.env.VENUSHQ_MEETING_TTL_DAYS || 30),
   iceServers: iceServers(),
   turnConfigured: Boolean(process.env.VENUSHQ_TURN_URLS),
+  // Payments: "disabled" (default), "mock" (development only) or a real provider once implemented.
+  paymentsMode: process.env.PAYMENTS_MODE || "disabled",
+  // New meetings must carry a paid plan. Set PAYMENTS_REQUIRED=0 only for local experiments.
+  paymentsRequired: process.env.PAYMENTS_REQUIRED !== "0",
 };

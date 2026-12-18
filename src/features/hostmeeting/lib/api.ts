@@ -1,12 +1,17 @@
 export interface MeetingPublic {
   code: string; title: string; roomId: string; atmosphere: "morning" | "golden" | "night"; appearance: string; branding: string;
   capacity: number; lobby: boolean; entry: "individual" | "together"; inPerson: boolean; createdAt: number; startedAt: number | null; endedAt: number | null;
+  billing: MeetingBilling;
 }
+export interface MeetingBilling { plan: "prepaid" | "metered" | "none"; hours: number | null; amountUsd: number; endsAt: number | null; }
+export interface PaymentIntent { intentId: string; plan: "prepaid" | "metered"; hours: number | null; amountUsd: number; status: "requires_payment" | "paid"; provider: "none" | "mock"; }
+export interface PaymentsConfig { mode: "disabled" | "mock" | string; usdPerHour: number; maxPrepaidHours: number; }
 export interface CreateMeetingInput {
   title: string; roomId: string; password: string; capacity: number; atmosphere: string; appearance: string; branding: string;
   lobby: boolean; entry: "individual" | "together"; inPerson: boolean;
+  billing?: { plan: "prepaid" | "metered"; hours?: number; intentId: string };
 }
-export interface ServerConfig { publicUrl: string; iceServers: RTCIceServer[]; turnConfigured: boolean; maxUploadMb: number; }
+export interface ServerConfig { publicUrl: string; iceServers: RTCIceServer[]; turnConfigured: boolean; maxUploadMb: number; payments: PaymentsConfig; }
 
 export class ApiError extends Error { constructor(message: string, public status: number) { super(message); } }
 
@@ -23,6 +28,8 @@ export const api = {
   config: () => call<ServerConfig>("/api/config"),
   create: (input: CreateMeetingInput) => post<{ meeting: MeetingPublic; hostKey: string; url: string }>("/api/meetings", input),
   get: (code: string) => call<{ meeting: MeetingPublic; url: string }>(`/api/meetings/${encodeURIComponent(code)}`),
+  /** Creates a payment intent. Rejects with ApiError status 402 while payments are not connected. */
+  paymentIntent: (body: { plan: "prepaid" | "metered"; hours?: number; title?: string }) => post<PaymentIntent>("/api/payments/intents", body),
   access: (code: string, cred: { password?: string; hostKey?: string }) => post<{ token: string; role: "host" | "guest"; meeting: MeetingPublic }>(`/api/meetings/${encodeURIComponent(code)}/access`, cred),
   upload: (code: string, token: string, file: File) => call<{ fileId: string }>(`/api/meetings/${encodeURIComponent(code)}/files`, { method: "POST", headers: { "content-type": file.type, authorization: `Bearer ${token}`, "x-file-name": encodeURIComponent(file.name) }, body: file }),
   fileUrl: (fileId: string, token: string) => `/api/files/${encodeURIComponent(fileId)}?token=${encodeURIComponent(token)}`,

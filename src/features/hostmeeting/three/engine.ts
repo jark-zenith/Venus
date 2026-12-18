@@ -95,6 +95,9 @@ export class Stage {
     if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
   };
 
+  /** True once dispose() has run. Async setup code checks this before touching the stage. */
+  get isDisposed() { return this.disposed; }
+
   dispose() {
     this.disposed = true;
     this.onContextLost = () => {};

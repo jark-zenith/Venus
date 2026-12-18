@@ -6,15 +6,27 @@ import { prefersReducedMotion } from "../lib/prefs";
 export interface ViewTarget { pos: THREE.Vector3; look: THREE.Vector3; }
 
 /** Orbit controls (drag/scroll/pinch) plus smooth camera flights between named viewpoints. */
-export function createRig(camera: THREE.PerspectiveCamera, dom: HTMLElement, opts: { minDistance?: number; maxDistance?: number; bounds?: THREE.Box3 } = {}) {
+export interface RigOptions {
+  minDistance?: number;
+  maxDistance?: number;
+  bounds?: THREE.Box3;
+  /** Orbit around a fixed point: no panning and no zoom-to-cursor, so the target never drifts. */
+  fixedTarget?: boolean;
+  minPolarAngle?: number;
+  maxPolarAngle?: number;
+}
+
+export function createRig(camera: THREE.PerspectiveCamera, dom: HTMLElement, opts: RigOptions = {}) {
   const controls = new OrbitControls(camera, dom);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.minDistance = opts.minDistance ?? 0.4;
   controls.maxDistance = opts.maxDistance ?? 30;
-  controls.maxPolarAngle = Math.PI * 0.62;
+  controls.minPolarAngle = opts.minPolarAngle ?? 0;
+  controls.maxPolarAngle = opts.maxPolarAngle ?? Math.PI * 0.62;
   controls.screenSpacePanning = true;
-  controls.zoomToCursor = true;
+  controls.zoomToCursor = !opts.fixedTarget;
+  controls.enablePan = !opts.fixedTarget;
   let flight: { from: ViewTarget; to: ViewTarget; t: number; dur: number } | null = null;
   const tmp = new THREE.Vector3();
 

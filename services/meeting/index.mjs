@@ -8,12 +8,17 @@ import { config } from "./config.mjs";
 import { createStore } from "./store.mjs";
 import { createMeetingService } from "./meetings.mjs";
 import { createRealtime } from "./realtime.mjs";
+import { createPayments } from "./billing.mjs";
 
 export function createApp(opts = {}) {
   const cfg = { ...config, ...opts };
   const store = createStore(cfg.persist === false ? null : cfg.dataDir);
   store.data.files ??= {};
-  const meetings = createMeetingService({ store, secret: cfg.secret, publicUrl: cfg.publicUrl, ttlDays: cfg.meetingTtlDays });
+  const payments = createPayments({ store, mode: cfg.paymentsMode ?? "disabled" });
+  const meetings = createMeetingService({
+    store, secret: cfg.secret, publicUrl: cfg.publicUrl, ttlDays: cfg.meetingTtlDays,
+    payments, billingRequired: cfg.paymentsRequired ?? true,
+  });
   const realtime = createRealtime({ meetings, store });
   const uploadDir = join(cfg.dataDir, "uploads");
   mkdirSync(uploadDir, { recursive: true });
@@ -45,15 +50,20 @@ export function createApp(opts = {}) {
   async function api(req, res, url) {
     const parts = url.pathname.split("/").filter(Boolean); // ["api", ...]
     if (req.method === "GET" && parts[1] === "config") {
-      return json(res, 200, { publicUrl: cfg.publicUrl, iceServers: cfg.iceServers, turnConfigured: cfg.turnConfigured, maxUploadMb: Math.round(cfg.maxUploadBytes / 1048576) });
+      return json(res, 200, { publicUrl: cfg.publicUrl, iceServers: cfg.iceServers, turnConfigured: cfg.turnConfigured, maxUploadMb: Math.round(cfg.maxUploadBytes / 1048576), payments: payments.publicConfig() });
     }
     if (req.method === "GET" && parts[1] === "health") return json(res, 200, { ok: true });
+    if (req.method === "POST" && parts[1] === "payments" && parts[2] === "intents") {
+      if (limited(`intent:${ip(req)}`, 20, 3600000)) return json(res, 429, { error: "Too many payment attempts. Please try later." });
+      const out = payments.createIntent(await readJson(req));
+      return out.error ? json(res, out.status, { error: out.error }) : json(res, out.status, out.intent);
+    }
     if (parts[1] === "meetings") {
       const code = parts[2];
       if (req.method === "POST" && !code) {
         if (limited(`create:${ip(req)}`, 30, 3600000)) return json(res, 429, { error: "Too many meetings created from this connection. Please try later." });
         const out = meetings.create(await readJson(req));
-        return out.error ? json(res, 400, { error: out.error }) : json(res, 201, out);
+        return out.error ? json(res, out.status ?? 400, { error: out.error }) : json(res, 201, out);
       }
       if (req.method === "GET" && code && !parts[3]) {
         const m = meetings.get(code);

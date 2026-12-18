@@ -4,23 +4,24 @@ import "../styles.css";
 import { useStage } from "../components/useStage";
 import { Fallback3D } from "../components/Fallback3D";
 import { Link, navigate } from "../lib/router";
-import { introSeen, markIntroSeen, prefersReducedMotion } from "../lib/prefs";
+import { markIntroSeen, prefersReducedMotion } from "../lib/prefs";
 import { config } from "../lib/config";
 import { loadCity, buildCity } from "../three/city/CityScene";
 import { createVenusTower } from "../three/city/VenusTower";
 import { buildJourney, type Chapter } from "../three/city/cinematic";
 import { createOutdoorLighting, pickAtmosphereForNow, PRESETS, type Atmosphere } from "../three/atmosphere";
-import { buildRoom, type BuiltRoom } from "../three/rooms/RoomBuilder";
 import { createRig } from "../three/rig";
-import { MEETING_ROOM } from "../data/rooms";
 
 /**
- * Host a meeting: the Nairobi arrival over the city, the Venus Tower entrance, and then the one
- * meeting room. Ported from VenusHQ's HomePage; explore, walk, Uber, Gemma and the other rooms
- * are not part of this flow.
+ * Host a meeting: the Nairobi arrival over the city, then the Venus Tower entrance.
+ * Visitors can look at the city but cannot enter the building yet. Hosting starts from
+ * the entrance with "Host a meeting", which opens the plan and payment step.
+ *
+ * Camera limits: the camera orbits a fixed point on the tower, cannot pan, cannot zoom
+ * closer than the tower or farther than the city, and cannot go below street level.
  */
 
-type Phase = "loading" | "intro" | "hold" | "room";
+type Phase = "loading" | "intro" | "hold";
 
 const LABELS: [RegExp, string, number?][] = [
   [/^Kenyatta International/, "KICC"],
@@ -33,23 +34,22 @@ const LABELS: [RegExp, string, number?][] = [
   [/^GTC office Tower$/, "GTC · Westlands"],
 ];
 
-function disposeGroup(group: THREE.Object3D) {
-  group.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    mesh.geometry?.dispose();
-    const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
-    for (const m of mats) {
-      for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
-      m.dispose();
-    }
-  });
-}
+/** Lowest height the camera may reach: keeps it above the street and the ground plane. */
+const CAMERA_FLOOR_Y = 24;
+/** Closest and farthest the camera may sit from the tower's fixed orbit point. */
+const ORBIT_MIN = 120;
+const ORBIT_MAX = 1400;
+
+type Controller = {
+  skip: () => void;
+  replay: () => void;
+  setAtmo: (a: Atmosphere) => void;
+};
 
 export default function HostMeetingPage() {
   const [progress, setProgress] = useState(0);
   const [phase, setPhase] = useState<Phase>("loading");
   const [chapter, setChapter] = useState<Chapter | null>(null);
-  const [fade, setFade] = useState(false);
   const [atmo, setAtmo] = useState<Atmosphere>(() => pickAtmosphereForNow());
   const [attribution, setAttribution] = useState("");
   const [showLabels, setShowLabels] = useState(true);
@@ -58,17 +58,21 @@ export default function HostMeetingPage() {
   const atmoRef = useRef(atmo);
   atmoRef.current = atmo;
   const labelsRef = useRef<HTMLDivElement>(null);
-  const ctl = useRef<{ enterRoom: () => void; leaveRoom: () => void; replay: () => void; skip: () => void; setAtmo: (a: Atmosphere) => void } | null>(null);
+  const ctl = useRef<Controller | null>(null);
 
   const { ref, error } = useStage(
     async (stage) => {
       const data = await loadCity((f) => setProgress(f * 0.7));
+      // React StrictMode and fast navigation can dispose this stage while the city is loading.
+      // A disposed stage must not register handlers, or the buttons would drive a dead scene.
+      if (stage.isDisposed) return;
       setAttribution(data.attribution);
+
       const lighting = createOutdoorLighting(stage.scene, stage.profile);
       const city = buildCity(data, stage.profile);
       setProgress(0.85);
       const tower = createVenusTower({ shadows: stage.profile.shadows });
-      // Venus Tower sits at its Upper Hill site with the entrance facing the CBD.
+      // The tower sits at its Upper Hill site, entrance facing the CBD.
       const site = new THREE.Vector3(data.venus.x, 0, data.venus.z);
       tower.group.position.copy(site);
       tower.group.rotation.y = Math.atan2(-site.x, -site.z);
@@ -78,15 +82,13 @@ export default function HostMeetingPage() {
 
       let mode: Phase = "loading";
       let night = 0;
-      const setMode = (m: Phase) => { mode = m; setPhase(m); };
-      const outdoorVisible = () => mode !== "room";
+      const setMode = (m: Phase) => {
+        mode = m;
+        setPhase(m);
+      };
       const applyAtmo = (a: Atmosphere) => {
         night = lighting.apply(a, stage.renderer, site).night;
         city.setNight(night);
-        const outdoor = outdoorVisible();
-        lighting.sky.visible = outdoor && a !== "night";
-        lighting.sun.visible = outdoor;
-        lighting.hemi.visible = outdoor;
       };
       applyAtmo(atmoRef.current);
 
@@ -94,6 +96,14 @@ export default function HostMeetingPage() {
       const holdPos = new THREE.Vector3();
       const holdLook = new THREE.Vector3();
       journey.sample(journey.duration, holdPos, holdLook);
+
+      // Fixed orbit point: the middle of the tower, so orbiting and zooming always pivot on the building.
+      const orbitTarget = site.clone().setY(70);
+
+      // Camera bounds: the city footprint, never below the floor, never above the sky limit.
+      const cityBox = new THREE.Box3().setFromObject(city.group);
+      cityBox.min.y = CAMERA_FLOOR_Y;
+      cityBox.max.y = 1400;
 
       // Floating landmark labels, projected each frame (DOM written directly for speed).
       const labelPts: { name: string; p: THREE.Vector3; el?: HTMLDivElement }[] = [];
@@ -103,9 +113,13 @@ export default function HostMeetingPage() {
       }
       const uhuru = data.parks.find((x) => x.n === "Uhuru Park");
       if (uhuru) {
-        let x = 0, z = 0;
+        let x = 0,
+          z = 0;
         const n = uhuru.p.length / 2;
-        for (let i = 0; i < n; i++) { x += uhuru.p[2 * i]; z += uhuru.p[2 * i + 1]; }
+        for (let i = 0; i < n; i++) {
+          x += uhuru.p[2 * i];
+          z += uhuru.p[2 * i + 1];
+        }
         labelPts.push({ name: "Uhuru Park", p: new THREE.Vector3(x / n, 12, z / n) });
       }
       labelPts.push({ name: "Venus Tower", p: site.clone().setY(380) });
@@ -114,7 +128,8 @@ export default function HostMeetingPage() {
         host.innerHTML = "";
         for (const l of labelPts) {
           const el = document.createElement("div");
-          el.className = "absolute left-0 top-0 whitespace-nowrap rounded-full border border-white/20 bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm will-change-transform";
+          el.className =
+            "absolute left-0 top-0 whitespace-nowrap rounded-full border border-white/20 bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm will-change-transform";
           el.textContent = l.name;
           el.style.display = "none";
           host.appendChild(el);
@@ -123,11 +138,15 @@ export default function HostMeetingPage() {
       }
       const proj = new THREE.Vector3();
       const updateLabels = () => {
-        const w = stage.container.clientWidth, h = stage.container.clientHeight;
-        const show = showLabelsRef.current && mode !== "room" && mode !== "loading";
+        const w = stage.container.clientWidth,
+          h = stage.container.clientHeight;
+        const show = showLabelsRef.current && (mode === "hold" || mode === "intro");
         for (const l of labelPts) {
           if (!l.el) continue;
-          if (!show) { l.el.style.display = "none"; continue; }
+          if (!show) {
+            l.el.style.display = "none";
+            continue;
+          }
           const dist = stage.camera.position.distanceTo(l.p);
           proj.copy(l.p).project(stage.camera);
           const visible = proj.z < 1 && Math.abs(proj.x) < 1.05 && Math.abs(proj.y) < 1.05 && dist < 3200;
@@ -139,75 +158,48 @@ export default function HostMeetingPage() {
         }
       };
 
-      // One orbit rig is shared by the city hold view and the meeting room.
-      const rig = createRig(stage.camera, stage.renderer.domElement, { minDistance: 20, maxDistance: 3000 });
-      rig.controls.autoRotate = !prefersReducedMotion();
+      const holdDistance = holdPos.distanceTo(orbitTarget);
+      const rig = createRig(stage.camera, stage.renderer.domElement, {
+        fixedTarget: true,
+        minDistance: ORBIT_MIN,
+        maxDistance: Math.max(ORBIT_MAX, holdDistance * 1.2),
+        minPolarAngle: 0.2,
+        maxPolarAngle: 1.42,
+        bounds: cityBox,
+      });
       rig.controls.autoRotateSpeed = 0.25;
-      rig.controls.target.copy(holdLook);
+      rig.controls.target.copy(orbitTarget);
 
-      let room: BuiltRoom | null = null;
-      let busy = false;
-      let time = 0;
-      let lastChapter = -1;
       const p = new THREE.Vector3();
       const l = new THREE.Vector3();
+      let time = 0;
+      let lastChapter = -1;
 
       const enterHold = () => {
         setMode("hold");
+        setChapter(null);
+        rig.controls.enabled = true;
         rig.controls.autoRotate = !prefersReducedMotion();
+        rig.controls.target.copy(orbitTarget);
         stage.camera.position.copy(holdPos);
-        rig.controls.minDistance = 20;
-        rig.controls.maxDistance = 3000;
-        rig.controls.target.copy(holdLook);
         rig.controls.update();
       };
 
-      const enterRoom = () => {
-        if (busy || mode === "room") return;
-        busy = true;
-        setFade(true);
-        window.setTimeout(() => {
-          city.group.visible = false;
-          tower.group.visible = false;
-          const built = buildRoom(MEETING_ROOM, atmoRef.current, { shadows: stage.profile.shadows, title: MEETING_ROOM.name });
-          room = built;
-          stage.scene.add(built.group);
-          stage.scene.background = new THREE.Color("#0b0e13");
-          applyAtmo(atmoRef.current);
-          setMode("room");
-          rig.controls.autoRotate = false;
-          rig.controls.minDistance = 1;
-          rig.controls.maxDistance = 16;
-          // Enter from outside the room, then settle into the overview position.
-          const start = built.views.overview.pos.clone().multiplyScalar(1.9);
-          stage.camera.position.copy(start);
-          rig.controls.target.copy(built.views.overview.look);
-          rig.flyTo(built.views.overview, 3.6);
-          window.setTimeout(() => { busy = false; setFade(false); }, 700);
-        }, 900);
-      };
-
-      const leaveRoom = () => {
-        if (!room || busy) return;
-        busy = true;
-        setFade(true);
-        window.setTimeout(() => {
-          const r = room!;
-          room = null;
-          stage.scene.remove(r.group);
-          disposeGroup(r.group);
-          city.group.visible = true;
-          tower.group.visible = true;
-          stage.scene.background = null;
-          applyAtmo(atmoRef.current);
-          enterHold();
-          busy = false;
-          setFade(false);
-        }, 700);
+      const startIntro = () => {
+        time = 0;
+        lastChapter = -1;
+        setChapter(null);
+        rig.controls.enabled = false;
+        rig.controls.autoRotate = false;
+        journey.sample(0, p, l);
+        stage.camera.position.copy(p);
+        stage.camera.lookAt(l);
+        setMode("intro");
       };
 
       stage.onFrame((dt) => {
-        if (mode !== "room") { city.update(dt); tower.update(dt, night); }
+        city.update(dt);
+        tower.update(dt, night);
         if (mode === "intro") {
           time += dt;
           journey.sample(time, p, l);
@@ -215,63 +207,68 @@ export default function HostMeetingPage() {
           stage.camera.lookAt(l);
           let idx = -1;
           for (let i = 0; i < journey.chapters.length; i++) if (journey.chapters[i].at <= time) idx = i;
-          if (idx !== lastChapter) { lastChapter = idx; setChapter(journey.chapters[idx]); }
+          if (idx !== lastChapter) {
+            lastChapter = idx;
+            setChapter(idx >= 0 ? journey.chapters[idx] : null);
+          }
           if (time >= journey.duration) {
             markIntroSeen();
             enterHold();
           }
-        } else if (mode === "hold" || mode === "room") {
+        } else if (mode === "hold") {
           rig.update(dt);
         }
         updateLabels();
       });
 
-      ctl.current = {
-        enterRoom,
-        leaveRoom,
-        skip: () => { markIntroSeen(); enterRoom(); },
+      // Dev-only hook so browser tests can read the camera and orbit limits.
+      if (import.meta.env.DEV) (window as unknown as { __hostMeeting?: unknown }).__hostMeeting = { camera: stage.camera, controls: rig.controls, floorY: CAMERA_FLOOR_Y, orbitMin: ORBIT_MIN };
+
+      const myController: Controller = {
+        skip: () => {
+          markIntroSeen();
+          enterHold();
+        },
         replay: () => {
           if (mode !== "hold") return;
-          time = 0;
-          lastChapter = -1;
-          setChapter(null);
-          journey.sample(0, p, l);
-          stage.camera.position.copy(p);
-          setMode("intro");
+          startIntro();
         },
-        setAtmo: (a) => { if (mode !== "room") applyAtmo(a); },
+        setAtmo: (a) => applyAtmo(a),
       };
+      ctl.current = myController;
 
       setProgress(1);
-      if (introSeen() || prefersReducedMotion()) {
+      if (prefersReducedMotion()) {
         enterHold();
       } else {
-        time = 0;
-        lastChapter = -1;
-        setMode("intro");
+        startIntro();
       }
 
       return () => {
-        ctl.current = null;
+        if (ctl.current === myController) ctl.current = null;
         rig.dispose();
-        if (room) { stage.scene.remove(room.group); disposeGroup(room.group); }
       };
     },
     [],
     { quality: "high" },
   );
 
-  useEffect(() => { ctl.current?.setAtmo(atmo); }, [atmo]);
+  useEffect(() => {
+    ctl.current?.setAtmo(atmo);
+  }, [atmo]);
 
-  const inCity = phase === "intro" || phase === "hold";
+  const outdoor = phase === "intro" || phase === "hold";
 
   return (
-    <div className="vhq-root relative w-full overflow-hidden bg-[#070b14] text-[#f6f8fb]" style={{ height: "calc(100svh - 68px)", minHeight: 560 }}>
-      <div ref={ref} className="absolute inset-0" aria-label="3D view of Nairobi, the Venus Tower and the meeting room" role="img" />
+    <div
+      className="vhq-root relative w-full overflow-hidden bg-[#070b14] text-[#f6f8fb]"
+      style={{ height: "calc(100svh - 68px)", minHeight: 560 }}
+    >
+      <div ref={ref} className="absolute inset-0" aria-label="3D view of Nairobi and the Venus Tower" role="img" />
       <div ref={labelsRef} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden />
       {error && <Fallback3D message={error} title="Venus Tower, Nairobi" />}
 
-      {/* Cinematic letterbox and captions */}
+      {/* Cinematic letterbox and captions while the arrival plays */}
       {phase === "intro" && (
         <>
           <div className="pointer-events-none absolute inset-x-0 top-0 h-[7vh] bg-black/85" />
@@ -283,52 +280,47 @@ export default function HostMeetingPage() {
             </div>
           )}
           <div className="absolute right-4 top-[calc(7vh+12px)] flex gap-2 md:right-8">
-            <button className="btn-ghost" onClick={() => ctl.current?.skip()}>Skip intro</button>
-            <button className="btn-primary" onClick={() => ctl.current?.enterRoom()}>Enter the meeting room</button>
+            <button className="btn-ghost" onClick={() => ctl.current?.skip()}>
+              Skip intro
+            </button>
+            <Link to="/host-meeting/new" className="btn-primary">
+              Host a meeting
+            </Link>
           </div>
         </>
       )}
 
-      {/* Entrance hold: the tower at the end of the arrival */}
+      {/* Tower entrance: where hosting starts */}
       {phase === "hold" && (
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#070b14]/90 via-[#070b14]/40 to-transparent">
           <div className="pointer-events-auto fade-in flex h-full max-w-xl flex-col justify-center px-6 md:px-14">
             <p className="eyebrow">Upper Hill · Nairobi, Kenya</p>
             <h1 className="display mt-4 text-4xl leading-[1.05] md:text-5xl">
-              Host your meeting in the Venus Tower.
+              Host your meeting from the Venus Tower.
               <br />
-              <span className="text-brand">One room, a real conversation.</span>
+              <span className="text-brand">Pay only for the time you use.</span>
             </h1>
             <p className="mt-5 max-w-md text-[#98a3b6]">
-              You are at the Venus Tower entrance. Step inside to reach the meeting room, then create a meeting with its own invite code and host key.
+              Hosting costs $5 USD per hour. Choose a prepaid duration or pay as you go, then share an invite code with your guests. The
+              building interior is not open yet.
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <button className="btn-primary" onClick={() => ctl.current?.enterRoom()}>Enter the meeting room</button>
-              <Link to="/host-meeting/join" className="btn-ghost">Join with a code</Link>
-              <button className="btn-ghost" onClick={() => ctl.current?.replay()}>▶ Replay the arrival</button>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <Link to="/host-meeting/new" className="btn-primary">
+                Host a meeting
+              </Link>
+              <Link to="/host-meeting/join" className="btn-ghost">
+                Join with a code
+              </Link>
+              <button className="btn-ghost" onClick={() => ctl.current?.replay()}>
+                ▶ Replay the arrival
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Meeting room: the actions that come after entering */}
-      {phase === "room" && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-3 p-4 md:p-6">
-          <div className="pointer-events-auto panel max-w-sm px-4 py-3">
-            <p className="eyebrow">Venus Tower · Meeting room</p>
-            <p className="display mt-1 text-lg">{MEETING_ROOM.name}</p>
-            <p className="mt-1 text-xs text-[#98a3b6]">{MEETING_ROOM.tagline}</p>
-          </div>
-          <div className="pointer-events-auto flex flex-wrap gap-2">
-            <button className="btn-ghost" onClick={() => ctl.current?.leaveRoom()}>Step back outside</button>
-            <Link to="/host-meeting/join" className="btn-ghost">Join with a code</Link>
-            <Link to="/host-meeting/new" className="btn-primary">Create a meeting</Link>
-          </div>
-        </div>
-      )}
-
-      {/* Atmosphere and landmarks controls, outdoors only */}
-      {inCity && !error && (
+      {/* Landmarks and time-of-day controls, outdoors only */}
+      {outdoor && !error && (
         <div className="absolute bottom-3 right-3 flex items-center gap-2 md:bottom-5 md:right-5">
           <button
             className={`panel px-3 py-2 text-xs ${showLabels ? "text-[#f6f8fb]" : "text-[#98a3b6]"}`}
@@ -352,8 +344,10 @@ export default function HostMeetingPage() {
           </div>
         </div>
       )}
-      {attribution && phase !== "room" && (
-        <p className="absolute bottom-1 left-2 text-[10px] text-white/50">{attribution} · Venus Tower is a fictional design for {config.companyName}</p>
+      {attribution && outdoor && (
+        <p className="absolute bottom-1 left-2 text-[10px] text-white/50">
+          {attribution} · Venus Tower is a fictional design for {config.companyName}
+        </p>
       )}
 
       {phase === "loading" && !error && (
@@ -366,17 +360,12 @@ export default function HostMeetingPage() {
             <div className="mt-5 h-[2px] w-full overflow-hidden rounded bg-[#232c3d]">
               <div className="h-full bg-[#1f6fff] transition-all" style={{ width: `${Math.round(progress * 100)}%` }} />
             </div>
-            <button className="mt-8 text-xs text-[#98a3b6] underline" onClick={() => navigate("/host-meeting/join")}>
-              Skip to joining a meeting
+            <button className="mt-8 text-xs text-[#98a3b6] underline" onClick={() => navigate("/host-meeting/new")}>
+              Skip to hosting a meeting
             </button>
           </div>
         </div>
       )}
-
-      <div
-        className={`pointer-events-none absolute inset-0 bg-black transition-opacity duration-700 ${fade ? "opacity-100" : "opacity-0"}`}
-        aria-hidden
-      />
     </div>
   );
 }

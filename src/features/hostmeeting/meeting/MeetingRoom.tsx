@@ -14,6 +14,7 @@ import { Fallback3D } from "../components/Fallback3D";
 import { CopyButton, invitationText } from "../components/Invitation";
 import { Link, navigate } from "../lib/router";
 import { VenusMark } from "../components/Brand";
+import { HostSpendTimer, NO_BILLING } from "../billing/HostSpendTimer";
 
 const REACTIONS = ["👍", "👏", "😂", "❤️", "🎉", "🤔", "🙌", "✅"];
 type Panel = "chat" | "people" | "attendance" | null;
@@ -249,6 +250,11 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
           {state.inPerson && <span className="chip" title="In-person mode: speakers are off on every device">In-person</span>}
         </div>
       </header>
+      {isHost && (
+        <div className="absolute right-3 top-3 z-20 md:right-5 md:top-5">
+          <HostSpendTimer code={meeting.code} initialBilling={meeting.billing ?? NO_BILLING} initialStartedAt={meeting.startedAt} />
+        </div>
+      )}
 
       {/* Camera tiles */}
       {camStreams.length > 0 && (

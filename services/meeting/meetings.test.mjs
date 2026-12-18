@@ -64,7 +64,8 @@ function client(port, token) {
 
 test("end-to-end: HTTP API, lobby, admission, chat, permissions, attendance, end", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "venushq-"));
-  const { server } = createApp({ dataDir, secret: SECRET, persist: false, publicUrl: "http://localhost:5173" });
+  // Legacy flow without billing; billing rules are covered in billing.test.mjs.
+  const { server } = createApp({ dataDir, secret: SECRET, persist: false, publicUrl: "http://localhost:5173", paymentsRequired: false });
   await new Promise((ok) => server.listen(0, ok));
   const port = server.address().port;
   const api = (path, body) => fetch(`http://127.0.0.1:${port}${path}`, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}).then(async (r) => ({ status: r.status, body: await r.json() }));

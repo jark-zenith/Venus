@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Page, Breadcrumb } from "../components/Frame";
 import { navigate } from "../lib/router";
 import { roomById, ROOMS, floorLabel } from "../data/rooms";
 import { generatePassword } from "../lib/password";
-import { api, type MeetingPublic } from "../lib/api";
+import { api, type MeetingPublic, type PaymentIntent, type PaymentsConfig } from "../lib/api";
+import { PaymentPrompt, PlanPicker, type PlanChoice } from "../billing/PaymentPanel";
+import { formatUsd, prepaidAmount, USD_PER_HOUR } from "../billing/pricing";
 import { addHistory, saveHostKey, saveHostPassword } from "../lib/prefs";
 import { InvitationCard, CopyButton } from "../components/Invitation";
 import { PRESETS, type Atmosphere } from "../three/atmosphere";
@@ -37,11 +39,29 @@ export default function CreateMeetingPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [created, setCreated] = useState<{ meeting: MeetingPublic; hostKey: string; password: string } | null>(null);
+  const [plan, setPlan] = useState<PlanChoice>({ plan: "prepaid", hours: 1 });
+  const [paymentsConfig, setPaymentsConfig] = useState<PaymentsConfig | null>(null);
+  const [paying, setPaying] = useState(false);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault(); setErr(null); setBusy(true);
+  useEffect(() => {
+    let live = true;
+    api.config().then((c) => { if (live) setPaymentsConfig(c.payments ?? null); }).catch(() => { if (live) setPaymentsConfig(null); });
+    return () => { live = false; };
+  }, []);
+
+  /** The form opens the payment prompt first. The meeting is only created after a paid intent. */
+  const submit = (e: FormEvent) => {
+    e.preventDefault(); setErr(null);
+    setPaying(true);
+  };
+
+  const createAfterPayment = async (intent: PaymentIntent) => {
+    setPaying(false); setBusy(true); setErr(null);
     try {
-      const out = await api.create({ title, roomId, password, capacity, atmosphere, appearance: room.style, branding, lobby, entry: together ? "together" : "individual", inPerson });
+      const out = await api.create({
+        title, roomId, password, capacity, atmosphere, appearance: room.style, branding, lobby, entry: together ? "together" : "individual", inPerson,
+        billing: plan.plan === "prepaid" ? { plan: "prepaid", hours: plan.hours, intentId: intent.intentId } : { plan: "metered", intentId: intent.intentId },
+      });
       saveHostKey(out.meeting.code, out.hostKey);
       saveHostPassword(out.meeting.code, password);
       addHistory({ code: out.meeting.code, title: out.meeting.title, roomId, role: "host", at: Date.now() });
@@ -77,6 +97,9 @@ export default function CreateMeetingPage() {
       <p className="eyebrow">VenusHQ meetings</p>
       <h1 className="display mt-2 text-3xl">Set up a meeting</h1>
       <p className="mt-2 text-[var(--hq-mist)]">{room.name} in the Venus Tower. Set a password, then share the invitation.</p>
+      {paying && (
+        <PaymentPrompt choice={plan} paymentsConfig={paymentsConfig} onPaid={createAfterPayment} onCancel={() => setPaying(false)} />
+      )}
       <form onSubmit={submit} className="mt-8 space-y-6">
         <div>
           <label className="label" htmlFor="title">Meeting title</label>
@@ -116,8 +139,14 @@ export default function CreateMeetingPage() {
           <Toggle checked={together} onChange={setTogether} label="Everyone walks in together" hint="Guests wait until you start the meeting. Off: people take a seat as they arrive." />
           <Toggle checked={inPerson} onChange={setInPerson} label="We are all in one room" hint="In-person mode: speakers start off on every device to prevent echo. You can change it during the meeting." />
         </div>
+        <PlanPicker value={plan} onChange={setPlan} />
         {err && <p role="alert" className="rounded-lg border border-[var(--hq-danger)]/50 bg-[var(--hq-danger)]/10 px-3 py-2 text-sm text-[var(--hq-danger)]">{err}</p>}
-        <button className="btn-primary w-full sm:w-auto" disabled={busy}>{busy ? "Creating…" : "Create meeting"}</button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="btn-primary w-full sm:w-auto" disabled={busy}>
+            {busy ? "Creating…" : plan.plan === "prepaid" ? `Continue to payment · ${formatUsd(prepaidAmount(plan.hours))}` : `Continue · ${formatUsd(USD_PER_HOUR)}/hour as you go`}
+          </button>
+          {paymentsConfig?.mode === "mock" && <span className="text-xs text-[var(--hq-mist)]">Test mode: no money is charged.</span>}
+        </div>
       </form>
     </Page>
   );
