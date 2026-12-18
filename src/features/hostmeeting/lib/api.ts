@@ -65,7 +65,7 @@ export const api = {
   create: (input: CreateMeetingInput) => call<{ meeting: MeetingPublic; hostKey: string; url: string }>("create", input as unknown as Record<string, unknown>),
   get: (code: string) => call<{ meeting: MeetingPublic; url: string }>("get", { code }),
   paymentIntent: (body: { plan: "prepaid" | "metered"; hours?: number; email: string }) =>
-    call<PaymentIntent>("payment-intent", body),
+    call<PaymentIntent>("payment-intent", { ...body, returnUrl: `${window.location.origin}${body.plan === "prepaid" ? "/host-meeting/new" : "/host-meeting"}` }),
   verifyPayment: (reference: string) => call<{ intentId: string; status: "paid"; reference: string }>("verify-payment", { reference }),
   access: async (code: string, cred: { password?: string; hostKey?: string }) => {
     const result = await call<{ participant: MeetingParticipant; role: "host" | "guest"; meeting: MeetingPublic; state: "waiting" | "admitted" }>("access", { code, ...cred });
