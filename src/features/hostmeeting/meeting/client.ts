@@ -78,7 +78,7 @@ export class MeetingClient {
       this.state.started = Boolean(this.state.meeting.startedAt);
       this.scheduleExpiry(this.state.meeting.billing.endsAt);
       this.state.phase = (participant as Participant & { state?: string }).state === "waiting"
-        ? { kind: "waiting", lobby: true, together: this.state.meeting.entry === "together", started: this.state.started, hostPresent: [...this.state.participants.values()].some((p) => p.role === "host") }
+        ? { kind: "waiting", lobby: true, together: this.state.meeting.entry === "together", started: this.state.started, hostPresent: false }
         : { kind: "in" };
       this.events = supabase.channel(`meeting:${this.state.meeting.id}:events`, { config: { private: true } });
       this.bindEvents(this.events);
