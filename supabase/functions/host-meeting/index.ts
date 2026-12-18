@@ -179,7 +179,6 @@ Deno.serve(async (req) => {
       if (error) throw error;
       if (!intent) return response({ error: "Payment reference not found." }, 404);
       if (intent.status === "paid" || intent.status === "consumed") return response({ intentId: intent.id, status: "paid", reference });
-      if (intent.expires_at && new Date(intent.expires_at).getTime() < Date.now()) return response({ error: "This payment session has expired." }, 410);
       const transaction = await verifyPaystack(reference);
       if (transaction.reference !== reference || transaction.status !== "success" ||
           transaction.amount !== Number(intent.amount_minor) || transaction.currency !== intent.currency) {
@@ -191,8 +190,11 @@ Deno.serve(async (req) => {
       }
       const { error: updateError } = await admin.from("host_meeting_payment_intents").update({
         status: "paid", gateway_transaction_id: String(transaction.id), gateway_response: clean(transaction.gateway_response, 180), verified_at: new Date().toISOString(),
-      }).eq("id", intent.id).eq("status", "pending");
+      }).eq("id", intent.id).in("status", ["pending", "failed"]);
       if (updateError) throw updateError;
+      const { data: latestIntent, error: latestError } = await admin.from("host_meeting_payment_intents").select("status").eq("id", intent.id).single();
+      if (latestError) throw latestError;
+      if (!["paid", "consumed"].includes(latestIntent.status)) return response({ error: "Payment needs manual review before the room can be created." }, 409);
       return response({ intentId: intent.id, status: "paid", reference });
     }
 
