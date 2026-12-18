@@ -176,7 +176,8 @@ export class MeetingClient {
         if (status === "SUBSCRIBED") {
           await this.presence?.track({
             id: this.participantId, name: this.identity.name, avatar: this.identity.avatar,
-            role: this.state.me?.role ?? "guest", joinedAt: Date.now(), ...this.mediaState,
+            role: this.state.me?.role ?? "guest", seat: this.state.me?.seat ?? 0, state: "admitted",
+            joinedAt: this.state.me?.joinedAt ?? Date.now(), ...this.mediaState,
           });
         }
       });
@@ -230,7 +231,8 @@ export class MeetingClient {
     if (message.t === "signal") void this.sendSignal("signal", { from: this.participantId, to: message.to, data: message.data });
     else if (message.t === "media") {
       this.mediaState = { mic: Boolean(message.mic), cam: Boolean(message.cam), screen: Boolean(message.screen), streams: message.streams ?? this.mediaState.streams };
-      void this.presence?.track({ id: this.participantId, name: this.identity.name, avatar: this.identity.avatar, role: this.state.me?.role ?? "guest", joinedAt: this.state.me?.joinedAt ?? Date.now(), ...this.mediaState });
+      void this.presence?.track({ id: this.participantId, name: this.identity.name, avatar: this.identity.avatar, role: this.state.me?.role ?? "guest",
+        seat: this.state.me?.seat ?? 0, state: "admitted", joinedAt: this.state.me?.joinedAt ?? Date.now(), ...this.mediaState });
       void this.sendSignal("media", { id: this.participantId, ...this.mediaState });
     } else if (message.t === "hand") void this.sendSignal("hand", { id: this.participantId, up: Boolean(message.up) });
     else if (message.t === "react") void this.sendSignal("react", { id: this.participantId, emoji: message.emoji });
