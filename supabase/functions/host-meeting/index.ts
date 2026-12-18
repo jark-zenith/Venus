@@ -203,45 +203,39 @@ Deno.serve(async (req) => {
       const capacity = Number(body.capacity ?? 8);
       const plan = (body.billing as any)?.plan;
       const intentId = clean((body.billing as any)?.intentId, 64);
+      const hours = plan === "prepaid" ? Number((body.billing as any)?.hours) : null;
       if (title.length < 2 || !/^[a-z0-9-]{2,48}$/.test(roomId) || password.length < 6 || password.length > 64 || !Number.isInteger(capacity) || capacity < 2 || capacity > 8) {
         return response({ error: "Check the meeting title, room, password and capacity." }, 400);
       }
       if (!["prepaid", "metered"].includes(plan) || !intentId) return response({ error: "A verified meeting payment plan is required." }, 402);
-      const { data: intent, error: intentError } = await admin.from("host_meeting_payment_intents").select("*").eq("id", intentId).eq("user_id", userId).maybeSingle();
-      if (intentError) throw intentError;
-      if (!intent || (plan === "prepaid" && intent.status !== "paid") || (plan === "metered" && intent.status !== "pending") || intent.meeting_id) {
-        return response({ error: "The payment is not valid for this meeting. Please check out again." }, 402);
+      if (plan === "prepaid" && (!Number.isInteger(hours) || hours! < 1 || hours! > MAX_PREPAID_HOURS)) {
+        return response({ error: "Choose a valid prepaid meeting duration." }, 400);
       }
-      if (intent.plan !== plan || (plan === "prepaid" && Number(intent.hours) !== Number((body.billing as any)?.hours))) return response({ error: "The payment does not match the selected plan." }, 400);
       const passwordHash = await hashSecret(password);
       const hostKey = base64url(randomBytes(32));
       const hostHash = await hashSecret(hostKey);
-      let code = generateCode();
+      const args = {
+        p_intent_id: intentId, p_user_id: userId, p_title: title, p_room_id: roomId,
+        p_password_salt: passwordHash.salt, p_password_hash: passwordHash.hash,
+        p_host_key_salt: hostHash.salt, p_host_key_hash: hostHash.hash,
+        p_capacity: capacity,
+        p_atmosphere: ["morning", "golden", "night"].includes(String(body.atmosphere)) ? body.atmosphere : "golden",
+        p_appearance: clean(body.appearance, 40) || "venus", p_branding: clean(body.branding, 60),
+        p_lobby: Boolean(body.lobby), p_entry: body.entry === "together" ? "together" : "individual",
+        p_in_person: Boolean(body.inPerson), p_plan: plan, p_hours: hours,
+      };
+      let meeting: any = null;
       for (let attempt = 0; attempt < 8; attempt++) {
-        const { data: exists } = await admin.from("host_meetings").select("id").eq("code", code).maybeSingle();
-        if (!exists) break;
-        code = generateCode();
+        const { data, error } = await admin.rpc("create_host_meeting", { ...args, p_code: generateCode() });
+        if (!error) { meeting = data; break; }
+        if (error.code === "23505" && attempt < 7) continue;
+        if (String(error.message ?? "").includes("payment intent") || String(error.message ?? "").includes("Prepaid") || String(error.message ?? "").includes("Metered")) {
+          return response({ error: "The payment intent is invalid, expired or already used. Please start again." }, 409);
+        }
+        throw error;
       }
-      const { data: meeting, error } = await admin.from("host_meetings").insert({
-        code, host_user_id: userId, title, room_id: roomId,
-        password_salt: passwordHash.salt, password_hash: passwordHash.hash,
-        host_key_salt: hostHash.salt, host_key_hash: hostHash.hash,
-        capacity, atmosphere: ["morning", "golden", "night"].includes(String(body.atmosphere)) ? body.atmosphere : "golden",
-        appearance: clean(body.appearance, 40) || "venus", branding: clean(body.branding, 60),
-        lobby: Boolean(body.lobby), entry: body.entry === "together" ? "together" : "individual",
-        in_person: Boolean(body.inPerson), billing_plan: plan, billing_hours: intent.hours,
-        billing_amount_minor: intent.amount_minor, billing_currency: intent.currency,
-      }).select("*").single();
-      if (error) throw error;
-      const { error: participantError } = await admin.from("host_meeting_participants").insert({
-        meeting_id: meeting.id, user_id: userId, role: "host", display_name: "Host", state: "admitted",
-      });
-      if (participantError) throw participantError;
-      const { error: consumeError } = await admin.from("host_meeting_payment_intents").update({
-        meeting_id: meeting.id, status: plan === "prepaid" ? "consumed" : "pending", consumed_at: plan === "prepaid" ? new Date().toISOString() : null,
-      }).eq("id", intent.id);
-      if (consumeError) throw consumeError;
-      return response({ meeting: publicMeeting(meeting), hostKey, url: APP_URL + "/host-meeting/meeting?code=" + encodeURIComponent(code) }, 201);
+      if (!meeting) throw new Error("A unique meeting code could not be generated. Please try again.");
+      return response({ meeting: publicMeeting(meeting), hostKey, url: APP_URL + "/host-meeting/meeting?code=" + encodeURIComponent(meeting.code) }, 201);
     }
 
     if (action === "access") {
