@@ -1,4 +1,4 @@
-import { corsHeaders, json, serviceClient, sha256, verifyPaystack } from "../_shared/quote-payments.ts";
+import { corsHeaders, json, paystackTestSecret, serviceClient, sha256, verifyPaystack } from "../_shared/quote-payments.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
