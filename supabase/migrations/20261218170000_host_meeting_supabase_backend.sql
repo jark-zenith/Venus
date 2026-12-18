@@ -73,6 +73,7 @@ create table public.host_meeting_participants (
   meeting_id uuid not null references public.host_meetings(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
   role text not null check (role in ('host', 'guest')),
+  seat integer not null default 0 check (seat >= 0),
   display_name text not null check (char_length(btrim(display_name)) between 1 and 40),
   avatar jsonb not null default '{}'::jsonb check (jsonb_typeof(avatar) = 'object'),
   state text not null default 'admitted' check (state in ('waiting', 'admitted', 'left', 'removed')),
