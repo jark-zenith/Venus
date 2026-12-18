@@ -15,6 +15,11 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // Meeting service (services/meeting): REST under /api and realtime WebSocket under /ws.
+    proxy: {
+      "/api": { target: "http://localhost:8787", changeOrigin: false },
+      "/ws": { target: "ws://localhost:8787", ws: true, changeOrigin: false },
+    },
   },
   preview: {
     port: 4173,

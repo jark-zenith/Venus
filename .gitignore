@@ -8,3 +8,5 @@ dist/
 .DS_Store
 supabase/.temp/
 supabase/.branches/
+services/meeting/data/
+services/meeting/.env
