@@ -96,7 +96,6 @@ for (const sourceFile of sourceFiles) {
   writeFileSync(destination, output, "utf8");
 }
 
-// Publish short public aliases for the two primary legal documents.
 const legalRouteAliases = [
   ["legal/privacy/index.html", "privacy/index.html"],
   ["legal/terms/index.html", "terms/index.html"],
@@ -111,13 +110,6 @@ for (const [sourcePath, aliasPath] of legalRouteAliases) {
 
 console.log("Prerendered " + sourceFiles.length + " Venus routes with extensionless URLs and short legal aliases.");
 
-// ---------------------------------------------------------------------------
-// React app routes (storefront, workspace, dashboards).
-// The production host serves dist/<route>/index.html and has no SPA fallback,
-// so every client-side route gets its own shell file. Content is rendered in
-// the browser; the shell carries the page metadata, the shared Supabase setup
-// (pinned, integrity-checked SDK + public config) and a no-JavaScript notice.
-// ---------------------------------------------------------------------------
 const appRoutes = JSON.parse(readFileSync(path.resolve("src/app/routes.json"), "utf8"));
 const supabaseOrigin = "https://xfaiafiftivdekhuqwnz.supabase.co";
 const appContentSecurityPolicy = [
@@ -139,7 +131,9 @@ function escapeHtml(value) {
 const legacyOutputs = new Set(sourceFiles.map((file) => publicPathFor(path.relative(sourceRoot, file))));
 
 for (const route of appRoutes) {
-  if (!/^\/[a-z0-9/-]+$/.test(route.path) || route.path.includes("//")) {
+  // The root path is a valid public route and maps to dist/index.html.
+  // All other routes must start with one slash and contain only safe path characters.
+  if (!(route.path === "/" || /^\/[a-z0-9/-]+$/.test(route.path)) || route.path.includes("//")) {
     throw new Error("Invalid React route path in src/app/routes.json: " + route.path);
   }
   if (legacyOutputs.has(route.path)) {
@@ -169,7 +163,7 @@ for (const route of appRoutes) {
     "<p>This part of Venus needs JavaScript. Please enable it, or browse our " +
     '<a href="/pages/digital-solutions">Digital Solutions</a> page and <a href="/pages/contact">contact us</a>.</p></div></noscript>';
   const output = '<!doctype html>\n<html lang="en"><head>' + head + '</head><body><div id="root"></div>' + noscript + applicationScript + "</body></html>\n";
-  const destination = path.join(outputRoot, route.path.slice(1), "index.html");
+  const destination = path.join(outputRoot, route.path === "/" ? "" : route.path.slice(1), "index.html");
   mkdirSync(path.dirname(destination), { recursive: true });
   writeFileSync(destination, output, "utf8");
 }
