@@ -261,15 +261,17 @@ Deno.serve(async (req) => {
       const { data: existingParticipant, error: existingError } = await admin.from("host_meeting_participants").select("id,state,seat")
         .eq("meeting_id", meeting.id).eq("user_id", userId).maybeSingle();
       if (existingError) throw existingError;
+      let seat = existingParticipant?.seat ?? 0;
       if (!existingParticipant) {
         const { count, error: countError } = await admin.from("host_meeting_participants").select("id", { count: "exact", head: true })
           .eq("meeting_id", meeting.id).in("state", ["waiting", "admitted"]);
         if (countError) throw countError;
         if ((count ?? 0) >= meeting.capacity) return response({ error: "This meeting has reached its participant capacity." }, 409);
+        seat = count ?? 0;
       }
       const state = role === "host" || (!meeting.lobby && meeting.entry !== "together") ? "admitted" : "waiting";
       const { data: participant, error: participantError } = await admin.from("host_meeting_participants").upsert({
-        meeting_id: meeting.id, user_id: userId, role, seat: existingParticipant?.seat ?? (role === "host" ? 0 : (await admin.from("host_meeting_participants").select("id", { count: "exact", head: true }).eq("meeting_id", meeting.id)).count ?? 1),
+        meeting_id: meeting.id, user_id: userId, role, seat,
         display_name: role === "host" ? "Host" : "Guest", state, left_at: null, last_seen_at: new Date().toISOString(),
       }, { onConflict: "meeting_id,user_id" }).select("*").single();
       if (participantError) throw participantError;
