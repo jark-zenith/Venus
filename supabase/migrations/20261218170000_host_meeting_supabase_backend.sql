@@ -170,6 +170,7 @@ revoke all on function private.is_host_meeting_participant(uuid) from public, an
 revoke all on function private.is_host_meeting_admitted(uuid) from public, anon;
 grant execute on function private.is_host_meeting_participant(uuid) to authenticated, service_role;
 grant execute on function private.is_host_meeting_admitted(uuid) to authenticated, service_role;
+grant usage on schema private to authenticated, service_role;
 
 alter table public.host_meetings enable row level security;
 alter table public.host_meeting_participants enable row level security;
@@ -242,6 +243,7 @@ create policy "Meeting members can upload into their meeting folder"
 do $$
 begin
   if to_regclass('realtime.messages') is not null then
+    execute 'grant select, insert on realtime.messages to authenticated, service_role';
     execute $policy$
       create policy "Admitted meeting members can receive room events"
       on realtime.messages for select to authenticated
