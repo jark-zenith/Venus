@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
   if (!intent) return new Response("Event received", { status: 200 });
   if (intent.status === "paid" || intent.status === "consumed") return new Response("Already reconciled", { status: 200 });
   if (event.event === "charge.failed") {
-    const { error: updateError } = await admin.from("host_meeting_payment_intents").update({ status: "failed", gateway_response: String(event.data?.gateway_response ?? "Paystack reported a failed charge").slice(0, 180) }).eq("id", intent.id).eq("status", "pending");
+    const { error: updateError } = await admin.from("host_meeting_payment_intents").update({ status: "failed", gateway_response: String(event.data?.gateway_response ?? "Paystack reported a failed charge").slice(0, 180) }).eq("id", intent.id).in("status", ["pending", "failed"]);
     return updateError ? new Response("Temporary processing failure", { status: 500 }) : new Response("Failure recorded", { status: 200 });
   }
   const res = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference), { headers: { authorization: "Bearer " + PAYSTACK_SECRET } });
