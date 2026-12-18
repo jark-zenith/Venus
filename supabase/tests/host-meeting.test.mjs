@@ -8,7 +8,6 @@ describe("Host Meeting Supabase schema and access controls", () => {
   let guest;
   let stranger;
   let meetingId;
-  let participantId;
 
   before(async () => {
     db = await createDatabase();
@@ -24,11 +23,11 @@ describe("Host Meeting Supabase schema and access controls", () => {
       [host],
     )).rows[0].id;
     await db.query("insert into realtime.messages (extension) values ('broadcast')");
-    participantId = (await db.query(
+    await db.query(
       `insert into public.host_meeting_participants (meeting_id, user_id, role, display_name, state)
-       values ($1, $2, 'host', 'Host', 'admitted') returning id`,
+       values ($1, $2, 'host', 'Host', 'admitted')`,
       [meetingId, host],
-    )).rows[0].id;
+    );
     await db.query(
       `insert into public.host_meeting_participants (meeting_id, user_id, role, display_name, state)
        values ($1, $2, 'guest', 'Guest', 'waiting')`,
@@ -66,15 +65,20 @@ describe("Host Meeting Supabase schema and access controls", () => {
   });
 
   it("authorizes private Realtime events only for meeting members", async () => {
-    const allowed = await rpc(db, guest, "select 1 from realtime.messages where set_config('realtime.topic', $1, false) = $1", [`meeting:${meetingId}:events`]);
+    const topic = `meeting:${meetingId}:events`;
+    await rpc(db, guest, "select set_config('realtime.topic', $1, false)", [topic]);
+    const allowed = await rpc(db, guest, "select id from realtime.messages");
     assert.equal(allowed.length, 1);
-    const blocked = await rpc(db, stranger, "select 1 from realtime.messages where set_config('realtime.topic', $1, false) = $1", [`meeting:${meetingId}:events`]);
+    await rpc(db, stranger, "select set_config('realtime.topic', $1, false)", [topic]);
+    const blocked = await rpc(db, stranger, "select id from realtime.messages");
     assert.equal(blocked.length, 0);
   });
 
   it("allows waiting guests to listen for admission but not join active media channels", async () => {
-    const events = await rpc(db, guest, "select 1 from realtime.messages where set_config('realtime.topic', $1, false) = $1", [`meeting:${meetingId}:events`]);
-    const signals = await rpc(db, guest, "select 1 from realtime.messages where set_config('realtime.topic', $1, false) = $1", [`meeting:${meetingId}:signals`]);
+    await rpc(db, guest, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:events`]);
+    const events = await rpc(db, guest, "select id from realtime.messages");
+    await rpc(db, guest, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:signals`]);
+    const signals = await rpc(db, guest, "select id from realtime.messages");
     assert.equal(events.length, 1);
     assert.equal(signals.length, 0);
   });
