@@ -14,7 +14,7 @@ export function PlanPicker({ value, onChange }: { value: PlanChoice; onChange: (
     `flex cursor-pointer flex-col gap-1 rounded-xl border p-4 transition ${active ? "border-[var(--hq-brand)] bg-[var(--hq-brand)]/5" : "border-[var(--hq-line)] hover:border-[var(--hq-mist)]/50"}`;
   return (
     <fieldset className="grid gap-3 sm:grid-cols-2">
-      <legend className="label mb-2">How will you pay? ${USD_PER_HOUR} USD per hour</legend>
+      <legend className="label mb-2">How will you pay? {formatUsd(USD_PER_HOUR)} per hour</legend>
       <label className={card(isPrepaid)}>
         <span className="flex items-center gap-2">
           <input type="radio" name="plan" className="accent-[var(--hq-brand)]" checked={isPrepaid} onChange={() => onChange({ plan: "prepaid", hours: value.hours || 1 })} />
