@@ -11,25 +11,50 @@ security definer
 set search_path = ''
 as $function$
 declare
+  v_provider text := lower(coalesce(new.raw_app_meta_data ->> 'provider', 'email'));
+  v_full_name text := btrim(coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name', ''));
   v_account_type text := lower(coalesce(new.raw_user_meta_data ->> 'account_type', ''));
-  v_first_name text := btrim(coalesce(new.raw_user_meta_data ->> 'first_name', ''));
-  v_last_name text := btrim(coalesce(new.raw_user_meta_data ->> 'last_name', ''));
+  v_first_name text := btrim(coalesce(
+    new.raw_user_meta_data ->> 'first_name',
+    new.raw_user_meta_data ->> 'given_name',
+    nullif(split_part(v_full_name, ' ', 1), '')
+  ));
+  v_last_name text := btrim(coalesce(
+    new.raw_user_meta_data ->> 'last_name',
+    new.raw_user_meta_data ->> 'family_name',
+    nullif(btrim(regexp_replace(v_full_name, '^\S+\s*', '')), '')
+  ));
 begin
+  -- Supabase anonymous Auth users are meeting guests, not Venus client/freelancer
+  -- profiles. They receive no business workspace or profile row.
   if coalesce(new.is_anonymous, false) then
     return new;
   end if;
 
-  if v_account_type not in ('client', 'freelancer') then
+  -- Preserve the existing Google OAuth onboarding path: Google users may
+  -- create an incomplete profile and choose their account type afterwards.
+  if v_provider = 'google' and v_account_type = '' then
+    v_account_type := null;
+  elsif v_account_type not in ('client', 'freelancer') then
     raise exception 'A valid Venus account type is required';
   end if;
 
-  if char_length(v_first_name) not between 1 and 80
-     or char_length(v_last_name) not between 1 and 80 then
+  if v_provider <> 'google' and (
+    char_length(coalesce(v_first_name, '')) not between 1 and 80
+    or char_length(coalesce(v_last_name, '')) not between 1 and 80
+  ) then
     raise exception 'A first name and last name are required';
   end if;
 
+  if v_first_name is not null and char_length(v_first_name) > 80 then
+    v_first_name := left(v_first_name, 80);
+  end if;
+  if v_last_name is not null and char_length(v_last_name) > 80 then
+    v_last_name := left(v_last_name, 80);
+  end if;
+
   insert into public.profiles (id, first_name, last_name, account_type)
-  values (new.id, v_first_name, v_last_name, v_account_type);
+  values (new.id, nullif(v_first_name, ''), nullif(v_last_name, ''), nullif(v_account_type, ''));
 
   return new;
 end;
