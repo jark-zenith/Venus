@@ -40,6 +40,7 @@ export class MeetingClient {
   private micOn = false;
   private pttHeld = false;
   private connected = false;
+  private expiryTimer: number | null = null;
   private mediaState = { mic: false, cam: false, screen: false, streams: { mic: null as string | null, cam: null as string | null, screen: null as string | null } };
   onReaction: (id: string, emoji: string) => void = () => {};
 
@@ -74,6 +75,7 @@ export class MeetingClient {
         text: String(m.payload?.text ?? ""), at: new Date(m.created_at).getTime(),
       }));
       this.state.started = Boolean(this.state.meeting.startedAt);
+      this.scheduleExpiry(this.state.meeting.billing.endsAt);
       this.state.phase = (participant as Participant & { state?: string }).state === "waiting"
         ? { kind: "waiting", lobby: true, together: this.state.meeting.entry === "together", started: this.state.started, hostPresent: [...this.state.participants.values()].some((p) => p.role === "host") }
         : { kind: "in" };
@@ -133,7 +135,12 @@ export class MeetingClient {
       }
       this.emit();
     });
-    on("started", () => { this.state.started = true; this.emit(); });
+    on("started", ({ startedAt, endsAt }) => {
+      this.state.started = true;
+      this.state.meeting = { ...this.state.meeting, startedAt: Number(startedAt), billing: { ...this.state.meeting.billing, endsAt: endsAt ? Number(endsAt) : null } };
+      this.scheduleExpiry(this.state.meeting.billing.endsAt);
+      this.emit();
+    });
     on("ended", ({ by, paymentUrl }) => {
       this.paymentUrl = this.state.me?.role === "host" && typeof paymentUrl === "string" ? paymentUrl : null;
       this.teardown();
@@ -350,8 +357,20 @@ export class MeetingClient {
   end() { void api.hostAction(this.state.meeting.code, "end").catch((e) => { this.notice = (e as Error).message; this.emit(); }); }
   clearNotice() { this.notice = null; }
 
+  private scheduleExpiry(endsAt: number | null) {
+    if (this.expiryTimer !== null) window.clearTimeout(this.expiryTimer);
+    this.expiryTimer = null;
+    if (!endsAt) return;
+    const delay = Math.max(0, endsAt - Date.now());
+    this.expiryTimer = window.setTimeout(() => {
+      void api.expire(this.state.meeting.code).catch((error) => { this.notice = (error as Error).message; this.emit(); });
+    }, delay);
+  }
+
   private teardown() {
     this.closedByUs = true;
+    if (this.expiryTimer !== null) window.clearTimeout(this.expiryTimer);
+    this.expiryTimer = null;
     for (const stream of [this.micStream, this.camStream, this.screenStream]) stream?.getTracks().forEach((track) => track.stop());
     this.micStream = this.camStream = this.screenStream = null;
     this.rtc.close();
