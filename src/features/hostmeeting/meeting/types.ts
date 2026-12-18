@@ -4,6 +4,7 @@ import type { MeetingPublic } from "../lib/api";
 export interface Participant {
   id: string; name: string; avatar: Avatar; role: "host" | "guest"; seat: number;
   mic: boolean; cam: boolean; screen: boolean; hand: boolean; connected: boolean; joinedAt: number;
+  state?: "waiting" | "admitted" | "left" | "removed";
   streams: { mic: string | null; cam: string | null; screen: string | null };
 }
 export interface ChatEntry { id: string; from: string; name: string; text: string; at: number; }

@@ -18,7 +18,7 @@ export function CopyButton({ text, label, className = "btn-ghost !py-1.5 text-xs
 
 export function InvitationCard({ title, code, password }: { title: string; code: string; password: string }) {
   const url = meetingUrl(code);
-  const local = !/^https:\/\/venushq\.com/.test(config.publicAppUrl);
+  const local = config.publicAppUrl !== config.intendedDomain;
   return (
     <div className="space-y-3">
       <Row label="Meeting link" value={url} />

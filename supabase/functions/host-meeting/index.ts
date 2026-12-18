@@ -1,0 +1,486 @@
+import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const PAYSTACK_SECRET = Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
+const APP_URL = (Deno.env.get("VENUS_PUBLIC_URL") ?? "https://venus-work.onrender.com").replace(/\/$/, "");
+const USD_PER_HOUR = 5;
+const MAX_PREPAID_HOURS = 8;
+const CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz";
+const cors = {
+  // Requests are authenticated with an explicit Supabase bearer token, not cookies.
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "authorization, apikey, content-type, x-client-info",
+  "access-control-allow-methods": "POST, OPTIONS",
+};
+type Json = Record<string, unknown>;
+const response = (body: Json, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "content-type": "application/json", "cache-control": "no-store" } });
+const clean = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max);
+const randomBytes = (length: number) => crypto.getRandomValues(new Uint8Array(length));
+const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+const fromHex = (value: string) => new Uint8Array((value.match(/.{2}/g) ?? []).map((x) => parseInt(x, 16)));
+const bytea = (bytes: Uint8Array) => "\\x" + hex(bytes);
+const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const generateCode = () => {
+  const part = (n: number) => Array.from(randomBytes(n), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+  return part(3) + "-" + part(4) + "-" + part(3);
+};
+const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+
+async function hashSecret(value: string) {
+  const salt = randomBytes(16);
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(value), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 310000 }, key, 256);
+  return { salt: bytea(salt), hash: bytea(new Uint8Array(bits)) };
+}
+async function verifySecret(value: string, saltValue: string, hashValue: string) {
+  const salt = fromHex(saltValue.replace(/^\\x/, ""));
+  const expected = fromHex(hashValue.replace(/^\\x/, ""));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(value), "PBKDF2", false, ["deriveBits"]);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 310000 }, key, expected.length * 8));
+  if (bits.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < bits.length; i++) diff |= bits[i] ^ expected[i];
+  return diff === 0;
+}
+function publicMeeting(m: any) {
+  return {
+    id: m.id, code: m.code, title: m.title, roomId: m.room_id, atmosphere: m.atmosphere,
+    appearance: m.appearance, branding: m.branding, capacity: m.capacity, lobby: m.lobby,
+    entry: m.entry, inPerson: m.in_person, createdAt: new Date(m.created_at).getTime(),
+    startedAt: m.started_at ? new Date(m.started_at).getTime() : null,
+    endedAt: m.ended_at ? new Date(m.ended_at).getTime() : null,
+    billing: { plan: m.billing_plan, hours: m.billing_hours, amountUsd: Number(m.billing_amount_minor ?? 0) / 100,
+      endsAt: m.ends_at ? new Date(m.ends_at).getTime() : null },
+  };
+}
+function publicParticipant(p: any) {
+  return { id: p.id, name: p.display_name, role: p.role, avatar: p.avatar, seat: p.seat ?? 0,
+    mic: false, cam: false, screen: false, hand: false, connected: p.state === "admitted",
+    state: p.state, joinedAt: new Date(p.joined_at).getTime(),
+    streams: { mic: null, cam: null, screen: null } };
+}
+async function broadcast(meetingId: string, event: string, payload: Json) {
+  const channel = admin.channel("meeting:" + meetingId + ":events", { config: { private: true } });
+  try {
+    const status = await new Promise<string>((resolve) => channel.subscribe((next) => {
+      if (next === "SUBSCRIBED" || next === "CHANNEL_ERROR" || next === "TIMED_OUT" || next === "CLOSED") resolve(next);
+    }));
+    if (status !== "SUBSCRIBED") throw new Error("Realtime event channel could not be opened.");
+    const result = await channel.send({ type: "broadcast", event, payload });
+    if (result !== "ok") throw new Error("Realtime event could not be delivered.");
+  } finally {
+    await admin.removeChannel(channel);
+  }
+}
+function safeReturnUrl(value: unknown, plan: string) {
+  const fallbackPath = plan === "prepaid" ? "/host-meeting/new" : "/host-meeting";
+  let url: URL;
+  try { url = new URL(String(value ?? APP_URL + fallbackPath)); } catch { throw new Error("Invalid payment return URL."); }
+  const allowed = (url.protocol === "https:" && ["venus-work.onrender.com", "venuswork.co.ke"].includes(url.hostname) && !url.port)
+    || (url.protocol === "http:" && url.hostname === "localhost");
+  if (!allowed || url.username || url.password || !["/host-meeting/new", "/host-meeting"].includes(url.pathname)) throw new Error("Payment return URL is not an approved Venus address.");
+  url.search = ""; url.hash = "";
+  return url.toString();
+}
+async function paystackInitialize(email: string, amountMinor: number, reference: string, returnUrl: string) {
+  if (!PAYSTACK_SECRET) throw new Error("Paystack is not configured. Meeting payments remain unavailable.");
+  const res = await fetch("https://api.paystack.co/transaction/initialize", {
+    method: "POST",
+    headers: { authorization: "Bearer " + PAYSTACK_SECRET, "content-type": "application/json" },
+    body: JSON.stringify({
+      email, amount: amountMinor, currency: "USD", reference,
+      callback_url: returnUrl + (returnUrl.includes("?") ? "&" : "?") + "payment_reference=" + encodeURIComponent(reference),
+      metadata: { service: "venus-host-meeting", reference },
+    }),
+  });
+  const body = await res.json();
+  if (!res.ok || !body.status || !body.data?.authorization_url) throw new Error(clean(body.message, 240) || "Paystack could not initialize this payment.");
+  return body.data as { authorization_url: string; access_code: string; reference: string };
+}
+async function verifyPaystack(reference: string) {
+  if (!PAYSTACK_SECRET) throw new Error("Paystack is not configured.");
+  const res = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference), {
+    headers: { authorization: "Bearer " + PAYSTACK_SECRET },
+  });
+  const body = await res.json();
+  if (!res.ok || !body.status || !body.data) throw new Error("Paystack verification is temporarily unavailable.");
+  return body.data as { status: string; amount: number; currency: string; reference: string; id: number; gateway_response: string };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return response({ error: "Method not allowed" }, 405);
+  const authorization = req.headers.get("authorization") ?? "";
+  if (!authorization.startsWith("Bearer ")) return response({ error: "Sign in to continue." }, 401);
+  const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    global: { headers: { Authorization: authorization } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: authData, error: authError } = await userClient.auth.getUser();
+  if (authError || !authData.user) return response({ error: "Your meeting session has expired. Please reconnect." }, 401);
+  const userId = authData.user.id;
+
+  let body: Json;
+  try { body = await req.json(); } catch { return response({ error: "Invalid request body." }, 400); }
+  const action = clean(body.action, 40);
+
+  try {
+    if (action === "config") {
+      const turnUrls = (Deno.env.get("TURN_URLS") ?? "").split(",").map((url) => url.trim()).filter(Boolean);
+      const turnUsername = Deno.env.get("TURN_USERNAME") ?? "";
+      const turnCredential = Deno.env.get("TURN_CREDENTIAL") ?? "";
+      const turnConfigured = turnUrls.length > 0 && Boolean(turnUsername && turnCredential);
+      const iceServers: Array<{ urls: string[]; username?: string; credential?: string }> = [{ urls: ["stun:stun.l.google.com:19302"] }];
+      if (turnConfigured) iceServers.push({ urls: turnUrls, username: turnUsername, credential: turnCredential });
+      return response({ publicUrl: APP_URL, iceServers, turnConfigured, maxUploadMb: 25,
+        payments: { mode: PAYSTACK_SECRET ? "paystack" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS } });
+    }
+
+    if (action === "get") {
+      const code = clean(body.code, 16).toLowerCase();
+      const { data: meeting, error } = await admin.from("host_meetings").select("*").eq("code", code).maybeSingle();
+      if (error) throw error;
+      if (!meeting) return response({ error: "That meeting could not be found. Check the link or code." }, 404);
+      return response({ meeting: publicMeeting(meeting), url: APP_URL + "/host-meeting/meeting?code=" + encodeURIComponent(code) });
+    }
+
+    if (action === "payment-intent") {
+      if (!PAYSTACK_SECRET) return response({ error: "Payments are not connected yet." }, 402);
+      const plan = body.plan === "metered" ? "metered" : body.plan === "prepaid" ? "prepaid" : "";
+      const hours = plan === "prepaid" ? Number(body.hours) : null;
+      const email = clean(body.email, 254).toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return response({ error: "Enter a valid billing email." }, 400);
+      if (!plan || (plan === "prepaid" && (!Number.isInteger(hours) || hours! < 1 || hours! > MAX_PREPAID_HOURS))) return response({ error: "Choose a valid meeting plan." }, 400);
+      const amountMinor = plan === "prepaid" ? hours! * USD_PER_HOUR * 100 : 0;
+      const returnUrl = safeReturnUrl(body.returnUrl, plan);
+      const reference = "VENUSHM-" + base64url(randomBytes(24));
+      const { data: intent, error } = await admin.from("host_meeting_payment_intents").insert({
+        user_id: userId, customer_email: email, plan, hours, amount_minor: amountMinor,
+        currency: "USD", reference, return_url: returnUrl, status: "pending",
+      }).select("*").single();
+      if (error) throw error;
+      if (plan === "metered") return response({ intentId: intent.id, plan, hours: null, amountUsd: 0, status: "requires_payment", provider: "paystack", reference });
+      try {
+        const checkout = await paystackInitialize(email, amountMinor, reference, returnUrl);
+        await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", intent.id);
+        return response({ intentId: intent.id, plan, hours, amountUsd: amountMinor / 100, status: "requires_payment", provider: "paystack", reference, authorizationUrl: checkout.authorization_url });
+      } catch (e) {
+        await admin.from("host_meeting_payment_intents").update({ status: "failed", gateway_response: clean((e as Error).message, 200) }).eq("id", intent.id);
+        throw e;
+      }
+    }
+
+    if (action === "verify-payment") {
+      const reference = clean(body.reference, 100);
+      const { data: intent, error } = await admin.from("host_meeting_payment_intents").select("*").eq("reference", reference).eq("user_id", userId).maybeSingle();
+      if (error) throw error;
+      if (!intent) return response({ error: "Payment reference not found." }, 404);
+      if (intent.status === "paid" || intent.status === "consumed") return response({ intentId: intent.id, status: "paid", reference });
+      const transaction = await verifyPaystack(reference);
+      if (transaction.reference !== reference || transaction.status !== "success" ||
+          transaction.amount !== Number(intent.amount_minor) || transaction.currency !== intent.currency) {
+        if (transaction.status === "success") {
+          await admin.from("host_meeting_payment_intents").update({ status: "review_required", gateway_response: "Amount/currency/reference mismatch" }).eq("id", intent.id);
+          return response({ error: "Payment needs manual review. Please contact Venus support." }, 409);
+        }
+        return response({ error: "Paystack has not confirmed this payment yet." }, 402);
+      }
+      const { error: updateError } = await admin.from("host_meeting_payment_intents").update({
+        status: "paid", gateway_transaction_id: String(transaction.id), gateway_response: clean(transaction.gateway_response, 180), verified_at: new Date().toISOString(),
+      }).eq("id", intent.id).in("status", ["pending", "failed"]);
+      if (updateError) throw updateError;
+      const { data: latestIntent, error: latestError } = await admin.from("host_meeting_payment_intents").select("status").eq("id", intent.id).single();
+      if (latestError) throw latestError;
+      if (!["paid", "consumed"].includes(latestIntent.status)) return response({ error: "Payment needs manual review before the room can be created." }, 409);
+      return response({ intentId: intent.id, status: "paid", reference });
+    }
+
+    if (action === "create") {
+      const title = clean(body.title, 120);
+      const roomId = clean(body.roomId, 48);
+      const password = String(body.password ?? "");
+      const capacity = Number(body.capacity ?? 8);
+      const plan = (body.billing as any)?.plan;
+      const intentId = clean((body.billing as any)?.intentId, 64);
+      const hours = plan === "prepaid" ? Number((body.billing as any)?.hours) : null;
+      if (title.length < 2 || !/^[a-z0-9-]{2,48}$/.test(roomId) || password.length < 6 || password.length > 64 || !Number.isInteger(capacity) || capacity < 2 || capacity > 8) {
+        return response({ error: "Check the meeting title, room, password and capacity." }, 400);
+      }
+      if (!["prepaid", "metered"].includes(plan) || !intentId) return response({ error: "A verified meeting payment plan is required." }, 402);
+      if (plan === "prepaid" && (!Number.isInteger(hours) || hours! < 1 || hours! > MAX_PREPAID_HOURS)) {
+        return response({ error: "Choose a valid prepaid meeting duration." }, 400);
+      }
+      const passwordHash = await hashSecret(password);
+      const hostKey = base64url(randomBytes(32));
+      const hostHash = await hashSecret(hostKey);
+      const args = {
+        p_intent_id: intentId, p_user_id: userId, p_title: title, p_room_id: roomId,
+        p_password_salt: passwordHash.salt, p_password_hash: passwordHash.hash,
+        p_host_key_salt: hostHash.salt, p_host_key_hash: hostHash.hash,
+        p_capacity: capacity,
+        p_atmosphere: ["morning", "golden", "night"].includes(String(body.atmosphere)) ? body.atmosphere : "golden",
+        p_appearance: clean(body.appearance, 40) || "venus", p_branding: clean(body.branding, 60),
+        p_lobby: Boolean(body.lobby), p_entry: body.entry === "together" ? "together" : "individual",
+        p_in_person: Boolean(body.inPerson), p_plan: plan, p_hours: hours,
+      };
+      let meeting: any = null;
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const { data, error } = await admin.rpc("create_host_meeting", { ...args, p_code: generateCode() });
+        if (!error) { meeting = data; break; }
+        if (error.code === "23505" && attempt < 7) continue;
+        if (String(error.message ?? "").includes("payment intent") || String(error.message ?? "").includes("Prepaid") || String(error.message ?? "").includes("Metered")) {
+          return response({ error: "The payment intent is invalid, expired or already used. Please start again." }, 409);
+        }
+        throw error;
+      }
+      if (!meeting) throw new Error("A unique meeting code could not be generated. Please try again.");
+      return response({ meeting: publicMeeting(meeting), hostKey, url: APP_URL + "/host-meeting/meeting?code=" + encodeURIComponent(meeting.code) }, 201);
+    }
+
+    if (action === "access") {
+      const code = clean(body.code, 16).toLowerCase();
+      const { data: meeting, error } = await admin.from("host_meetings").select("*").eq("code", code).maybeSingle();
+      if (error) throw error;
+      if (!meeting) return response({ error: "That meeting could not be found." }, 404);
+      if (meeting.status === "ended" || meeting.status === "expired") return response({ error: "This meeting has ended." }, 410);
+      if (meeting.ends_at && new Date(meeting.ends_at).getTime() < Date.now()) return response({ error: "The prepaid time for this meeting has ended." }, 410);
+      let role: "host" | "guest" | null = null;
+      const hostKeyInput = String(body.hostKey ?? "");
+      const passwordInput = String(body.password ?? "");
+      if (hostKeyInput) {
+        if (hostKeyInput.length > 128) return response({ error: "That host key is not valid." }, 400);
+        role = await verifySecret(hostKeyInput, meeting.host_key_salt, meeting.host_key_hash) ? "host" : null;
+      } else if (passwordInput) {
+        if (passwordInput.length < 6 || passwordInput.length > 64) return response({ error: "Enter the meeting password." }, 400);
+        role = await verifySecret(passwordInput, meeting.password_salt, meeting.password_hash) ? "guest" : null;
+      }
+      if (!role) return response({ error: body.hostKey ? "That host key is not correct." : "That password is not correct." }, 401);
+      const { data: existingParticipant, error: existingError } = await admin.from("host_meeting_participants").select("id,state,seat")
+        .eq("meeting_id", meeting.id).eq("user_id", userId).maybeSingle();
+      if (existingError) throw existingError;
+      let seat = existingParticipant?.seat ?? 0;
+      if (!existingParticipant) {
+        const { count, error: countError } = await admin.from("host_meeting_participants").select("id", { count: "exact", head: true })
+          .eq("meeting_id", meeting.id).in("state", ["waiting", "admitted"]);
+        if (countError) throw countError;
+        if ((count ?? 0) >= meeting.capacity) return response({ error: "This meeting has reached its participant capacity." }, 409);
+        seat = count ?? 0;
+      }
+      const state = role === "host" || (!meeting.lobby && meeting.entry !== "together") ? "admitted" : "waiting";
+      const { data: participant, error: participantError } = await admin.from("host_meeting_participants").upsert({
+        meeting_id: meeting.id, user_id: userId, role, seat,
+        display_name: role === "host" ? "Host" : "Guest", state, left_at: null, last_seen_at: new Date().toISOString(),
+      }, { onConflict: "meeting_id,user_id" }).select("*").single();
+      if (participantError) throw participantError;
+      return response({ role, participant: publicParticipant(participant), meeting: publicMeeting(meeting), state });
+    }
+
+    const code = clean(body.code, 16).toLowerCase();
+    const { data: meeting, error: meetingError } = await admin.from("host_meetings").select("*").eq("code", code).maybeSingle();
+    if (meetingError) throw meetingError;
+    if (!meeting) return response({ error: "Meeting not found." }, 404);
+    const { data: participant, error: participantError } = await admin.from("host_meeting_participants").select("*")
+      .eq("meeting_id", meeting.id).eq("user_id", userId).in("state", ["waiting", "admitted"]).maybeSingle();
+    if (participantError) throw participantError;
+    if (!participant) return response({ error: "Join this meeting before sending actions." }, 403);
+
+    if (action === "expire") {
+      if (meeting.status === "ended") return response({ ok: true, expired: true });
+      if (!meeting.ends_at || new Date(meeting.ends_at).getTime() > Date.now()) return response({ ok: true, expired: false });
+      const endedAt = new Date().toISOString();
+      // Keep the read-only events channel authorized long enough for every
+      // connected attendee to receive the final expiry event.
+      await broadcast(meeting.id, "ended", { by: "the Venus meeting timer", paymentUrl: null });
+      const { error } = await admin.from("host_meetings").update({ status: "ended", ended_at: endedAt, updated_at: endedAt }).eq("id", meeting.id);
+      if (error) throw error;
+      return response({ ok: true, expired: true });
+    }
+
+    const endedActionAllowed = action === "history" || action === "attendance" || action === "file-url" ||
+      (action === "host-action" && clean(body.kind, 32) === "end");
+    if (meeting.status === "ended" && !endedActionAllowed) return response({ error: "This meeting has ended." }, 410);
+
+    if (action === "identify") {
+      const name = clean(body.name, 40);
+      if (!name) return response({ error: "Enter your name." }, 400);
+      const { data: updated, error } = await admin.from("host_meeting_participants").update({
+        display_name: name, avatar: typeof body.avatar === "object" && body.avatar ? body.avatar : {},
+        last_seen_at: new Date().toISOString(),
+      }).eq("id", participant.id).select("*").single();
+      if (error) throw error;
+      await broadcast(meeting.id, "participant-updated", { participant: publicParticipant(updated) });
+      return response({ participant: publicParticipant(updated) });
+    }
+
+    if (action === "history") {
+      const [{ data: participants }, { data: messages }] = await Promise.all([
+        admin.from("host_meeting_participants").select("*").eq("meeting_id", meeting.id).in("state", ["waiting", "admitted"]),
+        admin.from("host_meeting_messages").select("*").eq("meeting_id", meeting.id).order("id").limit(300),
+      ]);
+      return response({ participants: (participants ?? []).map(publicParticipant), messages: messages ?? [], meeting: publicMeeting(meeting) });
+    }
+
+    if (action === "leave") {
+      const leftAt = new Date().toISOString();
+      const { error } = await admin.from("host_meeting_participants").update({ state: "left", left_at: leftAt }).eq("id", participant.id);
+      if (error) throw error;
+      await broadcast(meeting.id, "participant-left", { participantId: participant.id });
+      return response({ ok: true });
+    }
+
+    if (action === "attendance") {
+      if (participant.role !== "host") return response({ error: "Only the host can view attendance." }, 403);
+      const { data: rows, error } = await admin.from("host_meeting_participants").select("*").eq("meeting_id", meeting.id).order("joined_at");
+      if (error) throw error;
+      return response({ records: (rows ?? []).map((p: any) => ({
+        name: p.display_name, role: p.role, joinedAt: new Date(p.joined_at).getTime(),
+        leftAt: p.left_at ? new Date(p.left_at).getTime() : null,
+      })) });
+    }
+
+    if (action === "file-record") {
+      if (participant.state !== "admitted") return response({ error: "Wait until the host admits you." }, 403);
+      const storagePath = clean(body.storagePath, 220);
+      const fileName = clean(body.fileName, 160);
+      const mimeType = clean(body.mimeType, 80);
+      const sizeBytes = Number(body.sizeBytes);
+      if (!storagePath.startsWith(meeting.id + "/") || !fileName || !["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"].includes(mimeType) || !Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 26214400) {
+        return response({ error: "That upload is not valid for this meeting." }, 400);
+      }
+      const { data: file, error } = await admin.from("host_meeting_files").insert({
+        meeting_id: meeting.id, participant_id: participant.id, storage_path: storagePath,
+        file_name: fileName, mime_type: mimeType, size_bytes: sizeBytes,
+      }).select("id").single();
+      if (error) throw error;
+      return response({ fileId: file.id });
+    }
+
+    if (action === "file-url") {
+      const fileId = clean(body.fileId, 64);
+      const { data: file, error } = await admin.from("host_meeting_files").select("storage_path,mime_type")
+        .eq("id", fileId).eq("meeting_id", meeting.id).maybeSingle();
+      if (error) throw error;
+      if (!file) return response({ error: "File not available." }, 404);
+      const { data: signed, error: signedError } = await admin.storage.from("host-meeting-files").createSignedUrl(file.storage_path, 300);
+      if (signedError) throw signedError;
+      return response({ url: signed.signedUrl, mimeType: file.mime_type });
+    }
+
+    if (action === "chat") {
+      if (participant.state !== "admitted") return response({ error: "Wait until the host admits you." }, 403);
+      const text = clean(body.text, 2000);
+      if (!text) return response({ error: "Message cannot be empty." }, 400);
+      const { data: message, error } = await admin.from("host_meeting_messages").insert({
+        meeting_id: meeting.id, participant_id: participant.id, kind: "chat",
+        payload: { from: participant.id, name: participant.display_name, text },
+      }).select("*").single();
+      if (error) throw error;
+      await broadcast(meeting.id, "chat", { entry: { id: message.id, from: participant.id, name: participant.display_name, text, at: message.created_at } });
+      return response({ ok: true });
+    }
+
+    if (action === "host-action") {
+      if (participant.role !== "host") return response({ error: "Only the host can do that." }, 403);
+      const kind = clean(body.kind, 32);
+      if (kind === "start") {
+        const startedAt = meeting.started_at ?? new Date().toISOString();
+        const endsAt = meeting.billing_plan === "prepaid" && meeting.billing_hours ? new Date(new Date(startedAt).getTime() + meeting.billing_hours * 3600000).toISOString() : null;
+        const { error } = await admin.from("host_meetings").update({ status: "active", started_at: startedAt, ends_at: endsAt, updated_at: new Date().toISOString() }).eq("id", meeting.id);
+        if (error) throw error;
+        if (meeting.entry === "together") {
+          const { data: waiting, error: waitingError } = await admin.from("host_meeting_participants").select("id").eq("meeting_id", meeting.id).eq("state", "waiting");
+          if (waitingError) throw waitingError;
+          const { error: admitError } = await admin.from("host_meeting_participants").update({ state: "admitted" }).eq("meeting_id", meeting.id).eq("state", "waiting");
+          if (admitError) throw admitError;
+          for (const target of waiting ?? []) await broadcast(meeting.id, "admitted", { participantId: target.id });
+        }
+        await broadcast(meeting.id, "started", { startedAt, endsAt });
+        return response({ ok: true });
+      }
+      if (kind === "end") {
+        const { data: existingInvoice, error: invoiceError } = await admin.from("host_meeting_payment_intents").select("*")
+          .eq("meeting_id", meeting.id).eq("plan", "metered").maybeSingle();
+        if (invoiceError) throw invoiceError;
+        if (meeting.status === "ended") return response({ ok: true, paymentUrl: existingInvoice?.checkout_url ?? null });
+        const endedAt = new Date().toISOString();
+        let paymentUrl: string | null = null;
+        if (meeting.billing_plan === "metered" && existingInvoice) {
+          if (!meeting.started_at) {
+            // A metered room that never started has no billable duration.
+            const { error: cancelError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: 0, status: "failed" }).eq("id", existingInvoice.id);
+            if (cancelError) throw cancelError;
+            const { error: meetingAmountError } = await admin.from("host_meetings").update({ billing_amount_minor: 0 }).eq("id", meeting.id);
+            if (meetingAmountError) throw meetingAmountError;
+          } else if (existingInvoice.checkout_url) {
+            paymentUrl = existingInvoice.checkout_url;
+          } else {
+            const started = new Date(meeting.started_at).getTime();
+            const minutes = Math.max(1, Math.ceil((Date.now() - started) / 60000));
+            const amountMinor = Math.ceil(minutes * USD_PER_HOUR * 100 / 60);
+            const { error: amountError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: amountMinor }).eq("id", existingInvoice.id);
+            if (amountError) throw amountError;
+            const { error: meetingAmountError } = await admin.from("host_meetings").update({ billing_amount_minor: amountMinor }).eq("id", meeting.id);
+            if (meetingAmountError) throw meetingAmountError;
+            const checkout = await paystackInitialize(existingInvoice.customer_email, amountMinor, existingInvoice.reference, existingInvoice.return_url);
+            const { error: updateError } = await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", existingInvoice.id);
+            if (updateError) throw updateError;
+            paymentUrl = checkout.authorization_url;
+          }
+        }
+        // Send the final event while participants still have read access to
+        // the events topic, then close the room in Postgres.
+        await broadcast(meeting.id, "ended", { by: participant.display_name, paymentUrl });
+        const { error: endError } = await admin.from("host_meetings").update({ status: "ended", ended_at: endedAt, updated_at: endedAt }).eq("id", meeting.id);
+        if (endError) throw endError;
+        return response({ ok: true, paymentUrl });
+      }
+      const targetId = clean(body.participantId, 64);
+      if (["admit", "reject", "remove", "muteAll", "lowerHands", "inPerson", "admitAll"].includes(kind)) {
+        if (kind === "inPerson") {
+          const on = Boolean(body.on);
+          const { error } = await admin.from("host_meetings").update({ in_person: on, updated_at: new Date().toISOString() }).eq("id", meeting.id);
+          if (error) throw error;
+          await broadcast(meeting.id, "inPerson", { on, by: participant.display_name });
+          return response({ ok: true });
+        }
+        if (kind === "admitAll") {
+          const { data: waiting, error: lookupError } = await admin.from("host_meeting_participants").select("id").eq("meeting_id", meeting.id).eq("state", "waiting");
+          if (lookupError) throw lookupError;
+          const { error } = await admin.from("host_meeting_participants").update({ state: "admitted" }).eq("meeting_id", meeting.id).eq("state", "waiting");
+          if (error) throw error;
+          for (const target of waiting ?? []) await broadcast(meeting.id, "admitted", { participantId: target.id });
+          return response({ ok: true });
+        }
+        if (kind === "muteAll" || kind === "lowerHands") {
+          await broadcast(meeting.id, kind, {});
+          return response({ ok: true });
+        }
+        const { data: target, error } = await admin.from("host_meeting_participants").select("*").eq("id", targetId).eq("meeting_id", meeting.id).maybeSingle();
+        if (error) throw error;
+        if (!target) return response({ error: "Participant not found." }, 404);
+        const state = kind === "admit" ? "admitted" : kind === "reject" ? "removed" : "removed";
+        if (state === "removed") {
+          // Deliver the final removal event before RLS revokes the attendee's
+          // read access to the events topic.
+          await broadcast(meeting.id, kind === "reject" ? "rejected" : "removed", {
+            participantId: target.id,
+            message: kind === "reject" ? "The host declined your request." : "The host removed you from this meeting.",
+          });
+        }
+        const { error: updateError } = await admin.from("host_meeting_participants").update({ state, left_at: state === "removed" ? new Date().toISOString() : null }).eq("id", target.id);
+        if (updateError) throw updateError;
+        if (state === "admitted") await broadcast(meeting.id, "admitted", { participantId: target.id });
+        return response({ ok: true });
+      }
+      return response({ error: "Unknown host action." }, 400);
+    }
+
+    return response({ error: "Unknown action." }, 400);
+  } catch (error) {
+    console.error("[host-meeting]", error);
+    return response({ error: clean((error as Error)?.message, 240) || "Meeting service error." }, 500);
+  }
+});

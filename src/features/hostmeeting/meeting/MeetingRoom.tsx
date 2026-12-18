@@ -153,7 +153,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
     if (!pres) { scene?.setScreen(null); return; }
     if (pres.kind === "file" && pres.fileId) {
       let live = true;
-      renderToCanvas(docCanvas.current, pres.fileId, token, pres.mime, pres.page)
+      renderToCanvas(docCanvas.current, pres.fileId, meeting.code, pres.mime, pres.page)
         .then((aspect) => {
           if (!live) return;
           sceneRef.current?.setScreen(docCanvas.current, aspect);
@@ -181,7 +181,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
     setUploadMsg(`Uploading ${f.name}…`);
     try {
       const pages = await countPages(f).catch((e) => { console.warn("[VenusHQ] PDF page count failed", e); return 1; });
-      const { fileId } = await api.upload(meeting.code, token, f);
+      const { fileId } = await api.upload(meeting.id, meeting.code, f);
       client.presentFile({ fileId, fileName: f.name, mime: f.type, pages });
       setUploadMsg(null);
     } catch (e) { setUploadMsg((e as Error).message); }
@@ -217,6 +217,9 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
           <VenusMark size={40} />
           <h1 className="display mt-4 text-2xl">{phase.reason === "ended" ? "The meeting has ended" : phase.reason === "left" ? "You left the meeting" : phase.reason === "rejected" ? "Not admitted" : phase.reason === "full" ? "The room is full" : phase.reason === "removed" ? "Removed from the meeting" : "Connection problem"}</h1>
           <p className="mt-2 text-sm text-[var(--hq-mist)]">{phase.message}</p>
+          {phase.reason === "ended" && client.paymentUrl && (
+            <a className="btn-primary mt-4 inline-flex" href={client.paymentUrl} target="_blank" rel="noreferrer">Pay meeting invoice with Paystack</a>
+          )}
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             {(phase.reason === "left" || phase.reason === "error") && <button className="btn-primary" onClick={() => (phase.reason === "error" ? onExpired() : window.location.reload())}>Rejoin</button>}
             <Link to="/host-meeting" className="btn-ghost">Back to the tower</Link>

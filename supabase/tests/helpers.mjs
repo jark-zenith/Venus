@@ -25,12 +25,12 @@ export async function createDatabase() {
   return db;
 }
 
-export async function createUser(db, { email, first = "Test", last = "User", type = "client", provider = "email" }) {
+export async function createUser(db, { email, first = "Test", last = "User", type = "client", provider = "email", anonymous = false }) {
   const id = randomUUID();
   const meta = type === null ? {} : { first_name: first, last_name: last, account_type: type };
   await db.query(
-    "insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data) values ($1, $2, $3, $4)",
-    [id, email, JSON.stringify(meta), JSON.stringify({ provider })],
+    "insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data, is_anonymous) values ($1, $2, $3, $4, $5)",
+    [id, email, JSON.stringify(meta), JSON.stringify({ provider }), anonymous],
   );
   return id;
 }
