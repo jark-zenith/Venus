@@ -297,6 +297,10 @@ Deno.serve(async (req) => {
       return response({ ok: true, expired: true });
     }
 
+    const endedActionAllowed = action === "history" || action === "attendance" || action === "file-url" ||
+      (action === "host-action" && clean(body.kind, 32) === "end");
+    if (meeting.status === "ended" && !endedActionAllowed) return response({ error: "This meeting has ended." }, 410);
+
     if (action === "identify") {
       const name = clean(body.name, 40);
       if (!name) return response({ error: "Enter your name." }, 400);
@@ -428,7 +432,10 @@ Deno.serve(async (req) => {
       const targetId = clean(body.participantId, 64);
       if (["admit", "reject", "remove", "muteAll", "lowerHands", "inPerson", "admitAll"].includes(kind)) {
         if (kind === "inPerson") {
-          await broadcast(meeting.id, "inPerson", { on: Boolean(body.on), by: participant.display_name });
+          const on = Boolean(body.on);
+          const { error } = await admin.from("host_meetings").update({ in_person: on, updated_at: new Date().toISOString() }).eq("id", meeting.id);
+          if (error) throw error;
+          await broadcast(meeting.id, "inPerson", { on, by: participant.display_name });
           return response({ ok: true });
         }
         if (kind === "admitAll") {
