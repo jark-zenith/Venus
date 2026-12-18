@@ -25,20 +25,24 @@ export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
 
+let sessionPromise: Promise<{ supabase: Awaited<ReturnType<typeof getSupabase>>; session: NonNullable<Awaited<ReturnType<Awaited<ReturnType<typeof getSupabase>>["auth"]["getSession"]>>["data"]["session"]> }> | null = null;
 async function session() {
-  const supabase = await getSupabase();
-  const { data: current } = await supabase.auth.getSession();
-  if (current.session?.user) return { supabase, session: current.session };
-  const { data, error } = await supabase.auth.signInAnonymously();
-  if (error || !data.session) {
-    throw new ApiError(
-      error?.message?.toLowerCase().includes("anonymous") || error?.message?.toLowerCase().includes("disabled")
-        ? "Guest meeting access is not enabled yet. Venus needs Supabase Anonymous Sign-ins enabled to let invitees join without registering."
-        : error?.message ?? "Could not create a secure meeting session.",
-      401,
-    );
-  }
-  return { supabase, session: data.session };
+  sessionPromise ??= (async () => {
+    const supabase = await getSupabase();
+    const { data: current } = await supabase.auth.getSession();
+    if (current.session?.user) return { supabase, session: current.session };
+    const { data, error } = await supabase.auth.signInAnonymously();
+    if (error || !data.session) {
+      throw new ApiError(
+        error?.message?.toLowerCase().includes("anonymous") || error?.message?.toLowerCase().includes("disabled")
+          ? "Guest meeting access is not enabled yet. Venus needs Supabase Anonymous Sign-ins enabled to let invitees join without registering."
+          : error?.message ?? "Could not create a secure meeting session.",
+        401,
+      );
+    }
+    return { supabase, session: data.session };
+  })().catch((error) => { sessionPromise = null; throw error; });
+  return sessionPromise;
 }
 
 async function call<T>(action: string, body: Record<string, unknown> = {}): Promise<T> {
