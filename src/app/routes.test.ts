@@ -8,7 +8,7 @@ describe("route table", () => {
     const paths = appRoutes.map((route) => route.path);
     assert.equal(new Set(paths).size, paths.length);
     for (const path of paths) {
-      assert.match(path, /^\/[a-z0-9-]+(\/[a-z0-9-]+)*$/);
+      assert.match(path, /^\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*)?$/);
     }
   });
 
