@@ -100,10 +100,9 @@ for (const sourceFile of sourceFiles) {
   const output = "<!doctype html>\n<html" + htmlAttributes + "><head>" + head + "</head><body" + bodyAttributes + ">" + root + applicationScript + "</body></html>\n";
 
   const normalizedRelativePath = relativePath.split(path.sep).join("/");
-  const outputRelativePath = normalizedizedRelativePath(normalizedRelativePath = normalizedRelativePath);
-  const outputRelative = outputRelativePath === "index.html" || outputRelativePath.endsWith("/index.html")
-    ? outputRelativePath
-    : outputRelativePath.slice(0, -".html".length) + "/index.html";
+  const outputRelative = normalizedRelativePath === "index.html" || normalizedRelativePath.endsWith("/index.html")
+    ? normalizedRelativePath
+    : normalizedRelativePath.slice(0, -".html".length) + "/index.html";
   const destination = path.join(outputRoot, outputRelative);
   mkdirSync(path.dirname(destination), { recursive: true });
   writeFileSync(destination, output, "utf8");
