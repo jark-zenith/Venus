@@ -123,8 +123,11 @@ Deno.serve(async (req) => {
   // the installment. Re-verify and reconcile the installment on every retry.
   if (!["pending", "failed", "paid"].includes(attempt.status)) return new Response("Event received", { status: 200 });
 
+  const testSecret = paystackTestSecret();
+  if (!testSecret) return new Response("Paystack test mode is not configured", { status: 500 });
+
   try {
-    const verified = await verifyPaystack(reference, attempt.amount_kes);
+    const verified = await verifyPaystack(reference, attempt.amount_kes, testSecret);
     if (!verified.success) {
       if (verified.status === "success") {
         const message = "Payment verification mismatch: expected KES " + attempt.amount_kes + " but Paystack returned " + verified.currency + " " + verified.amount;
