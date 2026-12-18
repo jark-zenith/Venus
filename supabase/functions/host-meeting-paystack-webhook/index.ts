@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const PAYSTACK_SECRET = Deno.env.get("PAYSTACK_SECRET_KEY")!;
+const PAYSTACK_SECRET = (() => {\n  const candidate = Deno.env.get("PAYSTACK_TEST_SECRET_KEY") ?? Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";\n  return candidate.startsWith("sk_test_") ? candidate : "";\n})();
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -20,7 +20,7 @@ async function validSignature(raw: Uint8Array, signature: string | null) {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
-  if (!PAYSTACK_SECRET) return new Response("Payment provider not configured", { status: 503 });
+  if (!PAYSTACK_SECRET) return new Response("Paystack test mode is not configured", { status: 503 });
   const raw = new Uint8Array(await req.arrayBuffer());
   if (!await validSignature(raw, req.headers.get("x-paystack-signature"))) return new Response("Invalid signature", { status: 401 });
   let event: any;
