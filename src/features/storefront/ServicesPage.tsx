@@ -119,7 +119,7 @@ export default function ServicesPage() {
 
   return (
     <>
-      <section className="border-b border-line bg-card/60">
+      <section className="venus-storefront-hero border-b border-line">
         <Container className="py-12 sm:py-16">
           <Eyebrow>Venus Digital Solutions</Eyebrow>
           <h1 className="mt-3 max-w-3xl text-3xl font-bold tracking-tight text-ink sm:text-[40px] sm:leading-[1.1]">
