@@ -12,6 +12,12 @@ describe("route table", () => {
     }
   });
 
+  it("routes the public root to the new React storefront", () => {
+    assert.equal(matchAppRoute("/")?.area, "store");
+    assert.equal(matchAppRoute("/")?.path, "/");
+    assert.equal(matchAppRoute("/")?.index, true);
+  });
+
   it("keeps private areas out of search indexes", () => {
     for (const route of appRoutes) {
       if (route.area === "workspace" || route.area === "admin" || route.area === "auth") {
@@ -23,8 +29,8 @@ describe("route table", () => {
     }
   });
 
-  it("does not claim routes served by legacy pages", () => {
-    for (const path of ["/", "/account", "/movie-shop", "/verify", "/careers", "/admin", "/pages/about"]) {
+  it("leaves only un-migrated legacy routes to the legacy router", () => {
+    for (const path of ["/account", "/movie-shop", "/verify", "/careers", "/admin", "/pages/about"]) {
       assert.equal(matchAppRoute(path), undefined, `${path} belongs to a legacy page`);
     }
   });
@@ -38,6 +44,7 @@ describe("route table", () => {
 
 describe("safeNextPath", () => {
   it("accepts same-site app routes and keeps their query", () => {
+    assert.equal(safeNextPath("/"), "/");
     assert.equal(safeNextPath("/checkout"), "/checkout");
     assert.equal(safeNextPath("/workspace/receipt?ref=VENUSQ-1"), "/workspace/receipt?ref=VENUSQ-1");
   });
