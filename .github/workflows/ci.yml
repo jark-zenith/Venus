@@ -42,12 +42,12 @@ jobs:
           deno check supabase/functions/paystack-webhook/index.ts
           deno check supabase/functions/movie-shop-checkout/index.ts
           deno check supabase/functions/movie-shop-verify/index.ts
+          deno check supabase/functions/ivy-assistant/index.ts
           deno check supabase/functions/service-quote-customer-link/index.ts
       - name: Type-check
         run: npm run typecheck
       - name: Unit and database tests
-        # Applies every migration to an in-memory PGlite database and checks
-        # RLS policies and RPCs. No Supabase project or secrets are used.
+        # Applies migrations to an in-memory PGlite database; no Supabase project or secrets are used.
         run: npm test
       - name: Build and prerender all routes
         run: npm run build

@@ -14,7 +14,11 @@ verify_jwt = false
 verify_jwt = false
 [functions.service-quote-verify]
 verify_jwt = false
-[functions.service-quote-customer-link]
-verify_jwt = false
 [functions.paystack-webhook]
+verify_jwt = false
+
+[functions.ivy-assistant]
+verify_jwt = true
+
+[functions.service-quote-customer-link]
 verify_jwt = false
