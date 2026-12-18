@@ -3,6 +3,7 @@ import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 /** Route path -> lazily loaded page component (keeps each area in its own chunk). */
 export const pages: Record<string, LazyExoticComponent<ComponentType>> = {
   // Storefront
+  "/": lazy(() => import("@/features/storefront/ServicesPage")),
   "/services": lazy(() => import("@/features/storefront/ServicesPage")),
   "/services/detail": lazy(() => import("@/features/storefront/ServiceDetailPage")),
   "/services/compare": lazy(() => import("@/features/storefront/ComparePage")),
