@@ -277,6 +277,16 @@ Deno.serve(async (req) => {
     if (participantError) throw participantError;
     if (!participant) return response({ error: "Join this meeting before sending actions." }, 403);
 
+    if (action === "expire") {
+      if (meeting.status === "ended") return response({ ok: true, expired: true });
+      if (!meeting.ends_at || new Date(meeting.ends_at).getTime() > Date.now()) return response({ ok: true, expired: false });
+      const endedAt = new Date().toISOString();
+      const { error } = await admin.from("host_meetings").update({ status: "ended", ended_at: endedAt, updated_at: endedAt }).eq("id", meeting.id);
+      if (error) throw error;
+      await broadcast(meeting.id, "ended", { by: "the Venus meeting timer", paymentUrl: null });
+      return response({ ok: true, expired: true });
+    }
+
     if (action === "identify") {
       const name = clean(body.name, 40);
       if (!name) return response({ error: "Enter your name." }, 400);
@@ -371,7 +381,7 @@ Deno.serve(async (req) => {
           if (admitError) throw admitError;
           for (const target of waiting ?? []) await broadcast(meeting.id, "admitted", { participantId: target.id });
         }
-        await broadcast(meeting.id, "started", { startedAt });
+        await broadcast(meeting.id, "started", { startedAt, endsAt });
         return response({ ok: true });
       }
       if (kind === "end") {
