@@ -75,14 +75,24 @@ async function broadcast(meetingId: string, event: string, payload: Json) {
     await admin.removeChannel(channel);
   }
 }
-async function paystackInitialize(email: string, amountMinor: number, reference: string) {
+function safeReturnUrl(value: unknown, plan: string) {
+  const fallbackPath = plan === "prepaid" ? "/host-meeting/new" : "/host-meeting";
+  let url: URL;
+  try { url = new URL(String(value ?? APP_URL + fallbackPath)); } catch { throw new Error("Invalid payment return URL."); }
+  const allowed = (url.protocol === "https:" && ["venus-work.onrender.com", "venuswork.co.ke"].includes(url.hostname))
+    || (url.protocol === "http:" && url.hostname === "localhost");
+  if (!allowed || !["/host-meeting/new", "/host-meeting"].includes(url.pathname)) throw new Error("Payment return URL is not an approved Venus address.");
+  url.search = ""; url.hash = "";
+  return url.toString();
+}
+async function paystackInitialize(email: string, amountMinor: number, reference: string, returnUrl: string) {
   if (!PAYSTACK_SECRET) throw new Error("Paystack is not configured. Meeting payments remain unavailable.");
   const res = await fetch("https://api.paystack.co/transaction/initialize", {
     method: "POST",
     headers: { authorization: "Bearer " + PAYSTACK_SECRET, "content-type": "application/json" },
     body: JSON.stringify({
       email, amount: amountMinor, currency: "USD", reference,
-      callback_url: APP_URL + "/host-meeting/new?payment_reference=" + encodeURIComponent(reference),
+      callback_url: returnUrl + (returnUrl.includes("?") ? "&" : "?") + "payment_reference=" + encodeURIComponent(reference),
       metadata: { service: "venus-host-meeting", reference },
     }),
   });
@@ -140,15 +150,16 @@ Deno.serve(async (req) => {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return response({ error: "Enter a valid billing email." }, 400);
       if (!plan || (plan === "prepaid" && (!Number.isInteger(hours) || hours! < 1 || hours! > MAX_PREPAID_HOURS))) return response({ error: "Choose a valid meeting plan." }, 400);
       const amountMinor = plan === "prepaid" ? hours! * USD_PER_HOUR * 100 : 0;
+      const returnUrl = safeReturnUrl(body.returnUrl, plan);
       const reference = "VENUSHM-" + base64url(randomBytes(24));
       const { data: intent, error } = await admin.from("host_meeting_payment_intents").insert({
         user_id: userId, customer_email: email, plan, hours, amount_minor: amountMinor,
-        currency: "USD", reference, status: "pending",
+        currency: "USD", reference, return_url: returnUrl, status: "pending",
       }).select("*").single();
       if (error) throw error;
       if (plan === "metered") return response({ intentId: intent.id, plan, hours: null, amountUsd: 0, status: "requires_payment", provider: "paystack", reference });
       try {
-        const checkout = await paystackInitialize(email, amountMinor, reference);
+        const checkout = await paystackInitialize(email, amountMinor, reference, returnUrl);
         await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", intent.id);
         return response({ intentId: intent.id, plan, hours, amountUsd: amountMinor / 100, status: "requires_payment", provider: "paystack", reference, authorizationUrl: checkout.authorization_url });
       } catch (e) {
@@ -370,7 +381,7 @@ Deno.serve(async (req) => {
           if (invoiceError) throw invoiceError;
           if (existingInvoice?.checkout_url) return response({ ok: true, paymentUrl: existingInvoice.checkout_url });
           if (existingInvoice && Number(existingInvoice.amount_minor) > 0) {
-            const checkout = await paystackInitialize(existingInvoice.customer_email, Number(existingInvoice.amount_minor), existingInvoice.reference);
+            const checkout = await paystackInitialize(existingInvoice.customer_email, Number(existingInvoice.amount_minor), existingInvoice.reference, existingInvoice.return_url);
             const { error: updateError } = await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", existingInvoice.id);
             if (updateError) throw updateError;
             return response({ ok: true, paymentUrl: checkout.authorization_url });
@@ -392,7 +403,7 @@ Deno.serve(async (req) => {
             if (amountError) throw amountError;
             const { error: meetingAmountError } = await admin.from("host_meetings").update({ billing_amount_minor: amountMinor }).eq("id", meeting.id);
             if (meetingAmountError) throw meetingAmountError;
-            const checkout = await paystackInitialize(intent.customer_email, amountMinor, intent.reference);
+            const checkout = await paystackInitialize(intent.customer_email, amountMinor, intent.reference, intent.return_url);
             const { error: updateError } = await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", intent.id);
             if (updateError) throw updateError;
             paymentUrl = checkout.authorization_url;
