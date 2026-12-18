@@ -34,6 +34,10 @@ function escapeHtml(value) {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+function isPrivateLegacyPath(publicPath) {
+  return /^\/(?:admin|account|verify)(?:\/|$)/i.test(publicPath);
+}
+
 // 1. Legacy pages keep their prerendered, extensionless output.
 const legacyPaths = listFiles(legacyRoot, (name) => name.endsWith(".html")).map((file) => {
   const relative = path.relative(legacyRoot, file).split(path.sep).join("/");
@@ -41,7 +45,7 @@ const legacyPaths = listFiles(legacyRoot, (name) => name.endsWith(".html")).map(
   if (relative.endsWith("/index.html")) return "/" + relative.slice(0, -"/index.html".length);
   return "/" + relative.slice(0, -".html".length);
 });
-// The React storefront deliberately takes over the legacy `/` homepage.
+
 for (const publicPath of [...legacyPaths.filter((publicPath) => publicPath !== "/"), "/privacy", "/terms"]) {
   const file = outputFor(publicPath);
   if (!existsSync(file)) {
@@ -51,6 +55,12 @@ for (const publicPath of [...legacyPaths.filter((publicPath) => publicPath !== "
   const html = readFileSync(file, "utf8");
   if (!html.includes('<div id="root" style="display:contents">')) fail(`Legacy page ${publicPath} is not prerendered`);
   if (!/<script type="module"[^>]*src="\/assets\//.test(html)) fail(`Legacy page ${publicPath} has no application bundle`);
+
+  if (!isPrivateLegacyPath(publicPath)) {
+    if (html.includes('id="site-header"')) fail(`Public legacy page ${publicPath} still contains the old header mount`);
+    if (html.includes('id="site-footer"')) fail(`Public legacy page ${publicPath} still contains the old footer mount`);
+    if (html.includes('class="page-hero"')) fail(`Public legacy page ${publicPath} has not adopted the storefront hero`);
+  }
 }
 
 // 2. Every React route has its own shell with metadata and security headers.
@@ -106,5 +116,5 @@ if (failures.length > 0) {
 }
 console.log(
   `Route check passed: ${legacyPaths.length} legacy pages, 2 legal aliases and ${appRoutes.length} React routes are present, ` +
-    "with metadata, noindex rules, sitemap and robots.txt consistent.",
+    "with one public navigation shell, consistent hero treatment, metadata, noindex rules, sitemap and robots.txt.",
 );
