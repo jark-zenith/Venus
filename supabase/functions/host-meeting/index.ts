@@ -416,7 +416,7 @@ Deno.serve(async (req) => {
         const state = kind === "admit" ? "admitted" : kind === "reject" ? "removed" : "removed";
         const { error: updateError } = await admin.from("host_meeting_participants").update({ state, left_at: state === "removed" ? new Date().toISOString() : null }).eq("id", target.id);
         if (updateError) throw updateError;
-        await broadcast(meeting.id, kind === "admit" ? "admitted" : "removed", { participantId: target.id, message: kind === "reject" ? "The host declined your request." : "The host removed you from this meeting." });
+        await broadcast(meeting.id, kind === "admit" ? "admitted" : kind === "reject" ? "rejected" : "removed", { participantId: target.id, message: kind === "reject" ? "The host declined your request." : "The host removed you from this meeting." });
         return response({ ok: true });
       }
       return response({ error: "Unknown host action." }, 400);
