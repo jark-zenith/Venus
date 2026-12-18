@@ -22,3 +22,9 @@ verify_jwt = true
 
 [functions.service-quote-customer-link]
 verify_jwt = false
+
+[functions.host-meeting]
+verify_jwt = true
+
+[functions.host-meeting-paystack-webhook]
+verify_jwt = false
