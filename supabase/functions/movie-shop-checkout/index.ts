@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
     product_type: product.product_type,
     amount_kes: product.price_kes,
     status: "pending",
-    test_mode: false,
+    test_mode: true,
     payment_reference: reference,
     fulfillment_status: "blocked_pending_rights",
   }).select("id,created_at,delivery_due_at").single();
@@ -89,7 +89,7 @@ Deno.serve(async (req) => {
           product_title: product.title,
           customer_email: customerEmail,
           customer_whatsapp: customerWhatsapp,
-          test_mode: false,
+          test_mode: true,
           custom_fields: [
             { display_name: "Venus product", variable_name: "venus_product", value: product.title },
             { display_name: "Delivery email", variable_name: "delivery_email", value: customerEmail },
@@ -125,7 +125,7 @@ Deno.serve(async (req) => {
     authorization_url: authorizationUrl,
     amount_kes: product.price_kes,
     currency: "KES",
-    test_mode: false,
+    test_mode: true,
     customer_email: customerEmail,
     customer_whatsapp: customerWhatsapp,
     created_at: order.created_at,
