@@ -41,7 +41,8 @@ const legacyPaths = listFiles(legacyRoot, (name) => name.endsWith(".html")).map(
   if (relative.endsWith("/index.html")) return "/" + relative.slice(0, -"/index.html".length);
   return "/" + relative.slice(0, -".html".length);
 });
-for (const publicPath of [...legacyPaths, "/privacy", "/terms"]) {
+// The React storefront deliberately takes over the legacy `/` homepage.
+for (const publicPath of [...legacyPaths.filter((publicPath) => publicPath !== "/"), "/privacy", "/terms"]) {
   const file = outputFor(publicPath);
   if (!existsSync(file)) {
     fail(`Missing legacy page ${publicPath} (${path.relative(dist, file)})`);

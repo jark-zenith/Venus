@@ -42,7 +42,8 @@ export function SiteHeader() {
         <Logo />
         <nav aria-label="Main navigation" className="ml-4 hidden items-center gap-1 lg:flex">
           {PRIMARY_LINKS.map((link) => {
-            const active = pathname === link.to;
+            const isMeeting = link.to === "/host-meeting";
+            const active = pathname === link.to || (isMeeting && pathname.startsWith("/host-meeting/"));
             return (
               <Link
                 key={link.to}
@@ -50,7 +51,7 @@ export function SiteHeader() {
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "rounded-full px-3 py-2 text-sm font-semibold transition-colors",
-                  active ? "bg-card text-ink" : "text-mut hover:bg-card hover:text-ink",
+                  isMeeting ? "bg-[#1f6fff] font-bold text-white shadow-sm hover:bg-[#1758d6] hover:text-white" : active ? "bg-card text-ink" : "text-mut hover:bg-card hover:text-ink",
                 )}
               >
                 {link.label}
@@ -109,7 +110,7 @@ export function SiteHeader() {
         <nav id="venus-mobile-nav" aria-label="Mobile navigation" className="border-t border-line bg-bg lg:hidden">
           <Container className="grid gap-1 py-3">
             {PRIMARY_LINKS.map((link) => (
-              <Link key={link.to} to={link.to} className="rounded-xl px-3 py-3 text-[15px] font-semibold text-ink hover:bg-card">
+              <Link key={link.to} to={link.to} className={cn("rounded-xl px-3 py-3 text-[15px] font-semibold transition-colors", link.to === "/host-meeting" ? "bg-[#1f6fff] font-bold text-white hover:bg-[#1758d6]" : "text-ink hover:bg-card")}>
                 {link.label}
               </Link>
             ))}

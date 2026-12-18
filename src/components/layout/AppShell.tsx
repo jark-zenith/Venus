@@ -29,6 +29,7 @@ export function AppShell({
   sidebarBottom,
   topbar,
   children,
+  className,
 }: {
   label: string;
   sections: ShellNavSection[];
@@ -36,6 +37,7 @@ export function AppShell({
   sidebarBottom?: ReactNode;
   topbar?: ReactNode;
   children: ReactNode;
+  className?: string;
 }) {
   const { pathname } = useRouter();
   const [open, setOpen] = useState(false);
@@ -81,7 +83,7 @@ export function AppShell({
   );
 
   return (
-    <div className="min-h-screen bg-bg lg:grid lg:grid-cols-[256px_1fr]">
+    <div className={cn("min-h-screen bg-bg lg:grid lg:grid-cols-[256px_1fr]", className)}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-bg">
         Skip to content
       </a>

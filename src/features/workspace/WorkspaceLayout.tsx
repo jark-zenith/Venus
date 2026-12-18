@@ -124,7 +124,7 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
-    if (accountType) {
+    if (accountType || isStaff) {
       setTeamApplication(null);
       setTeamState("ready");
       return;
@@ -144,7 +144,7 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [accountType, user?.id]);
+  }, [accountType, isStaff, user?.id]);
 
   useEffect(() => {
     let active = true;
@@ -164,8 +164,8 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   useEffect(() => refreshUnread(), [refreshUnread, pathname]);
   useEffect(() => onNotificationsChanged(refreshUnread), [refreshUnread]);
 
-  const audience: Audience =
-    accountType === "client" ? "client" : accountType === "freelancer" ? "freelancer" : teamApplication ? "team" : "setup";
+  // Staff membership takes precedence over a legacy client/freelancer profile: employees and owners always land in their own team workspace.
+  const audience: Audience = isStaff ? "team" : accountType === "client" ? "client" : accountType === "freelancer" ? "freelancer" : teamApplication ? "team" : "setup";
   const teamWork = audience === "freelancer" || isStaff || (audience === "team" && teamApplication?.status === "approved");
 
   const value = useMemo<WorkspaceValue>(
@@ -268,7 +268,7 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
 
   return (
     <WorkspaceContext.Provider value={value}>
-      <AppShell label="Workspace navigation" sections={sections} sidebarTop={sidebarTop} sidebarBottom={sidebarBottom} topbar={topbar}>
+      <AppShell label="Workspace navigation" className="venus-dashboard-background" sections={sections} sidebarTop={sidebarTop} sidebarBottom={sidebarBottom} topbar={topbar}>
         <div className="grid gap-4">
           {authError ? (
             <Alert tone="warning" title="Some account details could not be loaded">
