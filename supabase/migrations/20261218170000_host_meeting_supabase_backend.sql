@@ -269,18 +269,20 @@ create policy "Meeting members can upload into their meeting folder"
     )
   );
 
--- Realtime is provisioned by Supabase. PGlite defines a compatible test shim.
--- Clients may publish only ephemeral media/WebRTC signals and presence.
--- Authoritative controls and persisted chat go through the Edge Function.
+-- Realtime is provisioned by Supabase. Every participant can subscribe to
+-- server events and presence, but a client can publish signals only to its
+-- own participant-specific topic. This prevents spoofing another participant.
 do $$
 begin
   if to_regclass('realtime.messages') is not null then
     execute 'grant select, insert on realtime.messages to authenticated, service_role';
+
     execute $policy$
-      create policy "Admitted meeting members can receive room events"
+      create policy "Meeting members can receive server events"
       on realtime.messages for select to authenticated
       using (
-        exists (
+        realtime.messages.extension = 'broadcast'
+        and exists (
           select 1 from public.host_meeting_participants p
           join public.host_meetings m on m.id = p.meeting_id
           where p.user_id = (select auth.uid())
@@ -289,34 +291,77 @@ begin
             and (m.ends_at is null or m.ends_at > now())
             and realtime.topic() = 'meeting:' || p.meeting_id::text || ':events'
         )
-        or exists (
+      )
+    $policy$;
+
+    execute $policy$
+      create policy "Admitted members can receive room presence"
+      on realtime.messages for select to authenticated
+      using (
+        realtime.messages.extension = 'presence'
+        and exists (
           select 1 from public.host_meeting_participants p
           join public.host_meetings m on m.id = p.meeting_id
           where p.user_id = (select auth.uid())
             and p.state = 'admitted'
             and m.status in ('scheduled', 'active')
             and (m.ends_at is null or m.ends_at > now())
-            and realtime.topic() in (
-              'meeting:' || p.meeting_id::text || ':signals',
-              'meeting:' || p.meeting_id::text || ':presence'
-            )
+            and realtime.topic() = 'meeting:' || p.meeting_id::text || ':presence'
         )
       )
     $policy$;
+
     execute $policy$
-      create policy "Admitted meeting members can publish room signals and presence"
+      create policy "Admitted members can publish room presence"
       on realtime.messages for insert to authenticated
       with check (
-        exists (
+        realtime.messages.extension = 'presence'
+        and exists (
           select 1 from public.host_meeting_participants p
           join public.host_meetings m on m.id = p.meeting_id
           where p.user_id = (select auth.uid())
             and p.state = 'admitted'
             and m.status in ('scheduled', 'active')
-            and realtime.topic() in (
-              'meeting:' || p.meeting_id::text || ':signals',
-              'meeting:' || p.meeting_id::text || ':presence'
-            )
+            and (m.ends_at is null or m.ends_at > now())
+            and realtime.topic() = 'meeting:' || p.meeting_id::text || ':presence'
+        )
+      )
+    $policy$;
+
+    execute $policy$
+      create policy "Meeting members can receive participant signals"
+      on realtime.messages for select to authenticated
+      using (
+        realtime.messages.extension = 'broadcast'
+        and realtime.topic() ~ '^meeting:[0-9a-f-]{36}:signals:[0-9a-f-]{36}$'
+        and exists (
+          select 1 from public.host_meeting_participants receiver
+          join public.host_meetings m on m.id = receiver.meeting_id
+          join public.host_meeting_participants sender
+            on sender.meeting_id = receiver.meeting_id
+           and sender.id::text = split_part(realtime.topic(), ':', 4)
+           and sender.state = 'admitted'
+          where receiver.user_id = (select auth.uid())
+            and receiver.state = 'admitted'
+            and m.status in ('scheduled', 'active')
+            and (m.ends_at is null or m.ends_at > now())
+        )
+      )
+    $policy$;
+
+    execute $policy$
+      create policy "Participants can publish only to their own signal topic"
+      on realtime.messages for insert to authenticated
+      with check (
+        realtime.messages.extension = 'broadcast'
+        and exists (
+          select 1 from public.host_meeting_participants p
+          join public.host_meetings m on m.id = p.meeting_id
+          where p.user_id = (select auth.uid())
+            and p.state = 'admitted'
+            and m.status in ('scheduled', 'active')
+            and (m.ends_at is null or m.ends_at > now())
+            and realtime.topic() = 'meeting:' || p.meeting_id::text || ':signals:' || p.id::text
         )
       )
     $policy$;
