@@ -11,6 +11,9 @@ export const pages: Record<string, LazyExoticComponent<ComponentType>> = {
   "/checkout": lazy(() => import("@/features/storefront/CheckoutPage")),
   "/checkout/confirmation": lazy(() => import("@/features/storefront/ConfirmationPage")),
 
+  // Virtual meeting room
+  "/host-meeting": lazy(() => import("@/features/meeting/HostMeetingPage")),
+
   // Authentication
   "/login": lazy(() => import("@/features/auth/LoginPage")),
   "/signup": lazy(() => import("@/features/auth/SignupPage")),
