@@ -81,8 +81,11 @@ describe("Host Meeting Supabase schema and access controls", () => {
     const events = await rpc(db, guest, "select id from realtime.messages");
     await rpc(db, guest, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:signals:${hostParticipantId}`]);
     const signals = await rpc(db, guest, "select id from realtime.messages");
+    await rpc(db, guest, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:presence:${hostParticipantId}`]);
+    const presence = await rpc(db, guest, "select id from realtime.messages where extension = 'presence'");
     assert.equal(events.length, 1);
     assert.equal(signals.length, 0);
+    assert.equal(presence.length, 0);
   });
 
   it("lets a participant publish only to their own signal topic", async () => {
@@ -93,6 +96,18 @@ describe("Host Meeting Supabase schema and access controls", () => {
     await rpc(db, host, "select set_config('realtime.topic', $1, false)", [otherTopic]);
     await rejects(
       rpc(db, host, "insert into realtime.messages (extension) values ('broadcast')"),
+      /row-level security|permission denied/,
+    );
+  });
+
+  it("lets a participant publish only to their own presence topic", async () => {
+    const ownTopic = `meeting:${meetingId}:presence:${hostParticipantId}`;
+    await rpc(db, host, "select set_config('realtime.topic', $1, false)", [ownTopic]);
+    await rpc(db, host, "insert into realtime.messages (extension) values ('presence')");
+    const otherTopic = `meeting:${meetingId}:presence:${guestParticipantId}`;
+    await rpc(db, host, "select set_config('realtime.topic', $1, false)", [otherTopic]);
+    await rejects(
+      rpc(db, host, "insert into realtime.messages (extension) values ('presence')"),
       /row-level security|permission denied/,
     );
   });
