@@ -10,6 +10,7 @@ describe("Host Meeting Supabase schema and access controls", () => {
   let meetingId;
   let hostParticipantId;
   let guestParticipantId;
+  let createIntentId;
 
   before(async () => {
     db = await createDatabase();
@@ -34,6 +35,13 @@ describe("Host Meeting Supabase schema and access controls", () => {
       `insert into public.host_meeting_participants (meeting_id, user_id, role, display_name, state)
        values ($1, $2, 'guest', 'Guest', 'waiting') returning id`,
       [meetingId, guest],
+    )).rows[0].id;
+    createIntentId = (await db.query(
+      `insert into public.host_meeting_payment_intents
+        (user_id, customer_email, plan, hours, amount_minor, currency, reference, return_url, status)
+       values ($1, 'host@example.com', 'prepaid', 1, 500, 'USD', 'VENUSHM-create-test-reference-0000001',
+        'https://venus-work.onrender.com/host-meeting/new', 'paid') returning id`,
+      [host],
     )).rows[0].id;
   });
 
@@ -112,13 +120,30 @@ describe("Host Meeting Supabase schema and access controls", () => {
     );
   });
 
+  it("atomically creates a room and consumes its paid intent once", async () => {
+    const sql = `select public.create_host_meeting(
+      $1::uuid, $2::uuid, 'xyz-abcd-fgh', 'Atomic room', 'executive-boardroom',
+      decode('00','hex'), decode('01','hex'), decode('02','hex'), decode('03','hex'),
+      8, 'golden', 'venus', '', true, 'individual', false, 'prepaid', 1
+    ) as meeting`;
+    const created = (await db.query(sql, [createIntentId, host])).rows[0].meeting;
+    assert.equal(created.code, "xyz-abcd-fgh");
+    assert.equal(created.host_user_id, host);
+    const intent = await db.query("select status, meeting_id from public.host_meeting_payment_intents where id = $1", [createIntentId]);
+    assert.equal(intent.rows[0].status, "consumed");
+    assert.equal(intent.rows[0].meeting_id, created.id);
+    const hostParticipant = await db.query("select role, seat from public.host_meeting_participants where meeting_id = $1 and user_id = $2", [created.id, host]);
+    assert.deepEqual(hostParticipant.rows[0], { role: "host", seat: 0 });
+    await rejects(db.query(sql, [createIntentId, host]), /already been used/);
+  });
+
   it("restricts payment history to the owner", async () => {
     await db.query(
       `insert into public.host_meeting_payment_intents (user_id, customer_email, plan, hours, amount_minor, currency, reference, return_url)
        values ($1, 'host@example.com', 'prepaid', 1, 500, 'USD', 'VENUSHM-test-reference-0000000000001', 'https://venus-work.onrender.com/host-meeting/new')`,
       [host],
     );
-    assert.equal((await rpc(db, host, "select id from public.host_meeting_payment_intents")).length, 1);
+    assert.equal((await rpc(db, host, "select id from public.host_meeting_payment_intents")).length, 2);
     assert.equal((await rpc(db, guest, "select id from public.host_meeting_payment_intents")).length, 0);
   });
 
