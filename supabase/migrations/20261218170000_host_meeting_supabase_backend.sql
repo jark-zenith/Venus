@@ -199,7 +199,7 @@ begin
   if v_intent.meeting_id is not null then
     raise exception 'Meeting payment intent has already been used';
   end if;
-  if v_intent.expires_at <= now() then
+  if v_intent.expires_at <= now() and v_intent.status <> 'paid' then
     raise exception 'Meeting payment intent has expired';
   end if;
   if v_intent.plan <> p_plan then
