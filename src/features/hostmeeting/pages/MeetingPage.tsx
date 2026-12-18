@@ -15,7 +15,7 @@ type Step =
   | { kind: "identity" }
   | { kind: "room" };
 
-const TOKEN_KEY = (code: string) => `venushq.token.${code}`;
+const TOKEN_KEY = (code: string) => `venushq.realtime-token.${code}`;
 function cachedToken(code: string): { token: string; role: "host" | "guest" } | null {
   try { const v = JSON.parse(sessionStorage.getItem(TOKEN_KEY(code)) ?? "null"); return v && Date.now() - v.at < 11 * 3600000 ? v : null; } catch { return null; }
 }
