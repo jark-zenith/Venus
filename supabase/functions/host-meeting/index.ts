@@ -245,7 +245,8 @@ Deno.serve(async (req) => {
       }
       const state = role === "host" || (!meeting.lobby && meeting.entry !== "together") ? "admitted" : "waiting";
       const { data: participant, error: participantError } = await admin.from("host_meeting_participants").upsert({
-        meeting_id: meeting.id, user_id: userId, role, display_name: role === "host" ? "Host" : "Guest", state, left_at: null, last_seen_at: new Date().toISOString(),
+        meeting_id: meeting.id, user_id: userId, role, seat: existingParticipant?.seat ?? (role === "host" ? 0 : (await admin.from("host_meeting_participants").select("id", { count: "exact", head: true }).eq("meeting_id", meeting.id)).count ?? 1),
+        display_name: role === "host" ? "Host" : "Guest", state, left_at: null, last_seen_at: new Date().toISOString(),
       }, { onConflict: "meeting_id,user_id" }).select("*").single();
       if (participantError) throw participantError;
       return response({ role, participant: publicParticipant(participant), meeting: publicMeeting(meeting), state });
