@@ -472,7 +472,8 @@ export function buildCity(data: CityData, profile: QualityProfile) {
     lights.mat.opacity = n;
     for (const m of traffic.materials) { m.opacity = 0.35 + 0.65 * n; m.size = m.color.r > 0.9 && m.color.g < 0.5 ? 5 : 6; }
     lineMat.opacity = 0.5 - 0.2 * n;
-    clouds.mat.opacity = 0.75 * (1 - n * 0.8);
+    // fainter clouds on a clear morning, so they do not sit between the camera and the skyline
+    clouds.mat.opacity = n < 0.05 ? 0.38 : 0.75 * (1 - n * 0.8);
     clouds.mat.color.set(n > 0.6 ? "#4a5470" : n > 0.2 ? "#ffd6b0" : "#ffffff");
     stars.visible = n > 0.8;
   }

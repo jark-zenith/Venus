@@ -3,10 +3,11 @@ import { Sky } from "three/examples/jsm/objects/Sky.js";
 
 export type Atmosphere = "morning" | "golden" | "night";
 
-interface Preset { env: number; elevation: number; azimuth: number; sun: number; sunColor: string; hemiSky: string; hemiGround: string; hemi: number; fog: string; fogDensity: number; exposure: number; night: number; turbidity: number; rayleigh: number; }
+interface Preset { env: number; elevation: number; azimuth: number; sun: number; sunColor: string; hemiSky: string; hemiGround: string; hemi: number; fog: string; fogDensity: number; exposure: number; night: number; turbidity: number; rayleigh: number; /** Haze glow around the sun (Sky mie coefficient). Defaults to 0.004. */ mie?: number; }
 export const PRESETS: Record<Atmosphere, Preset> = {
   // Nairobi sits ~1.3° south of the equator: the sun rises almost due east and sets almost due west.
-  morning: { env: 0.55, elevation: 24, azimuth: 95, sun: 2.6, sunColor: "#fff1dc", hemiSky: "#bcd3f0", hemiGround: "#6b5a45", hemi: 0.9, fog: "#c9d6e4", fogDensity: 0.0002, exposure: 0.85, night: 0, turbidity: 3, rayleigh: 1.2 },
+  // Morning is a clear, crisp view: thin haze, a small sun glow and a slightly lower exposure, so the skyline is not washed out.
+  morning: { env: 0.5, elevation: 34, azimuth: 95, sun: 2.3, sunColor: "#fff1dc", hemiSky: "#a9c6ee", hemiGround: "#6b5a45", hemi: 0.8, fog: "#b4c8e0", fogDensity: 0.00009, exposure: 0.72, night: 0, turbidity: 1.4, rayleigh: 0.9, mie: 0.0015 },
   golden: { env: 0.35, elevation: 6, azimuth: 262, sun: 2.4, sunColor: "#ffb36b", hemiSky: "#f2c9a0", hemiGround: "#4a3a2c", hemi: 0.7, fog: "#e0b48c", fogDensity: 0.00024, exposure: 0.8, night: 0.45, turbidity: 6, rayleigh: 2.2 },
   night: { env: 0.06, elevation: -8, azimuth: 270, sun: 0.25, sunColor: "#8aa2d8", hemiSky: "#1b2742", hemiGround: "#0c0b0a", hemi: 0.35, fog: "#0d1424", fogDensity: 0.00024, exposure: 0.95, night: 1, turbidity: 10, rayleigh: 0.4 },
 };
@@ -44,7 +45,7 @@ export function createOutdoorLighting(scene: THREE.Scene, opts: { shadows: boole
     sunDir.set(Math.sin(phi) * Math.sin(theta), Math.cos(phi), -Math.sin(phi) * Math.cos(theta));
     const u = sky.material.uniforms;
     u.sunPosition.value.copy(sunDir);
-    u.turbidity.value = p.turbidity; u.rayleigh.value = p.rayleigh; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.85;
+    u.turbidity.value = p.turbidity; u.rayleigh.value = p.rayleigh; u.mieCoefficient.value = p.mie ?? 0.004; u.mieDirectionalG.value = 0.85;
     const lightDir = sunDir.clone(); if (lightDir.y < 0.15) lightDir.y = 0.15 + (a === "night" ? 0.5 : 0);
     sun.position.copy(focus).addScaledVector(lightDir.normalize(), 1800);
     sun.target.position.copy(focus);
