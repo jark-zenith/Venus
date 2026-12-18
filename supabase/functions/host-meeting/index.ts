@@ -133,7 +133,7 @@ Deno.serve(async (req) => {
       const turnUsername = Deno.env.get("TURN_USERNAME") ?? "";
       const turnCredential = Deno.env.get("TURN_CREDENTIAL") ?? "";
       const turnConfigured = turnUrls.length > 0 && Boolean(turnUsername && turnCredential);
-      const iceServers: RTCIceServer[] = [{ urls: ["stun:stun.l.google.com:19302"] }];
+      const iceServers: Array<{ urls: string[]; username?: string; credential?: string }> = [{ urls: ["stun:stun.l.google.com:19302"] }];
       if (turnConfigured) iceServers.push({ urls: turnUrls, username: turnUsername, credential: turnCredential });
       return response({ publicUrl: APP_URL, iceServers, turnConfigured, maxUploadMb: 25,
         payments: { mode: PAYSTACK_SECRET ? "paystack" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS } });
