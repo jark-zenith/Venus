@@ -9,7 +9,7 @@ export const config = {
   /** Base URL for shareable links. Falls back to the current origin during development. */
   publicAppUrl: trimSlash((env.VITE_PUBLIC_APP_URL as string | undefined) || (typeof location !== "undefined" ? location.origin : "http://localhost:5173")),
   /** Intended production domain. Shown for information only — it is not assumed to be connected. */
-  intendedDomain: "https://venushq.com",
+  intendedDomain: "https://venuswork.co.ke",
   companyWebsite: ((env.VITE_COMPANY_WEBSITE as string | undefined) || "venuswork.co.ke").replace(/^https?:\/\//, ""),
   catalogUrl: (env.VITE_VENUS_CATALOG_URL as string | undefined) || "",
   catalogKey: (env.VITE_VENUS_CATALOG_KEY as string | undefined) || "",
