@@ -115,3 +115,76 @@
     }
   }
 }
+
+
+/* Photo-led storefront hero and glass workspace surfaces. */
+.venus-storefront-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-image: linear-gradient(112deg, rgba(5, 16, 36, 0.92) 0%, rgba(8, 34, 72, 0.78) 58%, rgba(15, 55, 105, 0.62) 100%), url("/assets/img/a-1920.jpg");
+  background-position: center;
+  background-size: cover;
+  color: #f7fbff;
+}
+.venus-storefront-hero .text-ink { color: #f7fbff; }
+.venus-storefront-hero .text-mut { color: rgba(235, 243, 255, 0.82); }
+.venus-storefront-hero .border-line { border-color: rgba(255, 255, 255, 0.18); }
+.venus-storefront-hero .text-ok { color: #9de8c1; }
+
+.venus-dashboard-background {
+  --v-bg: rgba(7, 15, 30, 0.24);
+  --v-surface: rgba(12, 26, 49, 0.78);
+  --v-card: rgba(255, 255, 255, 0.09);
+  --v-ink: #f4f8ff;
+  --v-mut: #b8c7dc;
+  --v-line: rgba(215, 230, 255, 0.18);
+  --v-acc: #5795ff;
+  --v-acc-strong: #286be8;
+  --v-acc-soft: rgba(65, 129, 240, 0.20);
+  --v-link: #a9caff;
+  --v-on-acc: #ffffff;
+  --v-ok: #75e0ae;
+  --v-ok-soft: rgba(37, 145, 96, 0.18);
+  --v-wn: #ffd17a;
+  --v-wn-soft: rgba(190, 123, 28, 0.18);
+  --v-er: #ff9b9b;
+  --v-er-soft: rgba(184, 54, 54, 0.2);
+  min-height: 100vh;
+  color-scheme: dark;
+  background-color: #071326;
+  background-image: linear-gradient(125deg, rgba(4, 13, 29, 0.91), rgba(8, 31, 61, 0.76) 52%, rgba(11, 41, 77, 0.70)), url("/assets/img/b-1920.jpg");
+  background-position: center;
+  background-size: cover;
+  background-attachment: fixed;
+}
+.venus-dashboard-background > aside,
+.venus-dashboard-background > div > header,
+.venus-dashboard-background > div > main {
+  background-color: var(--v-surface);
+  border-color: var(--v-line);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+}
+.venus-dashboard-background .bg-card,
+.venus-dashboard-background .bg-surface {
+  background-color: rgba(255, 255, 255, 0.085);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+}
+.venus-dashboard-background .bg-bg { background-color: transparent; }
+.venus-dashboard-background .border-line { border-color: var(--v-line); }
+@media (max-width: 767px) {
+  .venus-dashboard-background { background-attachment: scroll; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .venus-dashboard-background > aside,
+  .venus-dashboard-background > div > header,
+  .venus-dashboard-background > div > main,
+  .venus-dashboard-background .bg-card,
+  .venus-dashboard-background .bg-surface {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: #0d1d35;
+  }
+}
