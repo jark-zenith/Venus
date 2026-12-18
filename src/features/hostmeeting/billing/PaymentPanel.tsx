@@ -46,9 +46,9 @@ export function PlanPicker({ value, onChange }: { value: PlanChoice; onChange: (
 
 /** Creates a Paystack checkout for prepaid meetings, or a deferred invoice for metered meetings. */
 export function PaymentPrompt({
-  choice, email, paymentsConfig, onPaid, onCancel,
+  choice, email, onEmailChange, paymentsConfig, onPaid, onCancel,
 }: {
-  choice: PlanChoice; email: string; paymentsConfig: PaymentsConfig | null;
+  choice: PlanChoice; email: string; onEmailChange: (email: string) => void; paymentsConfig: PaymentsConfig | null;
   onPaid: (intent: PaymentIntent) => void; onCancel: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -88,7 +88,7 @@ export function PaymentPrompt({
         </p>
         <div>
           <label className="label" htmlFor="meeting-billing-email">Billing email</label>
-          <input id="meeting-billing-email" className="field" type="email" required maxLength={254} value={email} readOnly autoComplete="email" />
+          <input id="meeting-billing-email" className="field" type="email" required maxLength={254} value={email} onChange={(event) => onEmailChange(event.target.value)} autoComplete="email" />
           <p className="mt-1 text-xs text-[var(--hq-mist)]">Paystack uses this address for the transaction receipt.</p>
         </div>
         {paymentsConfig?.mode !== "paystack" && <p className="rounded-lg border border-[var(--hq-line)] px-3 py-2 text-xs text-[var(--hq-mist)]">Paystack is not configured on the meeting backend yet. No payment will be attempted.</p>}
