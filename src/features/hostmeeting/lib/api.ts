@@ -1,3 +1,4 @@
+import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { getSupabase } from "../../../lib/supabase";
 
 export interface MeetingPublic {
@@ -25,7 +26,7 @@ export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
 
-let sessionPromise: Promise<{ supabase: Awaited<ReturnType<typeof getSupabase>>; session: NonNullable<Awaited<ReturnType<Awaited<ReturnType<typeof getSupabase>>["auth"]["getSession"]>>["data"]["session"]> }> | null = null;
+let sessionPromise: Promise<{ supabase: SupabaseClient; session: Session }> | null = null;
 async function session() {
   sessionPromise ??= (async () => {
     const supabase = await getSupabase();
