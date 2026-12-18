@@ -307,6 +307,7 @@ export class MeetingClient {
     if (message.t === "signal") void this.sendSignal("signal", { to: message.to, data: message.data });
     else if (message.t === "media") {
       this.mediaState = { mic: Boolean(message.mic), cam: Boolean(message.cam), screen: Boolean(message.screen), streams: message.streams ?? this.mediaState.streams };
+      this.updateParticipant(this.participantId, { mic: this.mediaState.mic, cam: this.mediaState.cam, screen: this.mediaState.screen, streams: this.mediaState.streams });
       void this.presence?.track({ id: this.participantId, name: this.identity.name, avatar: this.identity.avatar, role: this.state.me?.role ?? "guest",
         seat: this.state.me?.seat ?? 0, state: "admitted", joinedAt: this.state.me?.joinedAt ?? Date.now(), ...this.mediaState });
       void this.sendSignal("media", this.mediaState);
