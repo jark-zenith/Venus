@@ -11,7 +11,7 @@ This is the replacement backend for the former local-JSON / standalone WebSocket
   - Signals carries ephemeral WebRTC offer/answer/ICE data plus media, hand, reaction and presentation events.
   - Presence tracks connected participants and their media state.
 - **Storage** — private host-meeting-files bucket. Uploads are limited to 25 MB and an allowlist of PDF/image MIME types. The Edge Function returns five-minute signed read URLs.
-- **Edge Functions** — host-meeting validates the caller's Supabase Auth session, room password/host key, participant membership and host-only actions. Room creation atomically locks and consumes its payment intent in one Postgres transaction. host-meeting-paystack-webhook verifies Paystack's HMAC signature and reconciles payment status.
+- **Edge Functions** — host-meeting validates the caller's Supabase Auth session, room password/host key, participant membership and host-only actions. Room creation atomically locks and consumes its payment intent in one Postgres transaction. host-meeting-paystack-webhook verifies Paystack's HMAC signature and reconciles payment status. The webhook accepts Paystack's current `Paystack-Signature` header and legacy `x-paystack-signature`, using test-mode credentials only.
 - **PGlite + GitHub Actions** — migrations and RLS policies are exercised in an in-memory Postgres-compatible database. CI also type-checks both Edge Functions.
 
 ## Guest identity and authorization
