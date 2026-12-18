@@ -9,6 +9,7 @@ on:
       - feat/movie-shop-email-fulfilment
       - feat/venus-commerce-platform
       - fix/unified-public-navigation-hero
+      - feat/host-meeting-supabase-free-tier
 
 permissions:
   contents: read
@@ -45,6 +46,8 @@ jobs:
           deno check supabase/functions/movie-shop-verify/index.ts
           deno check supabase/functions/ivy-assistant/index.ts
           deno check supabase/functions/service-quote-customer-link/index.ts
+          deno check supabase/functions/host-meeting/index.ts
+          deno check supabase/functions/host-meeting-paystack-webhook/index.ts
       - name: Type-check
         run: npm run typecheck
       - name: Unit and database tests
