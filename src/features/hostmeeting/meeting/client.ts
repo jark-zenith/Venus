@@ -183,12 +183,14 @@ export class MeetingClient {
     try {
       await this.subscribeSignalChannel(this.participantId);
     } catch (error) {
+      if (this.closedByUs) return;
       this.connected = false;
       this.state.phase = { kind: "reconnecting" };
       this.notice = (error as Error).message || "Could not open your private signalling channel.";
       this.emit();
       return;
     }
+    if (this.closedByUs || this.state.phase.kind !== "in") return;
     const topic = `meeting:${this.state.meeting.id}`;
     this.presence = supabase.channel(topic + ":presence", { config: { private: true, presence: { key: this.participantId } } });
     this.presence
