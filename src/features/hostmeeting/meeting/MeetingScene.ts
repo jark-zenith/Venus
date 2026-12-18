@@ -14,9 +14,12 @@ export class MeetingScene {
   private rig: ReturnType<typeof createRig>;
   private screenTex: THREE.Texture | null = null;
   private mySeat = 0;
+  /** Lighter characters on the low graphics setting, and in big rooms where there can be many of them. */
+  private detail: "low" | "high";
 
   constructor(stage: Stage, def: RoomDef, atmo: Atmosphere, title: string) {
     this.room = buildRoom(def, atmo, { shadows: stage.profile.shadows, title });
+    this.detail = stage.profile.lowPower || this.room.seats.length > 24 ? "low" : "high";
     stage.scene.add(this.room.group);
     stage.scene.background = new THREE.Color("#0a0c10");
     stage.camera.near = 0.05; stage.camera.fov = 55; stage.camera.updateProjectionMatrix();
@@ -44,7 +47,7 @@ export class MeetingScene {
       if (a && (a.key !== key || a.seat !== p.seat)) { this.room.group.remove(a.h.group); a.h.dispose(); this.avatars.delete(p.id); a = undefined; }
       if (!a) {
         const s = this.seatTransform(p.seat);
-        const h = createAvatar(p.avatar, p.id === meId ? `${p.name} (you)` : p.name, p.role === "host" ? "HOST" : "", { seated: !("standing" in s && s.standing) });
+        const h = createAvatar(p.avatar, p.id === meId ? `${p.name} (you)` : p.name, p.role === "host" ? "HOST" : "", { seated: !("standing" in s && s.standing), detail: this.detail });
         h.group.position.copy(s.pos); h.group.rotation.y = s.rotY;
         this.room.group.add(h.group);
         a = { h, key, seat: p.seat };
