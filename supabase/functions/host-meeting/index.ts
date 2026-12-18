@@ -239,7 +239,7 @@ Deno.serve(async (req) => {
       if (body.hostKey) role = await verifySecret(String(body.hostKey), meeting.host_key_salt, meeting.host_key_hash) ? "host" : null;
       else if (body.password) role = await verifySecret(String(body.password), meeting.password_salt, meeting.password_hash) ? "guest" : null;
       if (!role) return response({ error: body.hostKey ? "That host key is not correct." : "That password is not correct." }, 401);
-      const { data: existingParticipant, error: existingError } = await admin.from("host_meeting_participants").select("id,state")
+      const { data: existingParticipant, error: existingError } = await admin.from("host_meeting_participants").select("id,state,seat")
         .eq("meeting_id", meeting.id).eq("user_id", userId).maybeSingle();
       if (existingError) throw existingError;
       if (!existingParticipant) {
