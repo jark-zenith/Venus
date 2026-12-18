@@ -7,6 +7,7 @@ on:
       - main
       - feat/venus-react-app
       - feat/movie-shop-email-fulfilment
+      - feat/venus-commerce-platform
 
 permissions:
   contents: read
@@ -29,16 +30,9 @@ jobs:
           deno-version: v2.x
       - name: Check browser scripts
         run: |
-          node --check assets/js/service-catalog.js
-          node --check assets/js/service-options.js
-          node --check assets/js/solutions.js
-          node --check assets/js/admin-services.js
-          node --check assets/js/admin-data.js
-          node --check assets/js/admin-movie-shop.js
-          node --check assets/js/admin-movie-orders.js
-          node --check assets/js/ivy-assistant.js
-          node --check assets/js/movie-shop.js
-          node --check assets/js/quote-payment.js
+          for file in assets/js/*.js; do
+            node --check "$file"
+          done
       - name: Check Paystack Edge Functions
         run: |
           deno check supabase/functions/_shared/quote-payments.ts
@@ -49,7 +43,13 @@ jobs:
           deno check supabase/functions/movie-shop-checkout/index.ts
           deno check supabase/functions/movie-shop-verify/index.ts
           deno check supabase/functions/ivy-assistant/index.ts
+          deno check supabase/functions/service-quote-customer-link/index.ts
       - name: Type-check
         run: npm run typecheck
+      - name: Unit and database tests
+        # Applies migrations to an in-memory PGlite database; no Supabase project or secrets are used.
+        run: npm test
       - name: Build and prerender all routes
         run: npm run build
+      - name: Check every served route exists
+        run: node scripts/check-dist-routes.mjs

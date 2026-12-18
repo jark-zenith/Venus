@@ -28,9 +28,18 @@ const legacyPages = import.meta.glob<string>("../legacy-pages/**/*.html", {
   import: "default",
 });
 
+// Short public URLs published by scripts/prerender.mjs. They must resolve to
+// the same source page, otherwise hydration swaps the prerendered document for
+// the "Page not found" page.
+const pageAliases: Record<string, string> = {
+  privacy: "legal/privacy",
+  terms: "legal/terms",
+};
+
 function resolvePageKey(): string {
   let pathname = decodeURIComponent(window.location.pathname).replace(/^\/+/, "").replace(/\/+$/, "");
   pathname = pathname.replace(/\.html$/i, "");
+  pathname = pageAliases[pathname] ?? pathname;
 
   if (!pathname || pathname === "index") {
     pathname = "index.html";

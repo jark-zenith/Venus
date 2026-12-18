@@ -123,7 +123,17 @@ function upsertTag(html, pattern, replacement) {
     : html.replace("</head>", replacement + "</head>");
 }
 
-const excludedRoutes = new Set(["/admin", "/account", "/verify", "/404"]);
+// Private or utility routes never appear in the sitemap or get canonical tags.
+// React routes marked "index": false in src/app/routes.json (cart, checkout,
+// sign-in, workspace and dashboards) are excluded alongside the legacy ones.
+const appRoutes = JSON.parse(readFileSync(path.resolve("src/app/routes.json"), "utf8"));
+const excludedRoutes = new Set([
+  "/admin",
+  "/account",
+  "/verify",
+  "/404",
+  ...appRoutes.filter((route) => !route.index).map((route) => route.path),
+]);
 const htmlFiles = listHtmlFiles(outputRoot);
 const publicRoutes = [...new Set(
   htmlFiles
@@ -174,6 +184,9 @@ const robots = [
   "Disallow: /admin",
   "Disallow: /account",
   "Disallow: /verify",
+  "Disallow: /workspace",
+  "Disallow: /checkout",
+  "Disallow: /cart",
   "Allow: /",
   "",
   "Sitemap: " + siteOrigin + "/sitemap.xml",

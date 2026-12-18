@@ -1,3 +1,37 @@
-/* Tailwind utilities are available to new React components. Preflight is intentionally omitted so the existing Venus design is unchanged. */
+/*
+ * Tailwind entry for the React app routes (imported by src/app/App.tsx, so it
+ * ships only in the app chunk). Legacy pages load no Tailwind CSS at all and
+ * keep their own stylesheets unchanged. Preflight and the Venus colour values
+ * live in src/styles/app.css. Utilities are generated from React sources only.
+ */
+@layer theme, base, components, utilities;
 @import "tailwindcss/theme" layer(theme);
-@import "tailwindcss/utilities" layer(utilities);
+@import "tailwindcss/utilities" layer(utilities) source(none);
+@source "../app";
+@source "../components";
+@source "../features";
+@source "../lib";
+
+/* Venus brand tokens; values (with light and dark variants) live in app.css. */
+@theme inline {
+  --color-bg: var(--v-bg);
+  --color-surface: var(--v-surface);
+  --color-card: var(--v-card);
+  --color-ink: var(--v-ink);
+  --color-mut: var(--v-mut);
+  --color-line: var(--v-line);
+  --color-acc: var(--v-acc);
+  --color-acc-strong: var(--v-acc-strong);
+  --color-acc-soft: var(--v-acc-soft);
+  --color-link: var(--v-link);
+  --color-on-acc: var(--v-on-acc);
+  --color-ok: var(--v-ok);
+  --color-ok-soft: var(--v-ok-soft);
+  --color-wn: var(--v-wn);
+  --color-wn-soft: var(--v-wn-soft);
+  --color-er: var(--v-er);
+  --color-er-soft: var(--v-er-soft);
+  --color-hero: var(--v-hero);
+  --color-hero-ink: var(--v-hero-ink);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}

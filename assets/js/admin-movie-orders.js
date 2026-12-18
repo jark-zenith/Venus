@@ -66,7 +66,7 @@
         "[Insert the authorized delivery link or attachment here.]", "", "Thank you,", "Venus"].join(nl);
       const mailto = "mailto:" + encodeURIComponent(order.customer_email) + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
       return '<article class="cd movie-order-card"><div class="ch"><div><h2>' + escapeHtml(order.product_title) + '</h2><p class="mu">' +
-        escapeHtml(money(order.amount_kes)) + ' · ' + escapeHtml(order.customer_email) + '</p><p class=\"mu\">WhatsApp: ' + escapeHtml(order.customer_whatsapp || 'Not provided on legacy order') + '</p></div><span class="career-status-pill">' +
+        escapeHtml(money(order.amount_kes)) + ' · ' + escapeHtml(order.customer_email) + '</p><p class="mu">WhatsApp: ' + escapeHtml(order.customer_whatsapp || 'Not provided on legacy order') + '</p></div><span class="career-status-pill">' +
         escapeHtml(order.status === "paid" ? statusLabel(order.fulfillment_status) : ({ pending: "Payment pending", failed: "Payment failed", review_required: "Payment review required", cancelled: "Cancelled" }[order.status] || statusLabel(order.fulfillment_status))) + '</span></div><div class="movie-order-grid">' +
         '<div><small>Request submitted</small><b>' + escapeHtml(localTime(order.created_at)) + '</b></div>' +
         '<div><small>24-hour deadline</small><b class="' + (overdue ? 'movie-order-overdue' : '') + '">' + escapeHtml(localTime(due.toISOString())) + (overdue ? ' · Overdue' : '') + '</b></div>' +
@@ -88,8 +88,12 @@
     root.querySelector("#venus-movie-orders-refresh").addEventListener("click", () => void renderOrders(root));
     root.querySelectorAll("[data-queue-order]").forEach((button) => button.addEventListener("click", async () => {
       button.disabled = true;
-      const { error: updateError } = await client.from("movie_shop_orders")
-        .update({ fulfillment_status: "awaiting_delivery" }).eq("id", button.dataset.queueOrder);
+      // Fulfilment changes go through an administrator-only RPC that re-checks
+      // payment, test mode and distribution rights on the server.
+      const { error: updateError } = await client.rpc("admin_set_movie_order_fulfilment", {
+        p_order_id: button.dataset.queueOrder,
+        p_status: "awaiting_delivery"
+      });
       if (updateError) { toast("Could not queue this order: " + updateError.message); button.disabled = false; return; }
       toast("Order added to the delivery queue.");
       await renderOrders(root);
@@ -97,9 +101,10 @@
     root.querySelectorAll("[data-sent-order]").forEach((button) => button.addEventListener("click", async () => {
       if (!window.confirm("Only continue after you have actually sent the authorized movie or delivery link to the customer's email. Record this order as sent?")) return;
       button.disabled = true;
-      const { error: updateError } = await client.from("movie_shop_orders")
-        .update({ fulfillment_status: "sent", delivered_at: new Date().toISOString() })
-        .eq("id", button.dataset.sentOrder).eq("status", "paid");
+      const { error: updateError } = await client.rpc("admin_set_movie_order_fulfilment", {
+        p_order_id: button.dataset.sentOrder,
+        p_status: "sent"
+      });
       if (updateError) { toast("Could not record delivery: " + updateError.message); button.disabled = false; return; }
       toast("Email delivery recorded.");
       await renderOrders(root);

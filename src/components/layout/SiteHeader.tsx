@@ -1,0 +1,143 @@
+import { useEffect, useState } from "react";
+import { Link, useRouter } from "@/app/router";
+import { useAuth } from "@/lib/auth";
+import { useCart } from "@/lib/cart";
+import { cn } from "@/lib/utils";
+import { buttonClasses } from "../ui/button";
+import { IconCart, IconMenu, IconX } from "../ui/icons";
+import { Container } from "../ui/layout";
+import { Logo } from "./Logo";
+
+const PRIMARY_LINKS: ReadonlyArray<{ to: string; label: string }> = [
+  { to: "/services", label: "Services" },
+  { to: "/services/compare", label: "Compare packages" },
+  { to: "/shop", label: "Shop" },
+  { to: "/movie-shop", label: "Movie Shop" },
+  { to: "/pages/about", label: "About" },
+  { to: "/pages/contact", label: "Contact" },
+];
+
+export function SiteHeader() {
+  const { pathname } = useRouter();
+  const { status, isStaff } = useAuth();
+  const items = useCart();
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const signedIn = status === "signed_in";
+
+  return (
+    <header className="no-print sticky top-0 z-40 border-b border-line bg-bg/92 backdrop-blur supports-[backdrop-filter]:bg-bg/80">
+      <Container className="flex h-[68px] items-center gap-4">
+        <Logo />
+        <nav aria-label="Main navigation" className="ml-4 hidden items-center gap-1 lg:flex">
+          {PRIMARY_LINKS.map((link) => {
+            const active = pathname === link.to;
+            return (
+              <Link
+                key={link.to}
+                to={link.to}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "rounded-full px-3 py-2 text-sm font-semibold transition-colors",
+                  active ? "bg-card text-ink" : "text-mut hover:bg-card hover:text-ink",
+                )}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <span className="flex-1" />
+        <Link
+          to="/cart"
+          className="relative grid size-11 place-items-center rounded-full text-ink hover:bg-card"
+          aria-label={items.length ? `Request basket, ${items.length} item${items.length === 1 ? "" : "s"}` : "Request basket"}
+        >
+          <IconCart size={20} />
+          {items.length ? (
+            <span className="absolute right-1 top-1 grid min-w-4.5 place-items-center rounded-full bg-acc-strong px-1 text-[10px] font-bold leading-[18px] text-on-acc">
+              {items.length}
+            </span>
+          ) : null}
+        </Link>
+        <div className="hidden items-center gap-2 sm:flex">
+          {signedIn ? (
+            <>
+              {isStaff ? (
+                <Link to="/admin/analytics" className={buttonClasses("ghost", "sm")}>
+                  Dashboards
+                </Link>
+              ) : null}
+              <Link to="/workspace" className={buttonClasses("primary", "sm")}>
+                My workspace
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link to={`/login?next=${encodeURIComponent(pathname)}`} className={buttonClasses("ghost", "sm")}>
+                Log in
+              </Link>
+              <Link to="/signup" className={buttonClasses("primary", "sm")}>
+                Sign up
+              </Link>
+            </>
+          )}
+        </div>
+        <button
+          type="button"
+          className="grid size-11 place-items-center rounded-full text-ink hover:bg-card lg:hidden"
+          aria-expanded={open}
+          aria-controls="venus-mobile-nav"
+          aria-label={open ? "Close navigation" : "Open navigation"}
+          onClick={() => setOpen((value) => !value)}
+        >
+          {open ? <IconX size={20} /> : <IconMenu size={20} />}
+        </button>
+      </Container>
+      {open ? (
+        <nav id="venus-mobile-nav" aria-label="Mobile navigation" className="border-t border-line bg-bg lg:hidden">
+          <Container className="grid gap-1 py-3">
+            {PRIMARY_LINKS.map((link) => (
+              <Link key={link.to} to={link.to} className="rounded-xl px-3 py-3 text-[15px] font-semibold text-ink hover:bg-card">
+                {link.label}
+              </Link>
+            ))}
+            <div className="mt-2 grid grid-cols-2 gap-2 border-t border-line pt-3 sm:hidden">
+              {signedIn ? (
+                <>
+                  <Link to="/workspace" className={buttonClasses("primary", "md", "col-span-2")}>
+                    My workspace
+                  </Link>
+                  {isStaff ? (
+                    <Link to="/admin/analytics" className={buttonClasses("secondary", "md", "col-span-2")}>
+                      Dashboards
+                    </Link>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <Link to={`/login?next=${encodeURIComponent(pathname)}`} className={buttonClasses("secondary")}>
+                    Log in
+                  </Link>
+                  <Link to="/signup" className={buttonClasses("primary")}>
+                    Sign up
+                  </Link>
+                </>
+              )}
+            </div>
+          </Container>
+        </nav>
+      ) : null}
+    </header>
+  );
+}

@@ -144,6 +144,7 @@
       if (!response.ok || !payload.authorization_url) {
         const messages = {
           authentication_required: "Sign in to your Venus account before checkout.",
+          movie_shop_sales_closed: "Movie Shop purchases are not open yet. Titles are listed for browsing only.",
           distribution_rights_not_confirmed: "Sales are paused until Venus receives the required distribution permits.",
           payment_live_mode_required: "Real payments are not open yet. Please check back after Venus payment approval.",
           movie_shop_payments_disabled: "Movie Shop checkout is temporarily paused while Venus completes delivery and distribution-permission setup. No payment was taken and your contact details have not been saved.",

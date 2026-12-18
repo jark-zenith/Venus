@@ -33,10 +33,12 @@ Deno.serve(async (req) => {
   }
   if (!product.rights_confirmed) return json(req, { error: "distribution_rights_not_confirmed" }, 403);
 
-  // Keep checkout closed until delivery operations and distribution permissions are signed off.
-  // This hard gate prevents an accidentally configured Live key from opening sales.
-  const MOVIE_SHOP_PAYMENTS_ENABLED = false;
-  if (!MOVIE_SHOP_PAYMENTS_ENABLED) return json(req, { error: "movie_shop_payments_disabled" }, 503);
+  // Hard sales switch. Movie Shop purchases stay closed until the owner has
+  // confirmed distribution rights and deliberately sets this secret to "true".
+  // It is independent of the per-title rights flags and the Paystack live key.
+  if (Deno.env.get("MOVIE_SHOP_SALES_ENABLED") !== "true") {
+    return json(req, { error: "movie_shop_sales_closed" }, 503);
+  }
 
   // Real customer payments remain closed until the merchant has an approved Live Mode key.
   const secret = Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";

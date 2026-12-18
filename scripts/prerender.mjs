@@ -110,3 +110,68 @@ for (const [sourcePath, aliasPath] of legalRouteAliases) {
 }
 
 console.log("Prerendered " + sourceFiles.length + " Venus routes with extensionless URLs and short legal aliases.");
+
+// ---------------------------------------------------------------------------
+// React app routes (storefront, workspace, dashboards).
+// The production host serves dist/<route>/index.html and has no SPA fallback,
+// so every client-side route gets its own shell file. Content is rendered in
+// the browser; the shell carries the page metadata, the shared Supabase setup
+// (pinned, integrity-checked SDK + public config) and a no-JavaScript notice.
+// ---------------------------------------------------------------------------
+const appRoutes = JSON.parse(readFileSync(path.resolve("src/app/routes.json"), "utf8"));
+const supabaseOrigin = "https://xfaiafiftivdekhuqwnz.supabase.co";
+const appContentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self' https://cdn.jsdelivr.net",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https://lh3.googleusercontent.com " + supabaseOrigin,
+  "font-src 'self'",
+  "connect-src 'self' " + supabaseOrigin + " wss://xfaiafiftivdekhuqwnz.supabase.co",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+
+function escapeHtml(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+const legacyOutputs = new Set(sourceFiles.map((file) => publicPathFor(path.relative(sourceRoot, file))));
+
+for (const route of appRoutes) {
+  if (!/^\/[a-z0-9/-]+$/.test(route.path) || route.path.includes("//")) {
+    throw new Error("Invalid React route path in src/app/routes.json: " + route.path);
+  }
+  if (legacyOutputs.has(route.path)) {
+    throw new Error("React route " + route.path + " would overwrite a legacy page of the same path.");
+  }
+  const head = [
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
+    '<meta name="theme-color" content="#3d7bff">',
+    '<meta http-equiv="Content-Security-Policy" content="' + escapeHtml(appContentSecurityPolicy) + '">',
+    '<meta name="referrer" content="strict-origin-when-cross-origin">',
+    "<title>" + escapeHtml(route.title) + "</title>",
+    '<meta name="description" content="' + escapeHtml(route.description) + '">',
+    route.index ? "" : '<meta name="robots" content="noindex, nofollow">',
+    '<meta property="og:type" content="website">',
+    '<meta property="og:site_name" content="Venus Digital Solutions">',
+    '<meta property="og:title" content="' + escapeHtml(route.title) + '">',
+    '<meta property="og:description" content="' + escapeHtml(route.description) + '">',
+    '<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">',
+    '<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0" integrity="sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5" crossorigin="anonymous"></script>',
+    '<script defer src="/assets/js/supabase-config.js"></script>',
+    applicationResources,
+  ].join("");
+  const noscript =
+    '<noscript><div style="max-width:560px;margin:64px auto;padding:0 20px;font:16px/1.6 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">' +
+    "<h1>" + escapeHtml(route.title.replace(/ \|.*$/, "")) + "</h1>" +
+    "<p>This part of Venus needs JavaScript. Please enable it, or browse our " +
+    '<a href="/pages/digital-solutions">Digital Solutions</a> page and <a href="/pages/contact">contact us</a>.</p></div></noscript>';
+  const output = '<!doctype html>\n<html lang="en"><head>' + head + '</head><body><div id="root"></div>' + noscript + applicationScript + "</body></html>\n";
+  const destination = path.join(outputRoot, route.path.slice(1), "index.html");
+  mkdirSync(path.dirname(destination), { recursive: true });
+  writeFileSync(destination, output, "utf8");
+}
+
+console.log("Wrote " + appRoutes.length + " React route shells.");
