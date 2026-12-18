@@ -24,7 +24,7 @@ describe("Host Meeting Supabase schema and access controls", () => {
        returning id`,
       [host],
     )).rows[0].id;
-    await db.query("insert into realtime.messages (extension) values ('broadcast')");
+    await db.query("insert into realtime.messages (extension) values ('broadcast'), ('presence')");
     hostParticipantId = (await db.query(
       `insert into public.host_meeting_participants (meeting_id, user_id, role, display_name, state)
        values ($1, $2, 'host', 'Host', 'admitted') returning id`,
