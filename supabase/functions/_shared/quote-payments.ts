@@ -132,7 +132,7 @@ export async function validPaystackWebhook(req: Request, rawBody: Uint8Array): P
       const message = new Uint8Array(prefix.length + rawBody.length);
       message.set(prefix, 0);
       message.set(rawBody, prefix.length);
-      const candidateSecrets = [signingSecret, paystackTestSecret() ?? "", Deno.env.get("PAYSTACK_SECRET_KEY") ?? ""].filter(Boolean);
+      const candidateSecrets = [signingSecret, paystackTestSecret() ?? ""].filter(Boolean);
       for (const secret of candidateSecrets) {
         const expected = await hmacHex(secret, message);
         if (signatures.some((signature) => constantTimeEqual(expected, signature))) return true;
@@ -142,7 +142,7 @@ export async function validPaystackWebhook(req: Request, rawBody: Uint8Array): P
 
   const legacyHeader = req.headers.get("x-paystack-signature") ?? "";
   if (/^[0-9a-f]{128}$/.test(legacyHeader)) {
-    const candidateSecrets = [Deno.env.get("PAYSTACK_SECRET_KEY") ?? "", paystackTestSecret() ?? ""].filter(Boolean);
+    const candidateSecrets = [paystackTestSecret() ?? ""].filter(Boolean);
     for (const secret of candidateSecrets) {
       const expected = await hmacHex(secret, rawBody);
       if (constantTimeEqual(expected, legacyHeader)) return true;
