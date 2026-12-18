@@ -50,8 +50,8 @@ export default function CreateMeetingPage() {
     const params = new URLSearchParams(window.location.search);
     const reference = params.get("payment_reference");
     if (reference) {
-      const draft = JSON.parse(sessionStorage.getItem("venus-hm-draft") ?? "null");
-      const pending = JSON.parse(sessionStorage.getItem("venus-hm-pending-payment") ?? "null");
+      const draft = readSessionJson("venus-hm-draft");
+      const pending = readSessionJson("venus-hm-pending-payment");
       if (!draft || !pending || pending.reference !== reference || pending.plan !== "prepaid") {
         setErr("The payment return could not be matched to your meeting setup. Please contact Venus support before paying again.");
       } else {
