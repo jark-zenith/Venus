@@ -65,7 +65,12 @@ function publicParticipant(p: any) {
 async function broadcast(meetingId: string, event: string, payload: Json) {
   const channel = admin.channel("meeting:" + meetingId + ":events", { config: { private: true } });
   try {
-    await channel.send({ type: "broadcast", event, payload });
+    const status = await new Promise<string>((resolve) => channel.subscribe((next) => {
+      if (next === "SUBSCRIBED" || next === "CHANNEL_ERROR" || next === "TIMED_OUT" || next === "CLOSED") resolve(next);
+    }));
+    if (status !== "SUBSCRIBED") throw new Error("Realtime event channel could not be opened.");
+    const result = await channel.send({ type: "broadcast", event, payload });
+    if (result !== "ok") throw new Error("Realtime event could not be delivered.");
   } finally {
     await admin.removeChannel(channel);
   }
