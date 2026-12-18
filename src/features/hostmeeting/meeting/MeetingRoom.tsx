@@ -217,6 +217,9 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
           <VenusMark size={40} />
           <h1 className="display mt-4 text-2xl">{phase.reason === "ended" ? "The meeting has ended" : phase.reason === "left" ? "You left the meeting" : phase.reason === "rejected" ? "Not admitted" : phase.reason === "full" ? "The room is full" : phase.reason === "removed" ? "Removed from the meeting" : "Connection problem"}</h1>
           <p className="mt-2 text-sm text-[var(--hq-mist)]">{phase.message}</p>
+          {phase.reason === "ended" && client.paymentUrl && (
+            <a className="btn-primary mt-4 inline-flex" href={client.paymentUrl} target="_blank" rel="noreferrer">Pay meeting invoice with Paystack</a>
+          )}
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             {(phase.reason === "left" || phase.reason === "error") && <button className="btn-primary" onClick={() => (phase.reason === "error" ? onExpired() : window.location.reload())}>Rejoin</button>}
             <Link to="/host-meeting" className="btn-ghost">Back to the tower</Link>
