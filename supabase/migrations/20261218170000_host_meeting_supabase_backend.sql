@@ -2,8 +2,6 @@
 -- This migration is additive. It is committed to source control and tested with
 -- PGlite; production application is intentionally a separate approval step.
 
-alter table auth.users add column if not exists is_anonymous boolean not null default false;
-
 -- Anonymous attendees must be able to join without a Venus client/freelancer
 -- profile. Permanent Venus accounts still follow the existing profile rules.
 create or replace function private.handle_new_venus_user()
