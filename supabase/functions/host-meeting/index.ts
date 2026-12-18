@@ -408,12 +408,18 @@ Deno.serve(async (req) => {
         const endedAt = new Date().toISOString();
         let paymentUrl: string | null = null;
         if (meeting.billing_plan === "metered" && existingInvoice) {
-          const started = meeting.started_at ? new Date(meeting.started_at).getTime() : Date.now();
-          const minutes = Math.max(1, Math.ceil((Date.now() - started) / 60000));
-          const amountMinor = Math.ceil(minutes * USD_PER_HOUR * 100 / 60);
-          if (existingInvoice.checkout_url) {
+          if (!meeting.started_at) {
+            // A metered room that never started has no billable duration.
+            const { error: cancelError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: 0, status: "failed" }).eq("id", existingInvoice.id);
+            if (cancelError) throw cancelError;
+            const { error: meetingAmountError } = await admin.from("host_meetings").update({ billing_amount_minor: 0 }).eq("id", meeting.id);
+            if (meetingAmountError) throw meetingAmountError;
+          } else if (existingInvoice.checkout_url) {
             paymentUrl = existingInvoice.checkout_url;
           } else {
+            const started = new Date(meeting.started_at).getTime();
+            const minutes = Math.max(1, Math.ceil((Date.now() - started) / 60000));
+            const amountMinor = Math.ceil(minutes * USD_PER_HOUR * 100 / 60);
             const { error: amountError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: amountMinor }).eq("id", existingInvoice.id);
             if (amountError) throw amountError;
             const { error: meetingAmountError } = await admin.from("host_meetings").update({ billing_amount_minor: amountMinor }).eq("id", meeting.id);
