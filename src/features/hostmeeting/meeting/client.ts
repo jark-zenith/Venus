@@ -90,6 +90,7 @@ export class MeetingClient {
       this.channels.push(this.events);
       this.emit();
     } catch (error) {
+      sessionStorage.removeItem(`venushq.realtime-token.${this.state.meeting.code}`);
       this.state.phase = { kind: "closed", reason: "error", message: (error as Error).message || "Could not connect to Venus meetings." };
       this.emit();
     }
@@ -118,6 +119,7 @@ export class MeetingClient {
     on("rejected", ({ participantId, message }) => {
       if (participantId === this.participantId) {
         this.teardown();
+        sessionStorage.removeItem(`venushq.realtime-token.${this.state.meeting.code}`);
         this.state.phase = { kind: "closed", reason: "rejected", message: message ?? "The host declined your request." };
       } else {
         const next = new Map(this.state.participants); next.delete(participantId); this.state.participants = next;
@@ -128,6 +130,7 @@ export class MeetingClient {
     on("removed", ({ participantId, message }) => {
       if (participantId === this.participantId) {
         this.teardown();
+        sessionStorage.removeItem(`venushq.realtime-token.${this.state.meeting.code}`);
         this.state.phase = { kind: "closed", reason: "removed", message: message ?? "The host removed you from this meeting." };
       } else {
         const next = new Map(this.state.participants); next.delete(participantId); this.state.participants = next;
@@ -146,6 +149,7 @@ export class MeetingClient {
     on("ended", ({ by, paymentUrl }) => {
       this.paymentUrl = this.state.me?.role === "host" && typeof paymentUrl === "string" ? paymentUrl : null;
       this.teardown();
+      sessionStorage.removeItem(`venushq.realtime-token.${this.state.meeting.code}`);
       this.state.phase = { kind: "closed", reason: "ended", message: `Meeting ended by ${by ?? "the host"}.` };
       this.emit();
     });
@@ -381,6 +385,7 @@ export class MeetingClient {
   }
   leave() {
     void api.leave(this.state.meeting.code).catch(() => {});
+    sessionStorage.removeItem(`venushq.realtime-token.${this.state.meeting.code}`);
     this.teardown(); this.state.phase = { kind: "closed", reason: "left", message: "You left the meeting." }; this.emit();
   }
   dispose() { this.teardown(); this.listeners.clear(); }
