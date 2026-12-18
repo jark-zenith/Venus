@@ -295,24 +295,28 @@ begin
     $policy$;
 
     execute $policy$
-      create policy "Admitted members can receive room presence"
+      create policy "Meeting members can receive participant presence"
       on realtime.messages for select to authenticated
       using (
         realtime.messages.extension = 'presence'
+        and realtime.topic() ~ '^meeting:[0-9a-f-]{36}:presence:[0-9a-f-]{36}$'
         and exists (
-          select 1 from public.host_meeting_participants p
-          join public.host_meetings m on m.id = p.meeting_id
-          where p.user_id = (select auth.uid())
-            and p.state = 'admitted'
+          select 1 from public.host_meeting_participants receiver
+          join public.host_meetings m on m.id = receiver.meeting_id
+          join public.host_meeting_participants sender
+            on sender.meeting_id = receiver.meeting_id
+           and sender.id::text = split_part(realtime.topic(), ':', 4)
+           and sender.state = 'admitted'
+          where receiver.user_id = (select auth.uid())
+            and receiver.state = 'admitted'
             and m.status in ('scheduled', 'active')
             and (m.ends_at is null or m.ends_at > now())
-            and realtime.topic() = 'meeting:' || p.meeting_id::text || ':presence'
         )
       )
     $policy$;
 
     execute $policy$
-      create policy "Admitted members can publish room presence"
+      create policy "Participants can publish only to their own presence topic"
       on realtime.messages for insert to authenticated
       with check (
         realtime.messages.extension = 'presence'
@@ -323,7 +327,7 @@ begin
             and p.state = 'admitted'
             and m.status in ('scheduled', 'active')
             and (m.ends_at is null or m.ends_at > now())
-            and realtime.topic() = 'meeting:' || p.meeting_id::text || ':presence'
+            and realtime.topic() = 'meeting:' || p.meeting_id::text || ':presence:' || p.id::text
         )
       )
     $policy$;
