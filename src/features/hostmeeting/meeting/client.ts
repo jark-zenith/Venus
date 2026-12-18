@@ -128,7 +128,7 @@ export class MeetingClient {
         this.state.phase = { kind: "closed", reason: "rejected", message: message ?? "The host declined your request." };
       } else {
         const next = new Map(this.state.participants); next.delete(participantId); this.state.participants = next;
-        this.rtc.removePeer(participantId); this.refreshWaiting();
+        this.rtc.removePeer(participantId); void this.removePresenceChannel(participantId); void this.removeSignalChannel(participantId); this.refreshWaiting();
       }
       this.emit();
     });
@@ -139,7 +139,7 @@ export class MeetingClient {
         this.state.phase = { kind: "closed", reason: "removed", message: message ?? "The host removed you from this meeting." };
       } else {
         const next = new Map(this.state.participants); next.delete(participantId); this.state.participants = next;
-        this.rtc.removePeer(participantId); this.refreshWaiting();
+        this.rtc.removePeer(participantId); void this.removePresenceChannel(participantId); void this.removeSignalChannel(participantId); this.refreshWaiting();
       }
       this.emit();
     });
