@@ -6,6 +6,7 @@
   { "path": "/cart", "area": "store", "index": false, "title": "Your request basket | Venus", "description": "Review the services you selected before submitting your requirements to Venus." },
   { "path": "/checkout", "area": "store", "index": false, "title": "Submit your order | Venus", "description": "Submit your service requirements to Venus for review and an approved quotation." },
   { "path": "/checkout/confirmation", "area": "store", "index": false, "title": "Order received | Venus", "description": "Your Venus order has been received." },
+  { "path": "/host-meeting", "area": "store", "index": false, "title": "Host a meeting | Venus", "description": "Open a virtual 3D meeting room for up to 20 people. Choose the capacity, invite guests and host your meeting in the browser." },
 
   { "path": "/login", "area": "auth", "index": false, "title": "Sign in | Venus", "description": "Sign in to your Venus account." },
   { "path": "/signup", "area": "auth", "index": false, "title": "Create your Venus account", "description": "Create a Venus client account or apply to join the Venus team." },

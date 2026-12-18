@@ -15,6 +15,7 @@ const PRIMARY_LINKS: ReadonlyArray<{ to: string; label: string }> = [
   { to: "/movie-shop", label: "Movie Shop" },
   { to: "/pages/about", label: "About" },
   { to: "/pages/contact", label: "Contact" },
+  { to: "/host-meeting", label: "Host meeting" },
 ];
 
 export function SiteHeader() {
