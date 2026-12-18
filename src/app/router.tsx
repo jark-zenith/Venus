@@ -42,7 +42,14 @@ function isClientRoutable(url: URL): boolean {
   return url.origin === window.location.origin && Boolean(matchAppRoute(url.pathname));
 }
 
-export function RouterProvider({ children }: { children: ReactNode }) {
+export function RouterProvider({
+  children,
+  fullPageNavigation = false,
+}: {
+  children: ReactNode;
+  /** Legacy content uses the shared header but is not mounted inside the React route switch. */
+  fullPageNavigation?: boolean;
+}) {
   const [state, setState] = useState<RouterState>(readLocation);
 
   useEffect(() => {
@@ -53,7 +60,7 @@ export function RouterProvider({ children }: { children: ReactNode }) {
 
   const navigate = useCallback((to: string, options?: { replace?: boolean }) => {
     const url = new URL(to, window.location.href);
-    if (!isClientRoutable(url)) {
+    if (fullPageNavigation || !isClientRoutable(url)) {
       window.location.assign(url.href);
       return;
     }
@@ -62,7 +69,7 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     else window.history.pushState(null, "", next);
     setState(readLocation());
     if (!url.hash) window.scrollTo({ top: 0 });
-  }, []);
+  }, [fullPageNavigation]);
 
   const value = useMemo<RouterValue>(
     () => ({ ...state, params: new URLSearchParams(state.search), navigate }),
