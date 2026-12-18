@@ -1,4 +1,4 @@
-import { corsHeaders, json, serviceClient, sha256, siteOrigin } from "../_shared/quote-payments.ts";
+import { corsHeaders, json, paystackTestSecret, serviceClient, sha256, siteOrigin } from "../_shared/quote-payments.ts";
 
 function pendingResponse(installment: {
   amount_kes: number;
