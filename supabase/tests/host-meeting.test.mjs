@@ -93,6 +93,13 @@ describe("Host Meeting Supabase schema and access controls", () => {
     assert.equal((await rpc(db, guest, "select id from public.host_meeting_payment_intents")).length, 0);
   });
 
+  it("blocks private Realtime access after prepaid meeting expiry", async () => {
+    await db.query("update public.host_meetings set status = 'active', ends_at = now() - interval '1 second' where id = $1", [meetingId]);
+    await rpc(db, host, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:events`]);
+    const rows = await rpc(db, host, "select id from realtime.messages");
+    assert.equal(rows.length, 0);
+  });
+
   it("keeps meeting uploads in a private, size-limited bucket", async () => {
     const bucket = await db.query("select public, file_size_limit from storage.buckets where id = 'host-meeting-files'");
     assert.equal(bucket.rows[0].public, false);
