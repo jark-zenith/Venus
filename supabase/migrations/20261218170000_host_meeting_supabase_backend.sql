@@ -70,7 +70,7 @@ create table public.host_meetings (
   password_hash bytea not null,
   host_key_salt bytea not null,
   host_key_hash bytea not null,
-  capacity integer not null check (capacity between 2 and 200),
+  capacity integer not null check (capacity between 2 and 8),
   atmosphere text not null default 'golden' check (atmosphere in ('morning', 'golden', 'night')),
   appearance text not null default 'venus' check (char_length(appearance) <= 40),
   branding text not null default '' check (char_length(branding) <= 60),
