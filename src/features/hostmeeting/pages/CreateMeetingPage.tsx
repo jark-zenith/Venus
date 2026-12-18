@@ -28,6 +28,7 @@ export default function CreateMeetingPage() {
   const room = meetingRoom();
   const roomId = room.id;
   const [title, setTitle] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState(() => generatePassword());
   const [showPw, setShowPw] = useState(true);
   const [capacity, setCapacity] = useState(Math.min(room.capacity, 8));
@@ -46,12 +47,42 @@ export default function CreateMeetingPage() {
   useEffect(() => {
     let live = true;
     api.config().then((c) => { if (live) setPaymentsConfig(c.payments ?? null); }).catch(() => { if (live) setPaymentsConfig(null); });
+    const params = new URLSearchParams(window.location.search);
+    const reference = params.get("payment_reference");
+    if (reference) {
+      const draft = JSON.parse(sessionStorage.getItem("venus-hm-draft") ?? "null");
+      const pending = JSON.parse(sessionStorage.getItem("venus-hm-pending-payment") ?? "null");
+      if (!draft || !pending || pending.reference !== reference || pending.plan !== "prepaid") {
+        setErr("The payment return could not be matched to your meeting setup. Please contact Venus support before paying again.");
+      } else {
+        setBusy(true);
+        void api.verifyPayment(reference).then(async () => {
+          const out = await api.create({
+            ...draft,
+            billing: { plan: "prepaid", hours: pending.hours, intentId: pending.intentId },
+          });
+          if (!live) return;
+          saveHostKey(out.meeting.code, out.hostKey);
+          saveHostPassword(out.meeting.code, draft.password);
+          addHistory({ code: out.meeting.code, title: out.meeting.title, roomId: draft.roomId, role: "host", at: Date.now() });
+          sessionStorage.removeItem("venus-hm-draft");
+          sessionStorage.removeItem("venus-hm-pending-payment");
+          window.history.replaceState(null, "", window.location.pathname);
+          setCreated({ meeting: out.meeting, hostKey: out.hostKey, password: draft.password });
+        }).catch((error) => { if (live) setErr((error as Error).message); })
+          .finally(() => { if (live) setBusy(false); });
+      }
+    }
     return () => { live = false; };
   }, []);
 
   /** The form opens the payment prompt first. The meeting is only created after a paid intent. */
   const submit = (e: FormEvent) => {
     e.preventDefault(); setErr(null);
+    sessionStorage.setItem("venus-hm-draft", JSON.stringify({
+      title, email, roomId, password, capacity, atmosphere, appearance: room.style,
+      branding, lobby, entry: together ? "together" : "individual", inPerson,
+    }));
     setPaying(true);
   };
 
@@ -98,12 +129,18 @@ export default function CreateMeetingPage() {
       <h1 className="display mt-2 text-3xl">Set up a meeting</h1>
       <p className="mt-2 text-[var(--hq-mist)]">{room.name} in the Venus Tower. Set a password, then share the invitation.</p>
       {paying && (
-        <PaymentPrompt choice={plan} paymentsConfig={paymentsConfig} onPaid={createAfterPayment} onCancel={() => setPaying(false)} />
+        <PaymentPrompt choice={plan} email={email} onEmailChange={setEmail} paymentsConfig={paymentsConfig}
+        onPaid={createAfterPayment} onCancel={() => { setPaying(false); sessionStorage.removeItem("venus-hm-draft"); }} />
       )}
       <form onSubmit={submit} className="mt-8 space-y-6">
         <div>
           <label className="label" htmlFor="title">Meeting title</label>
           <input id="title" className="field" required minLength={2} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Q3 strategy review" autoFocus />
+        </div>
+        <div>
+          <label className="label" htmlFor="meeting-email">Billing email</label>
+          <input id="meeting-email" className="field" type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" />
+          <p className="mt-1.5 text-xs text-[var(--hq-mist)]">Used for your Paystack receipt and any metered meeting invoice.</p>
         </div>
         <div>
           <p className="label">Meeting room</p>
