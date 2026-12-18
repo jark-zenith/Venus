@@ -3,7 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const PAYSTACK_SECRET = Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
+const PAYSTACK_SECRET = (() => {\n  const candidate = Deno.env.get("PAYSTACK_TEST_SECRET_KEY") ?? Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";\n  return candidate.startsWith("sk_test_") ? candidate : "";\n})();
 const APP_URL = (Deno.env.get("VENUS_PUBLIC_URL") ?? "https://venus-work.onrender.com").replace(/\/$/, "");
 const USD_PER_HOUR = 5;
 const MAX_PREPAID_HOURS = 8;
@@ -86,7 +86,7 @@ function safeReturnUrl(value: unknown, plan: string) {
   return url.toString();
 }
 async function paystackInitialize(email: string, amountMinor: number, reference: string, returnUrl: string) {
-  if (!PAYSTACK_SECRET) throw new Error("Paystack is not configured. Meeting payments remain unavailable.");
+  if (!PAYSTACK_SECRET) throw new Error("Paystack test mode is not configured. Meeting payments remain unavailable.");
   const res = await fetch("https://api.paystack.co/transaction/initialize", {
     method: "POST",
     headers: { authorization: "Bearer " + PAYSTACK_SECRET, "content-type": "application/json" },
@@ -101,7 +101,7 @@ async function paystackInitialize(email: string, amountMinor: number, reference:
   return body.data as { authorization_url: string; access_code: string; reference: string };
 }
 async function verifyPaystack(reference: string) {
-  if (!PAYSTACK_SECRET) throw new Error("Paystack is not configured.");
+  if (!PAYSTACK_SECRET) throw new Error("Paystack test mode is not configured.");
   const res = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference), {
     headers: { authorization: "Bearer " + PAYSTACK_SECRET },
   });
