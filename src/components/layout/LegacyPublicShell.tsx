@@ -12,7 +12,7 @@ import "@/styles/app.css";
  */
 export default function LegacyPublicShell({ children }: { children: ReactNode }) {
   return (
-    <RouterProvider>
+    <RouterProvider fullPageNavigation>
       <AuthProvider>
         <div className="venus-public-shell flex min-h-screen flex-col">
           <a
