@@ -290,6 +290,22 @@ export class MeetingClient {
     });
   }
 
+  private async removePresenceChannel(participantId: string) {
+    const channel = this.presenceChannels.get(participantId);
+    if (!channel) return;
+    this.presenceChannels.delete(participantId);
+    this.channels = this.channels.filter((item) => item !== channel);
+    await this.supabaseClient?.removeChannel(channel);
+  }
+
+  private async removeSignalChannel(participantId: string) {
+    const channel = this.signalChannels.get(participantId);
+    if (!channel) return;
+    this.signalChannels.delete(participantId);
+    this.channels = this.channels.filter((item) => item !== channel);
+    await this.supabaseClient?.removeChannel(channel);
+  }
+
   private upsert(participant: Participant) {
     const next = new Map(this.state.participants).set(participant.id, participant);
     this.state.participants = next;
