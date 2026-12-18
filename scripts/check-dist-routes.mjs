@@ -59,7 +59,7 @@ for (const publicPath of [...legacyPaths.filter((publicPath) => publicPath !== "
   if (!isPrivateLegacyPath(publicPath)) {
     if (html.includes('id="site-header"')) fail(`Public legacy page ${publicPath} still contains the old header mount`);
     if (html.includes('id="site-footer"')) fail(`Public legacy page ${publicPath} still contains the old footer mount`);
-    const hasHero = /class="[^"]*\\bpage-hero\\b/.test(html);
+    const hasHero = /class="[^"]*\bpage-hero\b/.test(html);
     if (hasHero && !html.includes("venus-storefront-hero")) fail(`Public legacy page ${publicPath} has not adopted the storefront hero`);
     if (["/movie-shop", "/pages/about"].includes(publicPath) && !html.includes("venus-storefront-hero")) fail(`${publicPath} is missing the shared storefront hero`);
   }
