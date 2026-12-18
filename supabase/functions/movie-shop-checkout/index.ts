@@ -28,21 +28,17 @@ Deno.serve(async (req) => {
     .eq("id", productId).maybeSingle();
   if (productError) return json(req, { error: "could_not_load_product" }, 500);
   if (!product || !product.is_published) return json(req, { error: "product_not_available" }, 404);
-  if (product.is_test_only) {
-    return json(req, { error: "test_listing_not_for_customer_purchase" }, 403);
-  }
-  if (!product.rights_confirmed) return json(req, { error: "distribution_rights_not_confirmed" }, 403);
+  // Test checkout is restricted to explicitly test-only catalogue entries.
+  // The database prevents test-mode orders from ever entering fulfilment.
+  if (!product.is_test_only) return json(req, { error: "test_listing_required" }, 403);
 
-  // Hard sales switch. Movie Shop purchases stay closed until the owner has
-  // confirmed distribution rights and deliberately sets this secret to "true".
-  // It is independent of the per-title rights flags and the Paystack live key.
-  if (Deno.env.get("MOVIE_SHOP_SALES_ENABLED") !== "true") {
-    return json(req, { error: "movie_shop_sales_closed" }, 503);
+  // Test purchases have a dedicated switch; the live sales switch is not used.
+  if (Deno.env.get("MOVIE_SHOP_TEST_SALES_ENABLED") !== "true") {
+    return json(req, { error: "movie_shop_test_sales_closed" }, 503);
   }
 
-  // Real customer payments remain closed until the merchant has an approved Live Mode key.
-  const secret = Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
-  if (!secret.startsWith("sk_live_")) return json(req, { error: "payment_live_mode_required" }, 503);
+  const secret = paystackTestSecret();
+  if (!secret) return json(req, { error: "paystack_test_mode_not_configured" }, 503);
 
   const reference = "VENUSM-" + crypto.randomUUID().replace(/-/g, "");
   const { data: order, error: orderError } = await admin.from("movie_shop_orders").insert({
