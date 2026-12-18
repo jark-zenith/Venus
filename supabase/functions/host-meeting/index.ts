@@ -365,10 +365,17 @@ Deno.serve(async (req) => {
       }
       if (kind === "end") {
         if (meeting.status === "ended") {
-          const { data: existingInvoice, error: invoiceError } = await admin.from("host_meeting_payment_intents").select("checkout_url")
+          const { data: existingInvoice, error: invoiceError } = await admin.from("host_meeting_payment_intents").select("*")
             .eq("meeting_id", meeting.id).eq("plan", "metered").maybeSingle();
           if (invoiceError) throw invoiceError;
-          return response({ ok: true, paymentUrl: existingInvoice?.checkout_url ?? null });
+          if (existingInvoice?.checkout_url) return response({ ok: true, paymentUrl: existingInvoice.checkout_url });
+          if (existingInvoice && Number(existingInvoice.amount_minor) > 0) {
+            const checkout = await paystackInitialize(existingInvoice.customer_email, Number(existingInvoice.amount_minor), existingInvoice.reference);
+            const { error: updateError } = await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", existingInvoice.id);
+            if (updateError) throw updateError;
+            return response({ ok: true, paymentUrl: checkout.authorization_url });
+          }
+          return response({ ok: true, paymentUrl: null });
         }
         const endedAt = new Date().toISOString();
         const { error } = await admin.from("host_meetings").update({ status: "ended", ended_at: endedAt, updated_at: endedAt }).eq("id", meeting.id);
@@ -383,6 +390,8 @@ Deno.serve(async (req) => {
           if (intent) {
             const { error: amountError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: amountMinor }).eq("id", intent.id);
             if (amountError) throw amountError;
+            const { error: meetingAmountError } = await admin.from("host_meetings").update({ billing_amount_minor: amountMinor }).eq("id", meeting.id);
+            if (meetingAmountError) throw meetingAmountError;
             const checkout = await paystackInitialize(intent.customer_email, amountMinor, intent.reference);
             const { error: updateError } = await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", intent.id);
             if (updateError) throw updateError;
