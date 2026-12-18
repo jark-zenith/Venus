@@ -7,10 +7,11 @@ This is the replacement backend for the former local-JSON / standalone WebSocket
 - **Postgres** — durable room, participant, chat, attendance, file metadata and payment-intent records.
 - **Supabase Realtime** — private events, signals and presence topics per meeting.
   - Events are server-published only. Host actions, lobby admission, chat and lifecycle changes go through the Edge Function.
+  - Signals and presence use participant-specific topics. RLS lets each participant publish only to their own topic, preventing a guest from impersonating another attendee.
   - Signals carries ephemeral WebRTC offer/answer/ICE data plus media, hand, reaction and presentation events.
   - Presence tracks connected participants and their media state.
 - **Storage** — private host-meeting-files bucket. Uploads are limited to 25 MB and an allowlist of PDF/image MIME types. The Edge Function returns five-minute signed read URLs.
-- **Edge Functions** — host-meeting validates the caller's Supabase Auth session, room password/host key, participant membership and host-only actions. host-meeting-paystack-webhook verifies Paystack's HMAC signature and reconciles payment status.
+- **Edge Functions** — host-meeting validates the caller's Supabase Auth session, room password/host key, participant membership and host-only actions. Room creation atomically locks and consumes its payment intent in one Postgres transaction. host-meeting-paystack-webhook verifies Paystack's HMAC signature and reconciles payment status.
 - **PGlite + GitHub Actions** — migrations and RLS policies are exercised in an in-memory Postgres-compatible database. CI also type-checks both Edge Functions.
 
 ## Guest identity and authorization
