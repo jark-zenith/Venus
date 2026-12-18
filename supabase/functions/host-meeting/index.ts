@@ -3,7 +3,10 @@ import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const PAYSTACK_SECRET = (() => {\n  const candidate = Deno.env.get("PAYSTACK_TEST_SECRET_KEY") ?? Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";\n  return candidate.startsWith("sk_test_") ? candidate : "";\n})();
+const PAYSTACK_SECRET = (() => {
+  const candidate = Deno.env.get("PAYSTACK_TEST_SECRET_KEY") ?? Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
+  return candidate.startsWith("sk_test_") ? candidate : "";
+})();
 const APP_URL = (Deno.env.get("VENUS_PUBLIC_URL") ?? "https://venus-work.onrender.com").replace(/\/$/, "");
 const USD_PER_HOUR = 5;
 const MAX_PREPAID_HOURS = 8;
