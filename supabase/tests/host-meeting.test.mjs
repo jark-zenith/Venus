@@ -1,0 +1,96 @@
+import { before, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { createDatabase, createUser, rpc, rejects } from "./helpers.mjs";
+
+describe("Host Meeting Supabase schema and access controls", () => {
+  let db;
+  let host;
+  let guest;
+  let stranger;
+  let meetingId;
+  let participantId;
+
+  before(async () => {
+    db = await createDatabase();
+    host = await createUser(db, { email: null, type: null, anonymous: true });
+    guest = await createUser(db, { email: null, type: null, anonymous: true });
+    stranger = await createUser(db, { email: "stranger@example.com" });
+
+    meetingId = (await db.query(
+      `insert into public.host_meetings
+        (code, host_user_id, title, room_id, password_salt, password_hash, host_key_salt, host_key_hash, capacity)
+       values ('abc-defg-hjk', $1, 'Test room', 'executive-boardroom', decode('00', 'hex'), decode('00', 'hex'), decode('01', 'hex'), decode('01', 'hex'), 8)
+       returning id`,
+      [host],
+    )).rows[0].id;
+    participantId = (await db.query(
+      `insert into public.host_meeting_participants (meeting_id, user_id, role, display_name, state)
+       values ($1, $2, 'host', 'Host', 'admitted') returning id`,
+      [meetingId, host],
+    )).rows[0].id;
+    await db.query(
+      `insert into public.host_meeting_participants (meeting_id, user_id, role, display_name, state)
+       values ($1, $2, 'guest', 'Guest', 'waiting')`,
+      [meetingId, guest],
+    );
+  });
+
+  it("allows anonymous attendees without creating incomplete Venus profiles", async () => {
+    const rows = await db.query("select id from auth.users where is_anonymous = true");
+    assert.equal(rows.rows.length, 2);
+    const profiles = await db.query("select id from public.profiles where id = any($1::uuid[])", [[host, guest]]);
+    assert.equal(profiles.rows.length, 0);
+  });
+
+  it("restricts meeting and participant records to members", async () => {
+    const hostRows = await rpc(db, host, "select id from public.host_meetings where id = $1", [meetingId]);
+    assert.equal(hostRows.length, 1);
+    const guestRows = await rpc(db, guest, "select id from public.host_meetings where id = $1", [meetingId]);
+    assert.equal(guestRows.length, 1);
+    const strangerRows = await rpc(db, stranger, "select id from public.host_meetings where id = $1", [meetingId]);
+    assert.equal(strangerRows.length, 0);
+    const participants = await rpc(db, guest, "select display_name from public.host_meeting_participants where meeting_id = $1 order by role", [meetingId]);
+    assert.deepEqual(participants.map((p) => p.display_name), ["Guest", "Host"]);
+  });
+
+  it("does not allow clients to forge server-owned meeting or participant records", async () => {
+    await rejects(
+      rpc(db, guest, "insert into public.host_meetings (code, host_user_id, title, room_id, password_salt, password_hash, host_key_salt, host_key_hash, capacity) values ('xyz-abcd-fgh', $1, 'Forged', 'executive-boardroom', decode('00','hex'), decode('00','hex'), decode('01','hex'), decode('01','hex'), 8)", [guest]),
+      /permission denied/,
+    );
+    await rejects(
+      rpc(db, guest, "update public.host_meeting_participants set role = 'host' where meeting_id = $1", [meetingId]),
+      /permission denied/,
+    );
+  });
+
+  it("authorizes private Realtime events only for meeting members", async () => {
+    const allowed = await rpc(db, guest, "select 1 from realtime.messages where set_config('realtime.topic', $1, false) = $1", [`meeting:${meetingId}:events`]);
+    assert.equal(allowed.length, 1);
+    const blocked = await rpc(db, stranger, "select 1 from realtime.messages where set_config('realtime.topic', $1, false) = $1", [`meeting:${meetingId}:events`]);
+    assert.equal(blocked.length, 0);
+  });
+
+  it("allows waiting guests to listen for admission but not join active media channels", async () => {
+    const events = await rpc(db, guest, "select 1 from realtime.messages where set_config('realtime.topic', $1, false) = $1", [`meeting:${meetingId}:events`]);
+    const signals = await rpc(db, guest, "select 1 from realtime.messages where set_config('realtime.topic', $1, false) = $1", [`meeting:${meetingId}:signals`]);
+    assert.equal(events.length, 1);
+    assert.equal(signals.length, 0);
+  });
+
+  it("restricts payment history to the owner", async () => {
+    await db.query(
+      `insert into public.host_meeting_payment_intents (user_id, plan, hours, amount_minor, currency, reference)
+       values ($1, 'prepaid', 1, 500, 'USD', 'VENUSHM-test-reference-0000000000001')`,
+      [host],
+    );
+    assert.equal((await rpc(db, host, "select id from public.host_meeting_payment_intents")).length, 1);
+    assert.equal((await rpc(db, guest, "select id from public.host_meeting_payment_intents")).length, 0);
+  });
+
+  it("keeps meeting uploads in a private, size-limited bucket", async () => {
+    const bucket = await db.query("select public, file_size_limit from storage.buckets where id = 'host-meeting-files'");
+    assert.equal(bucket.rows[0].public, false);
+    assert.equal(Number(bucket.rows[0].file_size_limit), 26214400);
+  });
+});
