@@ -9,7 +9,7 @@ type Channel = ReturnType<Awaited<ReturnType<typeof getSupabase>>["channel"]>;
 
 const participantFrom = (value: any): Participant => ({
   id: String(value.id), name: String(value.name ?? "Guest"), avatar: value.avatar ?? {},
-  role: value.role === "host" ? "host" : "guest", seat: Number(value.seat ?? 0),
+  role: value.role === "host" ? "host" : "guest", seat: Number(value.seat ?? 0), state: value.state,
   mic: Boolean(value.mic), cam: Boolean(value.cam), screen: Boolean(value.screen), hand: Boolean(value.hand),
   connected: Boolean(value.connected), joinedAt: Number(value.joinedAt ?? Date.now()),
   streams: value.streams ?? { mic: null, cam: null, screen: null },
@@ -74,7 +74,7 @@ export class MeetingClient {
       }));
       this.state.started = Boolean(this.state.meeting.startedAt);
       this.state.phase = (participant as Participant & { state?: string }).state === "waiting"
-        ? { kind: "waiting", lobby: true, together: this.state.meeting.entry === "together", started: this.state.started, hostPresent: false }
+        ? { kind: "waiting", lobby: true, together: this.state.meeting.entry === "together", started: this.state.started, hostPresent: [...this.state.participants.values()].some((p) => p.role === "host") }
         : { kind: "in" };
       this.events = supabase.channel(`meeting:${this.state.meeting.id}:events`, { config: { private: true } });
       this.bindEvents(this.events);
@@ -178,7 +178,8 @@ export class MeetingClient {
           });
         }
       });
-    this.channels.push(this.signals, this.presence);
+    if (this.signals) this.channels.push(this.signals);
+    if (this.presence) this.channels.push(this.presence);
   }
 
   private syncPresence() {
