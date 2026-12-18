@@ -5,14 +5,24 @@ const GRACE_MS = 30000;
 const clean = (s, max) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
 const id = () => randomBytes(6).toString("base64url");
 
-function sanitizeAvatar(a) {
+/** Persona fields accepted from clients. Keep in step with `normalizeAvatar` in src/features/hostmeeting/lib/prefs.ts. */
+export function sanitizeAvatar(a) {
   const hex = (v, d) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
   const pick = (v, list, d) => (list.includes(v) ? v : d);
+  const flag = (v, d) => (typeof v === "boolean" ? v : d);
+  const persona = a?.persona === "female" ? "female" : "male";
+  const f = persona === "female";
   return {
-    skin: hex(a?.skin, "#8d5524"), outfit: hex(a?.outfit, "#1f2a44"), accent: hex(a?.accent, "#c9a227"), hair: hex(a?.hair, "#1b1b1b"),
-    hairStyle: pick(a?.hairStyle, ["short", "fade", "bun", "long", "braids", "bald"], "short"),
-    build: pick(a?.build, ["slim", "regular", "broad"], "regular"),
-    attire: pick(a?.attire, ["suit", "blazer", "casual", "dress"], "suit"),
+    persona,
+    face: pick(a?.face, ["oval", "round", "angular"], "oval"),
+    build: pick(a?.build, ["slim", "regular", "broad"], f ? "slim" : "regular"),
+    skin: hex(a?.skin, f ? "#5a3825" : "#4a2c1e"), hair: hex(a?.hair, "#141414"),
+    hairStyle: pick(a?.hairStyle, ["afro", "short", "fade", "bun", "long", "braids", "ponytail", "bald"], f ? "braids" : "afro"),
+    outer: pick(a?.outer, ["none", "jacket", "hoodie"], f ? "none" : "jacket"), outerColor: hex(a?.outerColor, "#15171c"),
+    top: pick(a?.top, ["tee", "crop", "polo"], f ? "crop" : "tee"), outfit: hex(a?.outfit, "#111215"), accent: hex(a?.accent, "#1f6fff"),
+    bottoms: pick(a?.bottoms, ["cargo", "jeans", "joggers"], "cargo"), bottomColor: hex(a?.bottomColor, "#17181c"),
+    shoes: pick(a?.shoes, ["hightop", "sneaker"], f ? "sneaker" : "hightop"), shoeColor: hex(a?.shoeColor, f ? "#f4f4f2" : "#1f4fd8"),
+    glasses: flag(a?.glasses, false), cap: flag(a?.cap, false), watch: flag(a?.watch, true), earrings: flag(a?.earrings, f), bag: flag(a?.bag, false),
   };
 }
 

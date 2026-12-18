@@ -7,6 +7,7 @@ import WebSocket from "ws";
 import { createStore } from "./store.mjs";
 import { createMeetingService, validateCreate, isCode, signToken, verifyToken } from "./meetings.mjs";
 import { createApp } from "./index.mjs";
+import { sanitizeAvatar } from "./realtime.mjs";
 
 const SECRET = "x".repeat(40);
 const base = { title: "Quarterly review", roomId: "executive-boardroom", password: "Kx7-pR2m", capacity: 8 };
@@ -62,6 +63,18 @@ function client(port, token) {
   return { ws, next, send: (m) => ws.send(JSON.stringify(m)), open: new Promise((ok, fail) => { ws.on("open", ok); ws.on("error", fail); }) };
 }
 
+test("personas: a chosen character is kept, and anything invalid falls back to the persona's default", () => {
+  const chosen = { persona: "female", face: "round", build: "broad", skin: "#a86b3c", hair: "#2b1d14", hairStyle: "ponytail", outer: "hoodie", outerColor: "#e0218a", top: "tee", outfit: "#6a2fd0", accent: "#e0263a", bottoms: "jeans", bottomColor: "#3d5f8f", shoes: "hightop", shoeColor: "#f08ab8", glasses: true, cap: true, watch: false, earrings: false, bag: true };
+  assert.deepEqual(sanitizeAvatar(chosen), chosen);
+  const male = sanitizeAvatar(undefined);
+  assert.equal(male.persona, "male"); assert.equal(male.hairStyle, "afro"); assert.equal(male.outer, "jacket"); assert.equal(male.shoes, "hightop");
+  const female = sanitizeAvatar({ persona: "female", skin: "red", hairStyle: "mohawk", outer: 7, glasses: "yes", extra: "<script>" });
+  assert.equal(female.hairStyle, "braids"); assert.equal(female.top, "crop"); assert.equal(female.skin, "#5a3825"); assert.equal(female.glasses, false); assert.equal(female.earrings, true);
+  assert.equal("extra" in female, false);
+  // a client from before personas (only the old fields) still gets a complete character
+  assert.equal(Object.keys(sanitizeAvatar({ skin: "#5a3a22", attire: "suit", hairStyle: "short" })).length, Object.keys(chosen).length);
+});
+
 test("end-to-end: HTTP API, lobby, admission, chat, permissions, attendance, end", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "venushq-"));
   // Legacy flow without billing; billing rules are covered in billing.test.mjs.
@@ -79,9 +92,10 @@ test("end-to-end: HTTP API, lobby, admission, chat, permissions, attendance, end
     const guestTok = (await api(`/api/meetings/${code}/access`, { password: base.password })).body.token;
 
     const host = client(port, hostTok); await host.open;
-    host.send({ t: "hello", name: "Amina", clientId: "h1", avatar: { skin: "#5a3a22" } });
+    host.send({ t: "hello", name: "Amina", clientId: "h1", avatar: { skin: "#5a3a22", persona: "female", outer: "hoodie" } });
     const hw = await host.next((m) => m.t === "welcome");
     assert.equal(hw.you.role, "host"); assert.equal(hw.you.seat, 0);
+    assert.equal(hw.you.avatar.persona, "female"); assert.equal(hw.you.avatar.outer, "hoodie"); assert.equal(hw.you.avatar.skin, "#5a3a22");
 
     const guest = client(port, guestTok); await guest.open;
     guest.send({ t: "hello", name: "Brian", clientId: "g1" });

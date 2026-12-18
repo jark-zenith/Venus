@@ -1,12 +1,17 @@
 import { brand } from "./brand";
 import * as THREE from "three";
-import type { Avatar } from "../lib/prefs";
+import { normalizeAvatar, prefersReducedMotion, type Avatar } from "../lib/prefs";
 import { canvasTexture } from "./engine";
+import { buildBody } from "./persona/body";
+import { getClip, type ClipName } from "./persona/clips";
 
 /**
- * Original low-poly participant avatar built from primitives (~1.5k triangles). Seated by default;
- * supports a raised hand, speaking indicator, name tag, camera feed panel and floating reactions.
+ * A meeting participant: one of the two blueprint personas (male, female), dressed as the user chose.
+ * The body is a single skinned mesh on a full skeleton, animated with keyframed clips (idle, walk, talk,
+ * gesture, dance) that blend with each other, plus speech-driven mouth movement and blinking.
+ * Seated by default; also carries the name tag, speaking ring, camera feed panel and floating reactions.
  */
+export type AvatarPreview = "idle" | "walk" | "talk" | "gesture" | "dance";
 export interface AvatarHandle {
   group: THREE.Group;
   setSpeaking: (v: number) => void;
@@ -15,8 +20,10 @@ export interface AvatarHandle {
   setTagVisible: (v: boolean) => void;
   setVideo: (video: HTMLVideoElement | null) => void;
   react: (emoji: string) => void;
-  /** Standing avatars only: 0 = idle, ~1 = walk, ~2 = run. Drives the leg/arm gait. */
+  /** Standing avatars only: 0 = idle, ~1 = walk, ~2 = run. Drives the walk cycle. */
   setGait: (speed: number) => void;
+  /** Holds one animation so it can be previewed (character editor). */
+  preview: (mode: AvatarPreview) => void;
   update: (dt: number, camera: THREE.Camera) => void;
   dispose: () => void;
 }
@@ -31,94 +38,106 @@ function nameTag(name: string, sub: string) {
   });
 }
 
-export function createAvatar(a: Avatar & { aura?: boolean }, name: string, sub = "", opts: { seated?: boolean } = {}): AvatarHandle {
-  const seated = opts.seated ?? true;
-  const group = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: a.skin, roughness: 0.65 });
-  const outfit = new THREE.MeshStandardMaterial({ color: a.outfit, roughness: 0.75 });
-  const accent = new THREE.MeshStandardMaterial({ color: a.accent, roughness: 0.5, metalness: 0.2 });
-  const hair = new THREE.MeshStandardMaterial({ color: a.hair, roughness: 0.85 });
-  const shoe = new THREE.MeshStandardMaterial({ color: "#141414", roughness: 0.5 });
-  const w = a.build === "slim" ? 0.88 : a.build === "broad" ? 1.14 : 1;
-  const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = group) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; parent.add(o); return o; };
+/** The chest logo from the blueprint: the red and blue mark, with the wordmark under it on full-length tops. */
+const LOGO_WORD = "PRUDEN";
+const logos = new Map<string, THREE.Texture>();
+function logoTexture(light: boolean, word: boolean) {
+  const key = `${light}:${word}`;
+  let t = logos.get(key);
+  if (!t) {
+    t = canvasTexture(256, 256, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+      const cy = word ? 168 : 205, size = word ? 170 : 210;
+      ctx.font = `italic 900 ${size}px "Arial Black","Segoe UI",Arial,sans-serif`;
+      const g = ctx.createLinearGradient(w * 0.3, 0, w * 0.72, 0);
+      g.addColorStop(0, brand.red); g.addColorStop(0.42, brand.red); g.addColorStop(0.42, brand.blue); g.addColorStop(1, brand.blue);
+      ctx.fillStyle = g; ctx.fillText(LOGO_WORD[0], w / 2 - 6, cy);
+      if (word) { ctx.fillStyle = light ? "#f4f4f2" : "#15171c"; ctx.font = `italic 800 46px "Segoe UI",Arial,sans-serif`; ctx.fillText(LOGO_WORD, w / 2, 232); }
+    }).tex;
+    logos.set(key, t);
+  }
+  return t;
+}
+const luminance = (hex: string) => { const c = new THREE.Color(hex); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
 
-  const hipY = seated ? 0.5 : 0.95;
-  // Legs (standing legs hang from hip pivots so they can swing when walking)
-  const legs: THREE.Group[] = [];
-  for (const side of [-1, 1]) {
-    if (seated) {
-      mesh(new THREE.CapsuleGeometry(0.075 * w, 0.36, 4, 8), a.attire === "dress" ? outfit : outfit, side * 0.11, hipY, -0.2).rotation.x = Math.PI / 2;
-      mesh(new THREE.CapsuleGeometry(0.065, 0.36, 4, 8), a.attire === "dress" ? skin : outfit, side * 0.11, 0.27, -0.4);
-      mesh(new THREE.BoxGeometry(0.11, 0.07, 0.24), shoe, side * 0.11, 0.04, -0.46);
-    } else {
-      const hip = new THREE.Group(); hip.position.set(side * 0.11, 0.9, 0); group.add(hip);
-      mesh(new THREE.CapsuleGeometry(0.075 * w, 0.75, 4, 8), outfit, 0, -0.42, 0, hip);
-      mesh(new THREE.BoxGeometry(0.11, 0.07, 0.24), shoe, 0, -0.86, -0.05, hip);
-      legs.push(hip);
-    }
-  }
-  // Torso
-  const torso = mesh(new THREE.CapsuleGeometry(0.19 * w, 0.36, 6, 12), outfit, 0, hipY + 0.33, 0);
-  torso.scale.set(1, 1, 0.68);
-  if (a.attire === "suit" || a.attire === "blazer") {
-    mesh(new THREE.BoxGeometry(0.08, 0.3, 0.02), a.attire === "suit" ? accent : new THREE.MeshStandardMaterial({ color: "#f2efe9" }), 0, hipY + 0.44, -0.13);
-  } else if (a.attire === "casual") {
-    mesh(new THREE.TorusGeometry(0.11, 0.025, 6, 16, Math.PI), accent, 0, hipY + 0.58, -0.06).rotation.set(Math.PI / 2.4, 0, Math.PI);
-  } else {
-    const skirt = mesh(new THREE.CylinderGeometry(0.2 * w, 0.3 * w, 0.3, 14), outfit, 0, hipY + 0.05, -0.05); skirt.scale.z = 0.8;
-  }
-  // Neck + head
-  mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.1, 10), skin, 0, hipY + 0.66, 0);
-  const head = new THREE.Group(); head.position.set(0, hipY + 0.83, 0); group.add(head);
-  const skull = mesh(new THREE.SphereGeometry(0.13, 20, 16), skin, 0, 0, 0, head); skull.scale.set(0.92, 1.08, 0.98);
-  for (const side of [-1, 1]) mesh(new THREE.SphereGeometry(0.016, 8, 6), new THREE.MeshStandardMaterial({ color: "#111" }), side * 0.045, 0.02, -0.118, head);
-  // Hair styles
-  switch (a.hairStyle) {
-    case "short": { const h = mesh(new THREE.SphereGeometry(0.138, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), hair, 0, 0.012, 0.008, head); h.scale.set(0.95, 1.08, 1); break; }
-    case "fade": { const h = mesh(new THREE.SphereGeometry(0.134, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.4), hair, 0, 0.02, 0.01, head); h.scale.set(0.93, 1.05, 0.98); break; }
-    case "bun": { mesh(new THREE.SphereGeometry(0.138, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.01, 0.01, head); mesh(new THREE.SphereGeometry(0.07, 12, 10), hair, 0, 0.12, 0.09, head); break; }
-    case "long": { mesh(new THREE.SphereGeometry(0.142, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), hair, 0, 0.01, 0.01, head); const back = mesh(new THREE.CapsuleGeometry(0.12, 0.2, 4, 10), hair, 0, -0.14, 0.06, head); back.scale.z = 0.6; break; }
-    case "braids": { mesh(new THREE.SphereGeometry(0.14, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.01, 0.01, head); for (let i = 0; i < 7; i++) { const ang = Math.PI * 0.15 + (i / 6) * Math.PI * 0.7; mesh(new THREE.CapsuleGeometry(0.018, 0.26, 3, 6), hair, Math.cos(ang) * 0.12, -0.13, Math.sin(ang) * 0.1, head); } break; }
-    default: break;
-  }
-  // Arms (shoulder pivots so the hand can be raised)
-  const arms: THREE.Group[] = [];
-  for (const side of [-1, 1]) {
-    const pivot = new THREE.Group(); pivot.position.set(side * 0.24 * w, hipY + 0.55, 0); group.add(pivot);
-    const upper = mesh(new THREE.CapsuleGeometry(0.06 * w, 0.24, 4, 8), outfit, 0, -0.16, 0, pivot);
-    const fore = mesh(new THREE.CapsuleGeometry(0.05, 0.22, 4, 8), a.attire === "casual" ? skin : outfit, 0, -0.38, seated ? -0.1 : 0, pivot);
-    if (seated) fore.rotation.x = 1.1;
-    mesh(new THREE.SphereGeometry(0.05, 10, 8), skin, 0, seated ? -0.44 : -0.52, seated ? -0.24 : 0, pivot);
-    void upper;
-    pivot.rotation.x = seated ? -0.35 : 0;
-    arms.push(pivot);
-  }
+/** Seat height of the hip joint above the floor, matching the room chairs. */
+const SEAT_HIP = 0.52;
+const REACTION_CLIPS: Record<string, [ClipName, number]> = { "👏": ["clap", 2.4], "🎉": ["dance", 3.2], "🙌": ["dance", 3.2], "👍": ["wave", 1.9], "✅": ["wave", 1.9], "❤️": ["wave", 1.9] };
+
+export function createAvatar(input: Partial<Avatar> & { aura?: boolean }, name: string, sub = "", opts: { seated?: boolean; detail?: "low" | "high" } = {}): AvatarHandle {
+  const seated = opts.seated ?? true;
+  const a = normalizeAvatar(input);
+  const group = new THREE.Group();
+  const body = buildBody(a, opts.detail ?? "high");
+  const { bones } = body.rig;
+
+  // group > figure (persona height) > pose (seat offset) > skeleton. The mesh sits beside the skeleton.
+  const figure = new THREE.Group(); figure.scale.setScalar(body.scale); group.add(figure);
+  const pose = new THREE.Group(); pose.add(body.rig.root); figure.add(pose, body.mesh);
+  const hipY = seated ? SEAT_HIP : 0.92 * body.scale;                 // hip height above the floor, in the room's metres
+  pose.position.y = hipY / body.scale - 0.92;
+  const topY = hipY + (body.top - 0.92) * body.scale;                 // top of the head
+
+  // Logo decals ride on the chest bone.
+  const chestY = 1.22, decals: THREE.Mesh[] = [];
+  const decal = (y: number, width: number, front: boolean, depth: (y: number, x: number) => number, light: boolean, word: boolean) => {
+    const g = new THREE.PlaneGeometry(width, width, 6, 1), p = g.getAttribute("position");
+    for (let i = 0; i < p.count; i++) p.setZ(i, depth(y, p.getX(i)) + 0.003 - depth(y, 0));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: logoTexture(light, word), transparent: true, roughness: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    m.position.set(0, y - chestY, (front ? -1 : 1) * depth(y, 0)); if (front) m.rotation.y = Math.PI;
+    bones.chest.add(m); decals.push(m);
+  };
+  const { shirt, coat } = body.surface;
+  if (a.outer === "hoodie") decal(1.33, 0.13, true, coat, luminance(a.outerColor) < 0.4, true);
+  else if (a.top !== "polo") decal(a.top === "crop" ? 1.315 : 1.33, a.outer === "jacket" ? 0.1 : a.top === "crop" ? 0.085 : 0.13, true, shirt, luminance(a.outfit) < 0.4, a.top !== "crop");
+  if (a.outer !== "none") decal(1.3, 0.17, false, coat, luminance(a.outerColor) < 0.4, false);
+  else if (a.top === "tee") decal(1.38, 0.06, false, shirt, luminance(a.outfit) < 0.4, false);
+
+  // Animation: every clip plays on one mixer and they are blended by weight each frame.
+  const mixer = new THREE.AnimationMixer(pose);
+  const actions = new Map<ClipName, THREE.AnimationAction>();
+  const action = (n: ClipName) => {
+    let act = actions.get(n);
+    if (!act) { const clip = getClip(n, seated); act = mixer.clipAction(clip); act.setEffectiveWeight(0); act.play(); act.time = Math.random() * clip.duration; actions.set(n, act); }
+    return act;
+  };
+  action("idle").setEffectiveTimeScale(0.85 + Math.random() * 0.3);
+  const calm = prefersReducedMotion();
 
   // Speaking ring on the floor + name tag
   const ringMat = new THREE.MeshBasicMaterial({ color: brand.blue, transparent: true, opacity: 0, depthWrite: false });
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40), ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; group.add(ring);
   // CEO aura: a slow red/silver halo at the feet and a lapel pin, so the CEO is recognisable anywhere.
   let aura: THREE.Group | null = null;
-  if (a.aura) {
+  if (input.aura) {
     aura = new THREE.Group(); group.add(aura);
     const halo = new THREE.Mesh(new THREE.RingGeometry(0.56, 0.6, 64), new THREE.MeshBasicMaterial({ color: brand.red, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }));
     halo.rotation.x = -Math.PI / 2; halo.position.y = 0.025; aura.add(halo);
     const arcs = new THREE.Mesh(new THREE.RingGeometry(0.64, 0.66, 64, 1, 0, Math.PI * 1.2), new THREE.MeshBasicMaterial({ color: brand.silver, transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
     arcs.rotation.x = -Math.PI / 2; arcs.position.y = 0.03; aura.add(arcs);
-    mesh(new THREE.OctahedronGeometry(0.025), new THREE.MeshStandardMaterial({ color: brand.red, emissive: brand.red, emissiveIntensity: 0.8 }), -0.09, hipY + 0.5, -0.135);
+    const pin = new THREE.Mesh(new THREE.OctahedronGeometry(0.02), new THREE.MeshStandardMaterial({ color: brand.red, emissive: brand.red, emissiveIntensity: 0.8 }));
+    const wear = a.outer === "none" ? shirt : coat;
+    pin.position.set(-0.085, 1.37 - chestY, -wear(1.37, 0.085) - 0.012); bones.chest.add(pin);
   }
+  const TAG_Y = topY + 0.2;
   let tag = nameTag(name, sub);
   const tagMat = new THREE.SpriteMaterial({ map: tag.tex, depthTest: false, transparent: true });
-  const tagSprite = new THREE.Sprite(tagMat); tagSprite.scale.set(0.9, 0.225, 1); tagSprite.position.y = hipY + 1.22; tagSprite.renderOrder = 10; group.add(tagSprite);
+  const tagSprite = new THREE.Sprite(tagMat); tagSprite.scale.set(0.9, 0.225, 1); tagSprite.position.y = TAG_Y; tagSprite.renderOrder = 10; group.add(tagSprite);
 
   // Camera feed panel (only when the participant's camera is on)
   let videoTex: THREE.VideoTexture | null = null;
   const vidMat = new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide });
-  const vid = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.48), vidMat); vid.position.y = hipY + 1.6; vid.visible = false; group.add(vid);
-  const vidFrame = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.52), new THREE.MeshBasicMaterial({ color: brand.blue, side: THREE.DoubleSide })); vidFrame.position.z = 0.002; vid.add(vidFrame); vidFrame.position.set(0, 0, 0.003);
+  const vid = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.48), vidMat); vid.position.y = topY + 0.42; vid.visible = false; group.add(vid);
+  const vidFrame = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.52), new THREE.MeshBasicMaterial({ color: brand.blue, side: THREE.DoubleSide })); vid.add(vidFrame); vidFrame.position.set(0, 0, 0.003);
 
   const reactions: { s: THREE.Sprite; t: number }[] = [];
-  let speaking = 0, handUp = false, handT = 0, time = Math.random() * 10, gait = 0, gaitTarget = 0, phase = 0;
+  let speaking = 0, talk = 0, mouth = 0, handUp = false, handT = 0, time = Math.random() * 10, gait = 0, gaitTarget = 0;
+  let blinkIn = 1 + Math.random() * 4, blink = 0;
+  /** A short action over the base pose (wave, clap, dance): fades in, holds, fades out. */
+  let shot: { clip: ClipName; t: number; seconds: number } | null = null, shotW = 0, shotClip: ClipName | null = null;
+  let held: AvatarPreview = "idle";
+  const ramp = (cur: number, target: number, dt: number, rate: number) => cur + (target - cur) * Math.min(1, dt * rate);
 
   return {
     group,
@@ -129,36 +148,63 @@ export function createAvatar(a: Avatar & { aura?: boolean }, name: string, sub =
     setName: (n, s = "") => { tag.tex.dispose(); tag = nameTag(n, s); tagMat.map = tag.tex; tagMat.needsUpdate = true; },
     setVideo: (video) => {
       videoTex?.dispose(); videoTex = null;
-      if (video) { videoTex = new THREE.VideoTexture(video); videoTex.colorSpace = THREE.SRGBColorSpace; vidMat.map = videoTex; vidMat.needsUpdate = true; vid.visible = true; tagSprite.position.y = hipY + 1.95; }
-      else { vid.visible = false; tagSprite.position.y = hipY + 1.22; }
+      if (video) { videoTex = new THREE.VideoTexture(video); videoTex.colorSpace = THREE.SRGBColorSpace; vidMat.map = videoTex; vidMat.needsUpdate = true; vid.visible = true; tagSprite.position.y = topY + 0.8; }
+      else { vid.visible = false; tagSprite.position.y = TAG_Y; }
     },
     react: (emoji) => {
       const t = canvasTexture(128, 128, (ctx) => { ctx.font = "96px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(emoji, 64, 70); });
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t.tex, transparent: true, depthTest: false })); s.scale.setScalar(0.4); s.position.set(0.2, hipY + 1.3, 0); s.renderOrder = 11;
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t.tex, transparent: true, depthTest: false })); s.scale.setScalar(0.4); s.position.set(0.2, topY + 0.28, 0); s.renderOrder = 11;
       group.add(s); reactions.push({ s, t: 0 });
+      // the character acts the reaction out as well (skipped for people who asked for reduced motion)
+      const move = REACTION_CLIPS[emoji];
+      if (move && !calm) shot = { clip: move[0], t: 0, seconds: move[1] };
     },
+    preview: (mode) => { held = mode; shot = null; },
     update: (dt, camera) => {
       time += dt;
-      handT += ((handUp ? 1 : 0) - handT) * Math.min(1, dt * 8);
-      gait += (gaitTarget - gait) * Math.min(1, dt * 8);
-      phase += dt * (4.2 + gait * 2.6) * Math.min(1, gait * 2);
-      const swing = Math.sin(phase) * Math.min(0.75, 0.38 * gait + 0.08 * gait * gait);
-      if (legs.length) { legs[0].rotation.x = swing; legs[1].rotation.x = -swing; }
-      if (!seated) arms[0].rotation.x = -swing * 0.8;
+      handT = ramp(handT, handUp ? 1 : 0, dt, 7);
+      gait = ramp(gait, held === "walk" ? 1 : gaitTarget, dt, 8);
+      talk = ramp(talk, held === "talk" ? 0.9 : Math.min(1, speaking * 1.6), dt, speaking > talk ? 9 : 3.5);
+
+      // Short actions: a reaction that is running, or the one held by the editor preview.
+      const wanted: ClipName | null = held === "dance" ? "dance" : held === "gesture" ? "wave" : shot ? shot.clip : null;
+      if (shot) { shot.t += dt; if (shot.t > shot.seconds) shot = null; }
+      if (wanted && shotClip !== wanted && shotW < 0.05) shotClip = wanted;
+      shotW = ramp(shotW, wanted && wanted === shotClip ? 1 : 0, dt, 6);
+
+      // Blend weights, strongest first: action > raised hand > talking > walking > idle.
+      let rest = 1;
+      const weights = new Map<ClipName, number>();
+      const take = (n: ClipName, w: number) => { const v = rest * Math.min(1, Math.max(0, w)); if (v > 0.001 || actions.has(n)) weights.set(n, (weights.get(n) ?? 0) + v); rest -= v; };
+      if (shotClip) take(shotClip, shotW);
+      take("hand", handT);
+      take("talk", talk * 0.92);
+      if (!seated) take("walk", Math.min(1, gait));
+      weights.set("idle", (weights.get("idle") ?? 0) + rest);
+      for (const n of actions.keys()) if (!weights.has(n)) weights.set(n, 0);
+      for (const [n, w] of weights) action(n).setEffectiveWeight(w);
+      if (!seated) action("walk").setEffectiveTimeScale(0.75 + Math.min(2.2, gait) * 0.45);
+      mixer.update(dt);
+
+      // Face: the jaw follows the voice, and the eyes blink.
+      const open = talk > 0.05 ? (0.35 + 0.65 * Math.abs(Math.sin(time * 11) * Math.sin(time * 4.3 + 1))) * Math.min(1, talk * 1.3) : 0;
+      mouth = ramp(mouth, open, dt, 18);
+      bones.jaw.rotation.x = -0.1 * mouth;
+      blinkIn -= dt;
+      if (blinkIn < 0) { blink = 1; blinkIn = 2.2 + Math.random() * 4; }
+      blink = Math.max(0, blink - dt * 7);
+      bones.lids.rotation.x = -1.6 * Math.sin(Math.min(1, blink) * Math.PI);
+
       if (aura) aura.rotation.y += dt * 0.6;
-      arms[1].rotation.x = THREE.MathUtils.lerp(seated ? -0.35 : swing * 0.8, -2.9, handT);
-      arms[1].rotation.z = THREE.MathUtils.lerp(0, 0.25, handT);
-      head.rotation.x = Math.sin(time * 0.7) * 0.04 + (speaking > 0.05 ? Math.sin(time * 9) * 0.03 * speaking : 0);
-      head.rotation.y = Math.sin(time * 0.31) * 0.12;
-      const bob = gait > 0.05 ? Math.abs(Math.sin(phase)) * 0.03 * Math.min(1, gait) : 0;
-      torso.position.y = hipY + 0.33 + Math.sin(time * 1.6) * 0.004 + bob;
-      head.position.y = hipY + 0.83 + bob;
       ringMat.opacity += ((speaking > 0.05 ? 0.25 + speaking * 0.75 : 0) - ringMat.opacity) * Math.min(1, dt * 10);
       if (vid.visible) vid.lookAt(camera.position);
-      for (let i = reactions.length - 1; i >= 0; i--) { const r = reactions[i]; r.t += dt; r.s.position.y = hipY + 1.3 + r.t * 0.6; (r.s.material as THREE.SpriteMaterial).opacity = Math.max(0, 1 - r.t / 2.2); if (r.t > 2.2) { group.remove(r.s); (r.s.material as THREE.SpriteMaterial).map?.dispose(); r.s.material.dispose(); reactions.splice(i, 1); } }
+      for (let i = reactions.length - 1; i >= 0; i--) { const r = reactions[i]; r.t += dt; r.s.position.y = topY + 0.28 + r.t * 0.6; (r.s.material as THREE.SpriteMaterial).opacity = Math.max(0, 1 - r.t / 2.2); if (r.t > 2.2) { group.remove(r.s); (r.s.material as THREE.SpriteMaterial).map?.dispose(); r.s.material.dispose(); reactions.splice(i, 1); } }
     },
     dispose: () => {
+      mixer.stopAllAction(); mixer.uncacheRoot(pose);
       videoTex?.dispose(); tag.tex.dispose();
+      body.mesh.skeleton.dispose();
+      // the logo textures are shared between characters, so only geometries and materials are released here
       group.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mat = m.material as THREE.Material | undefined; mat?.dispose(); });
     },
   };
