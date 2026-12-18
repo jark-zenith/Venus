@@ -85,8 +85,8 @@ describe("Host Meeting Supabase schema and access controls", () => {
 
   it("restricts payment history to the owner", async () => {
     await db.query(
-      `insert into public.host_meeting_payment_intents (user_id, plan, hours, amount_minor, currency, reference)
-       values ($1, 'prepaid', 1, 500, 'USD', 'VENUSHM-test-reference-0000000000001')`,
+      `insert into public.host_meeting_payment_intents (user_id, customer_email, plan, hours, amount_minor, currency, reference, return_url)
+       values ($1, 'host@example.com', 'prepaid', 1, 500, 'USD', 'VENUSHM-test-reference-0000000000001', 'https://venus-work.onrender.com/host-meeting/new')`,
       [host],
     );
     assert.equal((await rpc(db, host, "select id from public.host_meeting_payment_intents")).length, 1);
