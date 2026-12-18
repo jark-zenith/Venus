@@ -79,6 +79,7 @@ export const api = {
   chat: (code: string, text: string) => call<{ ok: boolean }>("chat", { code, text }),
   attendance: (code: string) => call<{ records: Array<{ name: string; role: string; joinedAt: number; leftAt: number | null }> }>("attendance", { code }),
   leave: (code: string) => call<{ ok: boolean }>("leave", { code }),
+  expire: (code: string) => call<{ ok: boolean; expired: boolean }>("expire", { code }),
   upload: async (meetingId: string, code: string, _participantId: string, file: File) => {
     const { supabase } = await session();
     const extension = file.name.split(".").pop()?.toLowerCase() || "bin";
