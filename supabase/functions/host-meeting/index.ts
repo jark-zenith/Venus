@@ -57,7 +57,10 @@ function publicMeeting(m: any) {
   };
 }
 function publicParticipant(p: any) {
-  return { id: p.id, name: p.display_name, role: p.role, avatar: p.avatar, seat: p.seat ?? 0, mic: false, cam: false, hand: false };
+  return { id: p.id, name: p.display_name, role: p.role, avatar: p.avatar, seat: p.seat ?? 0,
+    mic: false, cam: false, screen: false, hand: false, connected: p.state === "admitted",
+    state: p.state, joinedAt: new Date(p.joined_at).getTime(),
+    streams: { mic: null, cam: null, screen: null } };
 }
 async function broadcast(meetingId: string, event: string, payload: Json) {
   const channel = admin.channel("meeting:" + meetingId + ":events", { config: { private: true } });
@@ -268,6 +271,64 @@ Deno.serve(async (req) => {
       return response({ participants: (participants ?? []).map(publicParticipant), messages: messages ?? [], meeting: publicMeeting(meeting) });
     }
 
+    if (action === "identify") {
+      const name = clean(body.name, 40);
+      if (!name) return response({ error: "Enter your name." }, 400);
+      const { data: updated, error } = await admin.from("host_meeting_participants").update({
+        display_name: name, avatar: typeof body.avatar === "object" && body.avatar ? body.avatar : {},
+        last_seen_at: new Date().toISOString(),
+      }).eq("id", participant.id).select("*").single();
+      if (error) throw error;
+      await broadcast(meeting.id, "participant-updated", { participant: publicParticipant(updated) });
+      return response({ participant: publicParticipant(updated) });
+    }
+
+    if (action === "leave") {
+      const leftAt = new Date().toISOString();
+      const { error } = await admin.from("host_meeting_participants").update({ state: "left", left_at: leftAt }).eq("id", participant.id);
+      if (error) throw error;
+      await broadcast(meeting.id, "participant-left", { participantId: participant.id });
+      return response({ ok: true });
+    }
+
+    if (action === "attendance") {
+      if (participant.role !== "host") return response({ error: "Only the host can view attendance." }, 403);
+      const { data: rows, error } = await admin.from("host_meeting_participants").select("*").eq("meeting_id", meeting.id).order("joined_at");
+      if (error) throw error;
+      return response({ records: (rows ?? []).map((p: any) => ({
+        name: p.display_name, role: p.role, joinedAt: new Date(p.joined_at).getTime(),
+        leftAt: p.left_at ? new Date(p.left_at).getTime() : null,
+      })) });
+    }
+
+    if (action === "file-record") {
+      if (participant.state !== "admitted") return response({ error: "Wait until the host admits you." }, 403);
+      const storagePath = clean(body.storagePath, 220);
+      const fileName = clean(body.fileName, 160);
+      const mimeType = clean(body.mimeType, 80);
+      const sizeBytes = Number(body.sizeBytes);
+      if (!storagePath.startsWith(meeting.id + "/") || !fileName || !["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"].includes(mimeType) || !Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 26214400) {
+        return response({ error: "That upload is not valid for this meeting." }, 400);
+      }
+      const { data: file, error } = await admin.from("host_meeting_files").insert({
+        meeting_id: meeting.id, participant_id: participant.id, storage_path: storagePath,
+        file_name: fileName, mime_type: mimeType, size_bytes: sizeBytes,
+      }).select("id").single();
+      if (error) throw error;
+      return response({ fileId: file.id });
+    }
+
+    if (action === "file-url") {
+      const fileId = clean(body.fileId, 64);
+      const { data: file, error } = await admin.from("host_meeting_files").select("storage_path,mime_type")
+        .eq("id", fileId).eq("meeting_id", meeting.id).maybeSingle();
+      if (error) throw error;
+      if (!file) return response({ error: "File not available." }, 404);
+      const { data: signed, error: signedError } = await admin.storage.from("host-meeting-files").createSignedUrl(file.storage_path, 300);
+      if (signedError) throw signedError;
+      return response({ url: signed.signedUrl, mimeType: file.mime_type });
+    }
+
     if (action === "chat") {
       if (participant.state !== "admitted") return response({ error: "Wait until the host admits you." }, 403);
       const text = clean(body.text, 2000);
@@ -323,9 +384,11 @@ Deno.serve(async (req) => {
           return response({ ok: true });
         }
         if (kind === "admitAll") {
+          const { data: waiting, error: lookupError } = await admin.from("host_meeting_participants").select("id").eq("meeting_id", meeting.id).eq("state", "waiting");
+          if (lookupError) throw lookupError;
           const { error } = await admin.from("host_meeting_participants").update({ state: "admitted" }).eq("meeting_id", meeting.id).eq("state", "waiting");
           if (error) throw error;
-          await broadcast(meeting.id, "admit-all", {});
+          for (const target of waiting ?? []) await broadcast(meeting.id, "admitted", { participantId: target.id });
           return response({ ok: true });
         }
         if (kind === "muteAll" || kind === "lowerHands") {
