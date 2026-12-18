@@ -288,7 +288,6 @@ begin
           where p.user_id = (select auth.uid())
             and p.state in ('waiting', 'admitted')
             and m.status in ('scheduled', 'active')
-            and (m.ends_at is null or m.ends_at > now())
             and realtime.topic() = 'meeting:' || p.meeting_id::text || ':events'
         )
       )
