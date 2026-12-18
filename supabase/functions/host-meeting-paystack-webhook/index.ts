@@ -9,7 +9,9 @@ const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padSt
 async function validSignature(raw: Uint8Array, signature: string | null) {
   if (!signature) return false;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(PAYSTACK_SECRET), { name: "HMAC", hash: "SHA-512" }, false, ["sign"]);
-  const expected = hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, raw)));
+  const payload = new ArrayBuffer(raw.byteLength);
+  new Uint8Array(payload).set(raw);
+  const expected = hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, payload)));
   if (expected.length !== signature.length) return false;
   let diff = 0;
   for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
