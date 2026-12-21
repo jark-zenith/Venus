@@ -89,6 +89,8 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
   const [reactOpen, setReactOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [fit, setFit] = useState(false);
+  const [screenMenu, setScreenMenu] = useState(false);
+  const [focus, setFocus] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [levels, setLevels] = useState<Map<string, number>>(new Map());
   const [uploadMsg, setUploadMsg] = useState<string | null>(null);
@@ -116,8 +118,19 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
     return () => { scene.dispose(); sceneRef.current = null; };
   });
   const participants = useMemo(() => [...state.participants.values()].sort((a, b) => a.seat - b.seat), [state.participants]);
-  useEffect(() => { sceneRef.current?.sync(state.participants, me?.id); }, [state.participants, me?.id, sceneReady]);
-  useEffect(() => { if (sceneReady && state.phase.kind === "in") sceneRef.current?.view("seat"); }, [sceneReady, state.phase.kind]);
+  // Only people who have been let in are at the table; the list also holds people still waiting or who have left.
+  const inRoom = useMemo(() => new Map([...state.participants].filter(([, p]) => !p.state || p.state === "admitted")), [state.participants]);
+  useEffect(() => { sceneRef.current?.sync(inRoom, me?.id, state.started); }, [inRoom, me?.id, state.started, sceneReady]);
+  // People waiting to be let in stand in the lobby: the host sees them there, and a waiting guest sees themselves.
+  const waitingHere = state.phase.kind === "waiting";
+  useEffect(() => { sceneRef.current?.syncLobby(state.waiting.filter((w) => w.id !== me?.id), waitingHere ? identity : null); }, [state.waiting, waitingHere, me?.id, sceneReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!sceneReady) return;
+    if (state.phase.kind === "waiting") sceneRef.current?.view("lobby", 0);
+    else if (state.phase.kind === "in") { sceneRef.current?.view("seat", 3.2); setFocus(false); } // follow yourself in from the door
+  }, [sceneReady, state.phase.kind]);
+  useEffect(() => { if (sceneRef.current) sceneRef.current.onScreenClick = () => setScreenMenu(true); }, [sceneReady]);
+  const toggleFocus = useCallback(() => setFocus((f) => { sceneRef.current?.view(f ? "seat" : "screen"); return !f; }), []);
   useEffect(() => {
     client.onReaction = (id, emoji) => {
       sceneRef.current?.react(id, emoji);
@@ -194,12 +207,13 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
       if (typing(e)) return;
       if (e.code === "Space" && !e.repeat) { e.preventDefault(); void client.pushToTalk(true); }
       if (e.key.toLowerCase() === "m" && !e.repeat) void client.setMic(!client.micEnabled);
-      if (e.key === "Escape") { setPanel(null); setReactOpen(false); setFit(false); }
+      if (e.key.toLowerCase() === "f" && !e.repeat && !e.ctrlKey && !e.metaKey) toggleFocus();
+      if (e.key === "Escape") { setPanel(null); setReactOpen(false); setFit(false); setScreenMenu(false); }
     };
     const up = (e: KeyboardEvent) => { if (e.code === "Space" && !typing(e)) void client.pushToTalk(false); };
     window.addEventListener("keydown", down); window.addEventListener("keyup", up);
     return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
-  }, [client]);
+  }, [client, toggleFocus]);
 
   const phase = state.phase;
   const startedAt = meeting.startedAt ?? joinedAt;
@@ -280,7 +294,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
             <button className="rounded-full px-2 hover:bg-[var(--hq-ink-3)]" aria-label="Next page" disabled={pres.page >= pres.pages} onClick={() => client.setPage(pres.page + 1)}>›</button>
           </>}
           <button className="rounded-full px-2 py-0.5 hover:bg-[var(--hq-ink-3)]" onClick={() => setFit(!fit)}>{fit ? "Back to the room" : "Fit"}</button>
-          <button className="rounded-full px-2 py-0.5 hover:bg-[var(--hq-ink-3)]" onClick={() => sceneRef.current?.view("screen")}>Look at screen</button>
+          <button className="rounded-full px-2 py-0.5 hover:bg-[var(--hq-ink-3)]" onClick={toggleFocus}>{focus ? "Back to my seat" : "Focus on screen"}</button>
           {canPresentCtl && <button className="rounded-full px-2 py-0.5 text-[var(--hq-danger)] hover:bg-[var(--hq-ink-3)]" onClick={() => client.stopPresenting()}>Stop</button>}
           {presError && <span className="text-[var(--hq-danger)]">{presError}</span>}
         </div>
@@ -306,10 +320,10 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
       </div>
 
       {/* Host: start meeting / waiting quick bar */}
-      {isHost && phase.kind === "in" && (meeting.entry === "together" && !state.started || state.waiting.length > 0) && (
+      {isHost && phase.kind === "in" && (!state.started || state.waiting.length > 0) && (
         <div className="absolute left-3 top-20 z-20 w-72 md:left-5 md:top-24">
           <div className="panel p-3">
-            {meeting.entry === "together" && !state.started && <><p className="text-sm">Guests are waiting until you start.</p><button className="btn-primary mt-2 w-full" onClick={() => client.start()}>Start the meeting</button></>}
+            {!state.started && <><p className="text-sm">{meeting.entry === "together" ? "You're in the room, standing by your chair. Guests wait in the lobby until you start." : "You're in the room, standing by your chair."}</p><button className="btn-primary mt-2 w-full" onClick={() => client.start()}>Take my seat and start the meeting</button></>}
             {state.waiting.length > 0 && (
               <div className="mt-2">
                 <p className="text-xs text-[var(--hq-mist)]">{state.waiting.length} waiting in the lobby</p>
@@ -345,7 +359,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
                   <div className="grid grid-cols-2 gap-2">
                     <button className="btn-ghost !py-1.5 text-xs" onClick={() => client.muteAll()}>Mute everyone</button>
                     <button className="btn-ghost !py-1.5 text-xs" onClick={() => client.lowerHands()}>Lower all hands</button>
-                    {meeting.entry === "together" && !state.started && <button className="btn-primary col-span-2 !py-1.5 text-xs" onClick={() => client.start()}>Start the meeting</button>}
+                    {!state.started && <button className="btn-primary col-span-2 !py-1.5 text-xs" onClick={() => client.start()}>Take my seat and start the meeting</button>}
                     {hostPw ? <CopyButton text={invitationText(meeting.title, meeting.code, hostPw)} label="Copy invitation" className="btn-ghost col-span-2 !py-1.5 text-xs" /> : <p className="col-span-2 text-[11px] text-[var(--hq-mist)]">Invitation details are stored on the device that created the meeting.</p>}
                   </div>
                   <label className="mt-1 flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 accent-[var(--vhq-blue)]" checked={state.inPerson} onChange={(e) => client.setInPerson(e.target.checked)} /><span><strong>In-person mode</strong> — everyone is in one physical room. Turns off every device's speaker to prevent echo and feedback; microphones still work.</span></label>
@@ -387,7 +401,8 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
           <CtrlButton label={client.micEnabled ? "Mute" : "Unmute"} icon={client.micEnabled ? ICONS.mic : ICONS.micOff} on={client.micEnabled} onClick={() => void client.setMic(!client.micEnabled)} />
           <CtrlButton label={client.camStream ? "Camera off" : "Camera on"} icon={client.camStream ? ICONS.cam : ICONS.camOff} on={Boolean(client.camStream)} onClick={() => void client.setCam(!client.camStream)} />
           <CtrlButton label="Share screen" icon={ICONS.screen} on={Boolean(client.screenStream)} onClick={() => void client.shareScreen(!client.screenStream)} />
-          <CtrlButton label="Present" icon={ICONS.present} onClick={pickFile} />
+          <CtrlButton label="Upload file" icon={ICONS.present} onClick={pickFile} />
+          <CtrlButton label={focus ? "Back to seat" : "Focus screen"} icon={ICONS.view} on={focus} onClick={toggleFocus} />
           <span className="mx-1 h-8 w-px bg-[var(--hq-line)]" />
           <CtrlButton label={me?.hand ? "Lower hand" : "Raise hand"} icon={ICONS.hand} on={Boolean(me?.hand)} onClick={() => client.hand(!me?.hand)} />
           <div className="relative">
@@ -397,7 +412,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
           <CtrlButton label="Chat" icon={ICONS.chat} on={panel === "chat"} badge={panel === "chat" ? 0 : state.unread} onClick={() => setPanel(panel === "chat" ? null : "chat")} />
           <CtrlButton label="People" icon={ICONS.people} on={panel === "people"} badge={isHost ? state.waiting.length : 0} onClick={() => setPanel(panel === "people" ? null : "people")} />
           <span className="mx-1 h-8 w-px bg-[var(--hq-line)]" />
-          <ViewMenu onView={(v) => sceneRef.current?.view(v)} />
+          <ViewMenu onView={(v) => { sceneRef.current?.view(v); setFocus(v === "screen"); }} />
           <CtrlButton label={client.speakersOff ? "Speaker off" : "Speaker"} icon={client.speakersOff ? ICONS.speakerOff : ICONS.speaker} on={client.personalSpeakerOff} onClick={() => client.setPersonalSpeaker(!client.personalSpeakerOff)} disabled={state.inPerson} />
           <CtrlButton label="Full screen" icon={ICONS.full} onClick={toggleFullscreen} />
           <CtrlButton label="Leave" icon={ICONS.leave} danger onClick={() => setLeaveOpen(true)} />
@@ -405,15 +420,42 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
       </nav>
       <input ref={fileInput} type="file" className="hidden" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif,.ppt,.pptx" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
 
-      {/* Lobby overlay */}
-      {(phase.kind === "waiting" || phase.kind === "connecting") && (
+      {/* The wall screen: opened by clicking the screen in the room */}
+      {screenMenu && phase.kind === "in" && (
+        <div className="absolute inset-0 z-40 grid place-items-center bg-black/50 p-6" role="dialog" aria-modal="true" aria-labelledby="screen-title" onClick={() => setScreenMenu(false)}>
+          <div className="panel w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
+            <h2 id="screen-title" className="display text-xl">Meeting room screen</h2>
+            <p className="mt-1 text-sm text-[var(--hq-mist)]">{pres ? (pres.by === me?.id ? "You are presenting on the wall screen." : `${pres.byName} is presenting on the wall screen.`) : "Put your laptop screen or a file on the wall screen. Everyone in the room sees it, on the wall and on their laptop."}</p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button className="btn-primary" autoFocus onClick={() => { setScreenMenu(false); void client.shareScreen(!client.screenStream); }}>{client.screenStream ? "Stop sharing my screen" : "Share my laptop screen"}</button>
+              <button className="btn-ghost" onClick={() => { setScreenMenu(false); pickFile(); }}>Upload a file from this device</button>
+              <p className="text-[11px] text-[var(--hq-mist)]">PDF or image (PNG, JPEG, WebP, GIF). Export slide decks as PDF first.</p>
+              <button className="btn-ghost" onClick={() => { setScreenMenu(false); if (!focus) toggleFocus(); }}>Focus on the screen</button>
+              {canPresentCtl && !client.screenStream && <button className="btn-ghost text-[var(--hq-danger)]" onClick={() => { setScreenMenu(false); client.stopPresenting(); }}>Clear the screen</button>}
+              <button className="btn-ghost" onClick={() => setScreenMenu(false)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Lobby: a waiting guest stands in the 3D lobby, so the card stays out of the way */}
+      {phase.kind === "connecting" && (
         <div className="absolute inset-0 z-40 grid place-items-center bg-[var(--hq-ink)]/80 p-6 backdrop-blur-sm">
           <div className="panel max-w-md p-6 text-center">
             <p className="eyebrow">Lobby · {room.name}</p>
-            <h2 className="display mt-3 text-2xl">{phase.kind === "connecting" ? "Connecting to VenusHQ…" : phase.lobby ? "Waiting for the host to let you in" : "Waiting for the host to start the meeting"}</h2>
-            <p className="mt-2 text-sm text-[var(--hq-mist)]">{phase.kind === "waiting" && !phase.hostPresent ? "The host hasn't arrived yet. You'll enter automatically when admitted." : "Please stay on this page."}</p>
+            <h2 className="display mt-3 text-2xl">Connecting to VenusHQ…</h2>
             <div className="mx-auto mt-5 h-1 w-40 overflow-hidden rounded bg-[var(--hq-line)]"><div className="h-full w-1/3 animate-[fadeIn_1.2s_ease-in-out_infinite_alternate] bg-[var(--hq-brand)]" /></div>
-            <button className="btn-ghost mt-6" onClick={() => { client.leave(); navigate("/host-meeting"); }}>Leave lobby</button>
+          </div>
+        </div>
+      )}
+      {phase.kind === "waiting" && (
+        <div className={`absolute inset-x-0 z-40 flex justify-center p-4 ${stageError ? "inset-y-0 items-center bg-[var(--hq-ink)]/80" : "bottom-0 pb-[max(1rem,env(safe-area-inset-bottom))]"}`}>
+          <div className="panel w-full max-w-md p-5 text-center">
+            <p className="eyebrow">Lobby · {room.name}</p>
+            <h2 className="display mt-2 text-xl">{phase.lobby ? "Waiting for the host to let you in" : "Waiting for the host to start the meeting"}</h2>
+            <p className="mt-1.5 text-sm text-[var(--hq-mist)]">{!phase.hostPresent ? "The host hasn't arrived yet. You'll walk in automatically when admitted." : "You're in the lobby. You'll walk in as soon as you're admitted."}</p>
+            <div className="mx-auto mt-4 h-1 w-40 overflow-hidden rounded bg-[var(--hq-line)]"><div className="h-full w-1/3 animate-[fadeIn_1.2s_ease-in-out_infinite_alternate] bg-[var(--hq-brand)]" /></div>
+            <button className="btn-ghost mt-4" onClick={() => { client.leave(); navigate("/host-meeting"); }}>Leave lobby</button>
           </div>
         </div>
       )}

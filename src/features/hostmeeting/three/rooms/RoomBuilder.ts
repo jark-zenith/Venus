@@ -10,8 +10,15 @@ export interface View { pos: THREE.Vector3; look: THREE.Vector3; }
 export interface BuiltRoom {
   group: THREE.Group;
   seats: Seat[];
-  views: { overview: View; screen: View };
+  views: { overview: View; screen: View; lobby: View };
   seatView: (i: number) => View;
+  /** Standing places in the lobby, for people waiting to be let in. */
+  lobbySpots: Seat[];
+  /** The walk from the lobby, through the door and round the table to seat `i`. The last point is the seat, the one before it the spot behind the chair. */
+  route: (i: number) => THREE.Vector3[];
+  setDoor: (open: boolean) => void;
+  /** Puts an open laptop on the table at seat `i`, or closes and removes it. */
+  setLaptop: (i: number, on: boolean) => void;
   setScreen: (tex: THREE.Texture | null, aspect?: number) => void;
   screenMesh: THREE.Mesh;
   update: (dt: number) => void;
@@ -28,7 +35,7 @@ function idleScreen(room: RoomDef, title?: string) {
     ctx.font = `600 54px "Futura","Segoe UI",sans-serif`; ctx.letterSpacing = "10px"; ctx.fillText("VENUSHQ", w / 2, 420);
     ctx.font = `400 34px "Segoe UI",sans-serif`; ctx.letterSpacing = "1px"; ctx.fillStyle = "#c9cdd4";
     ctx.fillText(title ?? room.name, w / 2, 490);
-    ctx.font = `400 24px "Segoe UI",sans-serif`; ctx.fillStyle = "#9aa3b2"; ctx.fillText("Shared presentations and screens appear here", w / 2, 560);
+    ctx.font = `400 24px "Segoe UI",sans-serif`; ctx.fillStyle = "#9aa3b2"; ctx.fillText("Select this screen to share your laptop screen or a file", w / 2, 560);
   }).tex;
 }
 
@@ -103,7 +110,35 @@ export function buildRoom(room: RoomDef, atmo: Atmosphere, opts: { shadows: bool
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), kit.floor); floor.rotation.x = -Math.PI / 2; add(floor, false);
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), kit.ceiling); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; add(ceil, false);
   box(W, H, 0.2, kit.accentWall, 0, H / 2, -D / 2 - 0.1); // front (screen) wall
-  box(W, H, 0.2, kit.wall, 0, H / 2, D / 2 + 0.1); // back wall
+  // Back wall, with the door to the lobby and a window through to it
+  const doorX = W / 2 - 2.4, DW = 1.1, DH = 2.25, BZ = D / 2;
+  const winX1 = doorX - DW / 2 - 0.5, winX0 = winX1 - Math.min(3.2, W * 0.25);
+  const wallSeg = (x0: number, x1: number, y0: number, y1: number, mat: THREE.Material = kit.wall, z = BZ + 0.1) => box(x1 - x0, y1 - y0, 0.2, mat, (x0 + x1) / 2, (y0 + y1) / 2, z);
+  wallSeg(-W / 2, winX0, 0, H); wallSeg(winX0, winX1, 0, 0.95); wallSeg(winX0, winX1, 2.35, H);
+  wallSeg(winX1, doorX - DW / 2, 0, H); wallSeg(doorX - DW / 2, doorX + DW / 2, DH, H); wallSeg(doorX + DW / 2, W / 2, 0, H);
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(winX1 - winX0, 1.4), kit.glass.clone()); (pane.material as THREE.Material).side = THREE.DoubleSide; pane.position.set((winX0 + winX1) / 2, 1.65, BZ + 0.1); group.add(pane);
+  for (const [x, y, w, h] of [[(winX0 + winX1) / 2, 0.95, winX1 - winX0, 0.05], [(winX0 + winX1) / 2, 2.35, winX1 - winX0, 0.05], [winX0, 1.65, 0.05, 1.45], [winX1, 1.65, 0.05, 1.45], [doorX - DW / 2, DH / 2, 0.06, DH], [doorX + DW / 2, DH / 2, 0.06, DH], [doorX, DH, DW + 0.06, 0.06]]) box(w, h, 0.24, kit.trim, x, y, BZ + 0.1);
+  // the door swings into the lobby on a hinge at its left edge
+  const hinge = new THREE.Group(); hinge.position.set(doorX - DW / 2 + 0.03, 0, BZ + 0.1); group.add(hinge);
+  const doorMat = new THREE.MeshStandardMaterial({ color: "#3a2a1e", roughness: 0.5 });
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(DW - 0.06, DH - 0.04, 0.045), doorMat); leaf.position.set((DW - 0.06) / 2, (DH - 0.04) / 2 + 0.01, 0); hinge.add(leaf);
+  const lite = new THREE.Mesh(new THREE.BoxGeometry(0.16, DH * 0.62, 0.05), new THREE.MeshStandardMaterial({ color: "#9fb4c8", roughness: 0.1, metalness: 0.4, transparent: true, opacity: 0.55 })); lite.position.set(DW * 0.62, DH * 0.56, 0); hinge.add(lite);
+  for (const z of [-0.045, 0.045]) { const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.28, 0.03), kit.tableEdge); handle.position.set(DW - 0.2, 1.05, z); hinge.add(handle); }
+  let doorOpen = 0, doorTarget = 0;
+
+  // --- Lobby, behind the back wall: where guests wait to be let in
+  const LX0 = winX0 - 0.8, LX1 = W / 2, LZ0 = BZ + 0.2, LZ1 = LZ0 + 4.2, LCX = (LX0 + LX1) / 2, LCZ = (LZ0 + LZ1) / 2;
+  const lobbyFloor = new THREE.Mesh(new THREE.PlaneGeometry(LX1 - LX0, LZ1 - LZ0), kit.floor); lobbyFloor.rotation.x = -Math.PI / 2; lobbyFloor.position.set(LCX, 0.001, LCZ); add(lobbyFloor, false);
+  const lobbyCeil = new THREE.Mesh(new THREE.PlaneGeometry(LX1 - LX0, LZ1 - LZ0), kit.ceiling); lobbyCeil.rotation.x = Math.PI / 2; lobbyCeil.position.set(LCX, H, LCZ); add(lobbyCeil, false);
+  box(LX1 - LX0 + 0.4, H, 0.2, kit.accentWall, LCX, H / 2, LZ1 + 0.1); box(0.2, H, LZ1 - LZ0, kit.wall, LX0 - 0.1, H / 2, LCZ); box(0.2, H, LZ1 - LZ0, kit.wall, LX1 + 0.1, H / 2, LCZ);
+  const lobbyLight = new THREE.Mesh(new THREE.PlaneGeometry(LX1 - LX0 - 1.2, 0.12), kit.light); lobbyLight.rotation.x = Math.PI / 2; lobbyLight.position.set(LCX, H - 0.01, LCZ); group.add(lobbyLight);
+  const lobbySign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshBasicMaterial({ map: signTex("LOBBY", "PLEASE WAIT TO BE ADMITTED", room.style !== "glass" && room.style !== "minimal"), toneMapped: false }));
+  lobbySign.position.set(LCX, 2.15, LZ1 - 0.01); lobbySign.rotation.y = Math.PI; group.add(lobbySign);
+  for (const x of [LCX - 1.5, LCX + 1.5]) { box(1.9, 0.42, 0.55, kit.chair, x, 0.21, LZ1 - 0.45); box(1.9, 0.45, 0.12, kit.chair, x, 0.65, LZ1 - 0.14); }
+  box(0.7, 0.4, 0.7, kit.table, LCX, 0.2, LZ1 - 0.5);
+  const doorOut = new THREE.Vector3(doorX, 0, LZ0 + 1), doorIn = new THREE.Vector3(doorX, 0, BZ - 0.55);
+  const lobbySpots: Seat[] = [];
+  for (let i = 0; i < 10; i++) { const pos = new THREE.Vector3(doorX - 0.9 - (i % 5) * 0.85, 0, LZ0 + 1.5 + Math.floor(i / 5) * 0.95); if (pos.x > LX0 + 0.5) lobbySpots.push({ pos, rotY: Math.atan2(pos.x - doorX, pos.z - BZ), standing: true }); }
   box(0.2, H, D, kit.wall, -W / 2 - 0.1, H / 2, 0); // left wall
   if (kit.windowWall) {
     const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(D * 3.2, D * 0.8), new THREE.MeshBasicMaterial({ map: skylineBackdrop(atmo), toneMapped: false, fog: false }));
@@ -113,7 +148,7 @@ export function buildRoom(room: RoomDef, atmo: Atmosphere, opts: { shadows: bool
     box(0.25, 0.1, D, kit.trim, W / 2, 0.05, 0);
   } else box(0.2, H, D, kit.wall, W / 2 + 0.1, H / 2, 0);
   // skirting + ceiling coves
-  box(W, 0.08, 0.03, kit.trim, 0, 0.04, D / 2 - 0.01);
+  box(doorX - DW / 2 + W / 2, 0.08, 0.03, kit.trim, (doorX - DW / 2 - W / 2) / 2, 0.04, D / 2 - 0.01);
   // Linear ceiling lights
   const lightRows = Math.max(1, Math.round(W / 4));
   for (let i = 0; i < lightRows; i++) { const l = new THREE.Mesh(new THREE.PlaneGeometry(0.12, D * 0.7), kit.light); l.rotation.x = Math.PI / 2; l.position.set(-W / 2 + ((i + 0.5) * W) / lightRows, H - 0.01, 0); group.add(l); }
@@ -145,6 +180,8 @@ export function buildRoom(room: RoomDef, atmo: Atmosphere, opts: { shadows: bool
   const tableTop = (geo: THREE.BufferGeometry, y = 0.74) => { const m = new THREE.Mesh(geo, kit.table); m.position.y = y; add(m); return m; };
   const center = new THREE.Vector3(0, 0, room.template === "theatre" || room.template === "classroom" ? 0 : D * 0.05);
   let chairKind: "office" | "theatre" | "lounge" = "office";
+  /** The path people walk round the table, behind the chairs. */
+  let ring: { rx: number; rz: number } | null = null;
 
   switch (room.template) {
     case "oval": case "round": case "war-room": case "rect": {
@@ -154,6 +191,7 @@ export function buildRoom(room: RoomDef, atmo: Atmosphere, opts: { shadows: bool
         ? new THREE.CylinderGeometry(1, 1, 0.06, 64).scale(rx, 1, rz)
         : new THREE.BoxGeometry(rx * 2, 0.06, rz * 2);
       tableTop(top).position.add(center);
+      ring = { rx: rx + 1.35, rz: Math.min(rz + 1.35, D / 2 - 0.45 - center.z) };
       const edge = new THREE.Mesh(room.template === "oval" || round ? new THREE.CylinderGeometry(1, 1, 0.03, 64).scale(rx + 0.01, 1, rz + 0.01) : new THREE.BoxGeometry(rx * 2 + 0.02, 0.03, rz * 2 + 0.02), kit.tableEdge);
       edge.position.copy(center).setY(0.7); add(edge);
       const base = new THREE.Mesh(new THREE.BoxGeometry(rx * 0.6, 0.68, rz * 1.2), kit.chairFrame); base.position.copy(center).setY(0.34); add(base);
@@ -244,6 +282,28 @@ export function buildRoom(room: RoomDef, atmo: Atmosphere, opts: { shadows: bool
   }
   add(chairInstances(kit, seats, chairKind));
 
+  // --- Laptops: one per seat, shown and opened when someone sits there. Their screens mirror the wall screen.
+  const lapIdle = canvasTexture(256, 160, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#0d1420"); g.addColorStop(1, "#1b2a44"); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = brand.blue; ctx.beginPath(); ctx.moveTo(w / 2 - 34, 46); ctx.lineTo(w / 2 - 18, 46); ctx.lineTo(w / 2, 98); ctx.lineTo(w / 2 + 18, 46); ctx.lineTo(w / 2 + 34, 46); ctx.lineTo(w / 2 + 8, 118); ctx.lineTo(w / 2 - 8, 118); ctx.closePath(); ctx.fill();
+  }).tex;
+  const lapScreen = new THREE.MeshBasicMaterial({ map: lapIdle, toneMapped: false });
+  const lapBody = new THREE.MeshStandardMaterial({ color: "#8f959e", metalness: 0.6, roughness: 0.35 });
+  const lapGeo = { base: new THREE.BoxGeometry(0.32, 0.014, 0.22), lid: new THREE.BoxGeometry(0.32, 0.21, 0.008).translate(0, 0.105, 0), screen: new THREE.PlaneGeometry(0.3, 0.19).translate(0, 0.105, 0.0045) };
+  const LID_SHUT = Math.PI / 2, LID_OPEN = -0.28;
+  const laptops = new Map<number, { g: THREE.Group; lid: THREE.Group; on: boolean }>();
+  const laptopAt = (i: number) => {
+    let l = laptops.get(i);
+    const s = seats[i];
+    if (!l && s && !s.standing) {
+      const g = new THREE.Group(); g.position.set(s.pos.x - Math.sin(s.rotY) * 0.8, s.pos.y + 0.777, s.pos.z - Math.cos(s.rotY) * 0.8); g.rotation.y = s.rotY; g.visible = false;
+      g.add(new THREE.Mesh(lapGeo.base, lapBody));
+      const lid = new THREE.Group(); lid.position.set(0, 0.008, -0.11); lid.rotation.x = LID_SHUT; lid.add(new THREE.Mesh(lapGeo.lid, lapBody), new THREE.Mesh(lapGeo.screen, lapScreen)); g.add(lid);
+      group.add(g); l = { g, lid, on: false }; laptops.set(i, l);
+    }
+    return l;
+  };
+
   // Plants in the corners
   const potGeo = new THREE.CylinderGeometry(0.28, 0.22, 0.6, 16), leafGeo = new THREE.IcosahedronGeometry(0.5, 0);
   const potMat = new THREE.MeshStandardMaterial({ color: "#2a2a2c", roughness: 0.6 }), leafMat = new THREE.MeshStandardMaterial({ color: "#3e6b35", flatShading: true });
@@ -256,6 +316,20 @@ export function buildRoom(room: RoomDef, atmo: Atmosphere, opts: { shadows: bool
   const views = {
     overview: { pos: new THREE.Vector3(W * 0.42, H * 0.92, D * 0.5), look: new THREE.Vector3(0, 0.6, -D * 0.05) },
     screen: { pos: new THREE.Vector3(0, screenY, -D / 2 + sw * 0.95 + 0.5), look: new THREE.Vector3(0, screenY, -D / 2) },
+    lobby: { pos: new THREE.Vector3(LX0 + 0.7, 1.95, LZ1 - 0.9), look: new THREE.Vector3(doorX - 1.2, 1.05, LZ0 + 0.4) },
+  };
+  const route = (i: number): THREE.Vector3[] => {
+    const s = seats[i];
+    if (!s) return [doorOut.clone(), doorIn.clone()];
+    const behind = new THREE.Vector3(s.pos.x + Math.sin(s.rotY) * 0.75, 0, s.pos.z + Math.cos(s.rotY) * 0.75);
+    if (!ring) return [doorOut.clone(), doorIn.clone(), behind, s.pos.clone().setY(0)];
+    const { rx: ax, rz: az } = ring, at = (a: number) => new THREE.Vector3(center.x + Math.cos(a) * ax, 0, center.z + Math.sin(a) * az);
+    const a0 = Math.atan2((doorIn.z - center.z) / az, (doorIn.x - center.x) / ax), a1 = Math.atan2((s.pos.z - center.z) / az, (s.pos.x - center.x) / ax);
+    let d = a1 - a0; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+    const pts = [doorOut.clone(), doorIn.clone()], n = Math.max(1, Math.ceil(Math.abs(d) / 0.3));
+    for (let k = 0; k <= n; k++) pts.push(at(a0 + (d * k) / n));
+    pts.push(s.pos.clone().setY(0));
+    return pts;
   };
   if (room.template === "theatre") views.overview.pos.set(W * 0.3, H * 0.75, D * 0.48);
   const seatView = (i: number): View => {
@@ -272,9 +346,12 @@ export function buildRoom(room: RoomDef, atmo: Atmosphere, opts: { shadows: bool
 
   let currentAspect = 16 / 9;
   return {
-    group, seats, views, seatView, screenMesh,
+    group, seats, views, seatView, screenMesh, lobbySpots, route,
+    setDoor(open) { doorTarget = open ? 1 : 0; },
+    setLaptop(i, on) { const l = laptopAt(i); if (l) { l.on = on; if (on) l.g.visible = true; } },
     setScreen(tex, aspect = 16 / 9) {
       screenMat.map = tex ?? idle; screenMat.needsUpdate = true;
+      lapScreen.map = tex ?? lapIdle; lapScreen.needsUpdate = true;
       if (aspect !== currentAspect) {
         // letterbox inside the 16:9 frame
         const fit = aspect > 16 / 9 ? [1, (16 / 9) / aspect] : [aspect / (16 / 9), 1];
@@ -282,6 +359,12 @@ export function buildRoom(room: RoomDef, atmo: Atmosphere, opts: { shadows: bool
       }
       if (!tex) { screenMesh.scale.set(1, 1, 1); currentAspect = 16 / 9; }
     },
-    update() {},
+    update(dt) {
+      if (doorOpen !== doorTarget) { doorOpen += Math.sign(doorTarget - doorOpen) * Math.min(Math.abs(doorTarget - doorOpen), dt * 2.2); hinge.rotation.y = -1.7 * doorOpen * doorOpen * (3 - 2 * doorOpen); }
+      for (const l of laptops.values()) {
+        const to = l.on ? LID_OPEN : LID_SHUT;
+        if (l.lid.rotation.x !== to) { l.lid.rotation.x += Math.sign(to - l.lid.rotation.x) * Math.min(Math.abs(to - l.lid.rotation.x), dt * 2.6); if (!l.on && l.lid.rotation.x === to) l.g.visible = false; }
+      }
+    },
   };
 }
