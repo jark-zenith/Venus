@@ -20,8 +20,10 @@ export interface AvatarHandle {
   setTagVisible: (v: boolean) => void;
   setVideo: (video: HTMLVideoElement | null) => void;
   react: (emoji: string) => void;
-  /** Standing avatars only: 0 = idle, ~1 = walk, ~2 = run. Drives the walk cycle. */
+  /** While standing: 0 = idle, ~1 = walk, ~2 = run. Drives the walk cycle. */
   setGait: (speed: number) => void;
+  /** Sit down or stand up; the body blends between the two postures. */
+  setSeated: (seated: boolean) => void;
   /** Holds one animation so it can be previewed (character editor). */
   preview: (mode: AvatarPreview) => void;
   update: (dt: number, camera: THREE.Camera) => void;
@@ -66,7 +68,7 @@ const SEAT_HIP = 0.52;
 const REACTION_CLIPS: Record<string, [ClipName, number]> = { "👏": ["clap", 2.4], "🎉": ["dance", 3.2], "🙌": ["dance", 3.2], "👍": ["wave", 1.9], "✅": ["wave", 1.9], "❤️": ["wave", 1.9] };
 
 export function createAvatar(input: Partial<Avatar> & { aura?: boolean }, name: string, sub = "", opts: { seated?: boolean; detail?: "low" | "high" } = {}): AvatarHandle {
-  const seated = opts.seated ?? true;
+  let seated = opts.seated ?? true;
   const a = normalizeAvatar(input);
   const group = new THREE.Group();
   const body = buildBody(a, opts.detail ?? "high");
@@ -75,9 +77,12 @@ export function createAvatar(input: Partial<Avatar> & { aura?: boolean }, name: 
   // group > figure (persona height) > pose (seat offset) > skeleton. The mesh sits beside the skeleton.
   const figure = new THREE.Group(); figure.scale.setScalar(body.scale); group.add(figure);
   const pose = new THREE.Group(); pose.add(body.rig.root); figure.add(pose, body.mesh);
-  const hipY = seated ? SEAT_HIP : 0.92 * body.scale;                 // hip height above the floor, in the room's metres
-  pose.position.y = hipY / body.scale - 0.92;
-  const topY = hipY + (body.top - 0.92) * body.scale;                 // top of the head
+  // Posture: `sit` runs from 0 (standing) to 1 (seated); hip height, name tag and clips all follow it.
+  let sit = seated ? 1 : 0;
+  const hipAt = (k: number) => THREE.MathUtils.lerp(0.92 * body.scale, SEAT_HIP, k);   // hip height above the floor, in the room's metres
+  const topAt = (k: number) => hipAt(k) + (body.top - 0.92) * body.scale;              // top of the head
+  let topY = topAt(sit);
+  pose.position.y = hipAt(sit) / body.scale - 0.92;
 
   // Logo decals ride on the chest bone.
   const chestY = 1.22, decals: THREE.Mesh[] = [];
@@ -96,13 +101,14 @@ export function createAvatar(input: Partial<Avatar> & { aura?: boolean }, name: 
 
   // Animation: every clip plays on one mixer and they are blended by weight each frame.
   const mixer = new THREE.AnimationMixer(pose);
-  const actions = new Map<ClipName, THREE.AnimationAction>();
-  const action = (n: ClipName) => {
-    let act = actions.get(n);
-    if (!act) { const clip = getClip(n, seated); act = mixer.clipAction(clip); act.setEffectiveWeight(0); act.play(); act.time = Math.random() * clip.duration; actions.set(n, act); }
+  const actions = new Map<string, THREE.AnimationAction>();
+  const idleRate = 0.85 + Math.random() * 0.3;
+  const action = (n: ClipName, sitting: boolean) => {
+    const k = `${sitting ? "sit" : "stand"}:${n}`;
+    let act = actions.get(k);
+    if (!act) { const clip = getClip(n, sitting); act = mixer.clipAction(clip); act.setEffectiveWeight(0); act.play(); act.time = Math.random() * clip.duration; if (n === "idle") act.setEffectiveTimeScale(idleRate); actions.set(k, act); }
     return act;
   };
-  action("idle").setEffectiveTimeScale(0.85 + Math.random() * 0.3);
   const calm = prefersReducedMotion();
 
   // Speaking ring on the floor + name tag
@@ -120,10 +126,9 @@ export function createAvatar(input: Partial<Avatar> & { aura?: boolean }, name: 
     const wear = a.outer === "none" ? shirt : coat;
     pin.position.set(-0.085, 1.37 - chestY, -wear(1.37, 0.085) - 0.012); bones.chest.add(pin);
   }
-  const TAG_Y = topY + 0.2;
   let tag = nameTag(name, sub);
   const tagMat = new THREE.SpriteMaterial({ map: tag.tex, depthTest: false, transparent: true });
-  const tagSprite = new THREE.Sprite(tagMat); tagSprite.scale.set(0.9, 0.225, 1); tagSprite.position.y = TAG_Y; tagSprite.renderOrder = 10; group.add(tagSprite);
+  const tagSprite = new THREE.Sprite(tagMat); tagSprite.scale.set(0.9, 0.225, 1); tagSprite.position.y = topY + 0.2; tagSprite.renderOrder = 10; group.add(tagSprite);
 
   // Camera feed panel (only when the participant's camera is on)
   let videoTex: THREE.VideoTexture | null = null;
@@ -144,12 +149,13 @@ export function createAvatar(input: Partial<Avatar> & { aura?: boolean }, name: 
     setSpeaking: (v) => { speaking = v; },
     setHand: (up) => { handUp = up; },
     setGait: (v) => { gaitTarget = Math.max(0, Math.min(2.2, v)); },
+    setSeated: (v) => { seated = v; },
     setTagVisible: (v) => { tagSprite.visible = v; },
     setName: (n, s = "") => { tag.tex.dispose(); tag = nameTag(n, s); tagMat.map = tag.tex; tagMat.needsUpdate = true; },
     setVideo: (video) => {
       videoTex?.dispose(); videoTex = null;
-      if (video) { videoTex = new THREE.VideoTexture(video); videoTex.colorSpace = THREE.SRGBColorSpace; vidMat.map = videoTex; vidMat.needsUpdate = true; vid.visible = true; tagSprite.position.y = topY + 0.8; }
-      else { vid.visible = false; tagSprite.position.y = TAG_Y; }
+      if (video) { videoTex = new THREE.VideoTexture(video); videoTex.colorSpace = THREE.SRGBColorSpace; vidMat.map = videoTex; vidMat.needsUpdate = true; vid.visible = true; }
+      else vid.visible = false;
     },
     react: (emoji) => {
       const t = canvasTexture(128, 128, (ctx) => { ctx.font = "96px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(emoji, 64, 70); });
@@ -172,18 +178,29 @@ export function createAvatar(input: Partial<Avatar> & { aura?: boolean }, name: 
       if (wanted && shotClip !== wanted && shotW < 0.05) shotClip = wanted;
       shotW = ramp(shotW, wanted && wanted === shotClip ? 1 : 0, dt, 6);
 
+      // Posture: ease between standing and seated, and move the hips, name tag and camera panel with it.
+      const sitTo = seated ? 1 : 0;
+      if (sit !== sitTo) { sit = Math.abs(sitTo - sit) < 0.01 ? sitTo : ramp(sit, sitTo, dt, 5); pose.position.y = hipAt(sit) / body.scale - 0.92; topY = topAt(sit); vid.position.y = topY + 0.42; }
+      tagSprite.position.y = topY + (vid.visible ? 0.8 : 0.2);
+
       // Blend weights, strongest first: action > raised hand > talking > walking > idle.
       let rest = 1;
       const weights = new Map<ClipName, number>();
-      const take = (n: ClipName, w: number) => { const v = rest * Math.min(1, Math.max(0, w)); if (v > 0.001 || actions.has(n)) weights.set(n, (weights.get(n) ?? 0) + v); rest -= v; };
+      const take = (n: ClipName, w: number) => { const v = rest * Math.min(1, Math.max(0, w)); weights.set(n, (weights.get(n) ?? 0) + v); rest -= v; };
       if (shotClip) take(shotClip, shotW);
       take("hand", handT);
       take("talk", talk * 0.92);
-      if (!seated) take("walk", Math.min(1, gait));
+      take("walk", Math.min(1, gait) * (1 - sit));
       weights.set("idle", (weights.get("idle") ?? 0) + rest);
-      for (const n of actions.keys()) if (!weights.has(n)) weights.set(n, 0);
-      for (const [n, w] of weights) action(n).setEffectiveWeight(w);
-      if (!seated) action("walk").setEffectiveTimeScale(0.75 + Math.min(2.2, gait) * 0.45);
+      // each clip plays in the standing and the seated version, shared out by how far the body has sat down
+      const want = new Map<string, number>();
+      for (const [n, w] of weights) {
+        if (n === "walk") { want.set("stand:walk", w); continue; }
+        want.set(`stand:${n}`, w * (1 - sit)); want.set(`sit:${n}`, w * sit);
+      }
+      for (const [k, w] of want) { const sitting = k.startsWith("sit:"); if (w > 0.001 || actions.has(k)) action(k.slice(sitting ? 4 : 6) as ClipName, sitting).setEffectiveWeight(w); }
+      for (const [k, act] of actions) if (!want.has(k)) act.setEffectiveWeight(0);
+      if (actions.has("stand:walk")) actions.get("stand:walk")!.setEffectiveTimeScale(0.75 + Math.min(2.2, gait) * 0.45);
       mixer.update(dt);
 
       // Face: the jaw follows the voice, and the eyes blink.
