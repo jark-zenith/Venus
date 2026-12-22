@@ -185,10 +185,12 @@
       });
       const payload = await response.json().catch(() => ({}));
       if (payload.status === "paid") {
-        showNotice("Payment confirmed for " + money(payload.amount_kes) + " — " + (payload.product_title || "your movie") +
-          ". Delivery email: " + (payload.customer_email || "the address provided at checkout") +
-          ". Your 24-hour delivery window ends " + kenyaTime(payload.delivery_due_at) + ".",
-          "success");
+        const confirmation = payload.test_mode
+          ? "Test payment confirmed for " + money(payload.amount_kes) + " — " + (payload.product_title || "this listing") + ". This was a test transaction; no movie will be delivered or fulfilled."
+          : "Payment confirmed for " + money(payload.amount_kes) + " — " + (payload.product_title || "your movie") +
+            ". Delivery email: " + (payload.customer_email || "the address provided at checkout") +
+            ". Your 24-hour delivery window ends " + kenyaTime(payload.delivery_due_at) + ".";
+        showNotice(confirmation, "success");
         const clean = new URL(window.location.href);
         clean.searchParams.delete("reference");
         clean.searchParams.delete("trxref");
