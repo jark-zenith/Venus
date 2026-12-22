@@ -113,6 +113,46 @@ async function verifyPaystack(reference: string) {
   return body.data as { status: string; amount: number; currency: string; reference: string; id: number; gateway_response: string };
 }
 
+// Close a meeting for everyone: settle metered billing, tell connected
+// attendees, then mark it ended. Used by the host and by Venus admins.
+async function endMeeting(meeting: any, by: string): Promise<{ paymentUrl: string | null }> {
+  const { data: existingInvoice, error: invoiceError } = await admin.from("host_meeting_payment_intents").select("*")
+    .eq("meeting_id", meeting.id).eq("plan", "metered").maybeSingle();
+  if (invoiceError) throw invoiceError;
+  if (meeting.status === "ended") return { paymentUrl: existingInvoice?.checkout_url ?? null };
+  const endedAt = new Date().toISOString();
+  let paymentUrl: string | null = null;
+  if (meeting.billing_plan === "metered" && existingInvoice) {
+    if (!meeting.started_at) {
+      // A metered room that never started has no billable duration.
+      const { error: cancelError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: 0, status: "failed" }).eq("id", existingInvoice.id);
+      if (cancelError) throw cancelError;
+      const { error: meetingAmountError } = await admin.from("host_meetings").update({ billing_amount_minor: 0 }).eq("id", meeting.id);
+      if (meetingAmountError) throw meetingAmountError;
+    } else if (existingInvoice.checkout_url) {
+      paymentUrl = existingInvoice.checkout_url;
+    } else {
+      const started = new Date(meeting.started_at).getTime();
+      const minutes = Math.max(1, Math.ceil((Date.now() - started) / 60000));
+      const amountMinor = Math.ceil(minutes * USD_PER_HOUR * 100 / 60);
+      const { error: amountError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: amountMinor }).eq("id", existingInvoice.id);
+      if (amountError) throw amountError;
+      const { error: meetingAmountError } = await admin.from("host_meetings").update({ billing_amount_minor: amountMinor }).eq("id", meeting.id);
+      if (meetingAmountError) throw meetingAmountError;
+      const checkout = await paystackInitialize(existingInvoice.customer_email, amountMinor, existingInvoice.reference, existingInvoice.return_url);
+      const { error: updateError } = await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", existingInvoice.id);
+      if (updateError) throw updateError;
+      paymentUrl = checkout.authorization_url;
+    }
+  }
+  // Send the final event while participants still have read access to
+  // the events topic, then close the room in Postgres.
+  await broadcast(meeting.id, "ended", { by, paymentUrl });
+  const { error: endError } = await admin.from("host_meetings").update({ status: "ended", ended_at: endedAt, updated_at: endedAt }).eq("id", meeting.id);
+  if (endError) throw endError;
+  return { paymentUrl };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return response({ error: "Method not allowed" }, 405);
@@ -281,6 +321,48 @@ Deno.serve(async (req) => {
       return response({ role, participant: publicParticipant(participant), meeting: publicMeeting(meeting), state });
     }
 
+    // Venus admin moderation: owners, or staff granted "meetings.manage".
+    // The caller does not need to be in the meeting. Every action is audited.
+    if (action === "admin-end" || action === "admin-remove") {
+      const { data: access, error: accessError } = await userClient.rpc("my_staff_access");
+      if (accessError) throw accessError;
+      const allowed = access?.is_owner === true || (Array.isArray(access?.permissions) && access.permissions.includes("meetings.manage"));
+      if (!allowed) return response({ error: "You need virtual meeting access to do that. Ask a Venus owner." }, 403);
+      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const meetingId = clean(body.meetingId, 64);
+      if (!uuid.test(meetingId)) return response({ error: "Choose a meeting first." }, 400);
+      const { data: target, error: targetError } = await admin.from("host_meetings").select("*").eq("id", meetingId).maybeSingle();
+      if (targetError) throw targetError;
+      if (!target) return response({ error: "Meeting not found." }, 404);
+      const audit = async (auditAction: string, meta: Json) => {
+        const { error } = await admin.from("audit_log").insert({ actor_id: userId, action: auditAction, entity: "host_meetings", entity_id: target.id, meta });
+        if (error) console.error("[host-meeting] audit", error);
+      };
+
+      if (action === "admin-end") {
+        if (target.status === "ended" || target.status === "expired") return response({ ok: true, alreadyClosed: true });
+        const result = await endMeeting(target, "a Venus administrator");
+        await audit("ADMIN_END_MEETING", { code: target.code, previous_status: target.status });
+        return response({ ok: true, ...result });
+      }
+
+      const participantId = clean(body.participantId, 64);
+      if (!uuid.test(participantId)) return response({ error: "Choose a participant first." }, 400);
+      const { data: person, error: personError } = await admin.from("host_meeting_participants").select("*")
+        .eq("id", participantId).eq("meeting_id", target.id).maybeSingle();
+      if (personError) throw personError;
+      if (!person) return response({ error: "Participant not found." }, 404);
+      if (person.role === "host") return response({ error: "End the meeting instead of removing its host." }, 400);
+      if (person.state === "removed" || person.state === "left") return response({ ok: true, alreadyGone: true });
+      if (target.status !== "ended" && target.status !== "expired") {
+        await broadcast(target.id, "removed", { participantId: person.id, message: "A Venus administrator removed you from this meeting." });
+      }
+      const { error: removeError } = await admin.from("host_meeting_participants").update({ state: "removed", left_at: new Date().toISOString() }).eq("id", person.id);
+      if (removeError) throw removeError;
+      await audit("ADMIN_REMOVE_MEETING_PARTICIPANT", { code: target.code, participant_id: person.id, display_name: person.display_name });
+      return response({ ok: true });
+    }
+
     const code = clean(body.code, 16).toLowerCase();
     const { data: meeting, error: meetingError } = await admin.from("host_meetings").select("*").eq("code", code).maybeSingle();
     if (meetingError) throw meetingError;
@@ -403,43 +485,7 @@ Deno.serve(async (req) => {
         await broadcast(meeting.id, "started", { startedAt, endsAt });
         return response({ ok: true });
       }
-      if (kind === "end") {
-        const { data: existingInvoice, error: invoiceError } = await admin.from("host_meeting_payment_intents").select("*")
-          .eq("meeting_id", meeting.id).eq("plan", "metered").maybeSingle();
-        if (invoiceError) throw invoiceError;
-        if (meeting.status === "ended") return response({ ok: true, paymentUrl: existingInvoice?.checkout_url ?? null });
-        const endedAt = new Date().toISOString();
-        let paymentUrl: string | null = null;
-        if (meeting.billing_plan === "metered" && existingInvoice) {
-          if (!meeting.started_at) {
-            // A metered room that never started has no billable duration.
-            const { error: cancelError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: 0, status: "failed" }).eq("id", existingInvoice.id);
-            if (cancelError) throw cancelError;
-            const { error: meetingAmountError } = await admin.from("host_meetings").update({ billing_amount_minor: 0 }).eq("id", meeting.id);
-            if (meetingAmountError) throw meetingAmountError;
-          } else if (existingInvoice.checkout_url) {
-            paymentUrl = existingInvoice.checkout_url;
-          } else {
-            const started = new Date(meeting.started_at).getTime();
-            const minutes = Math.max(1, Math.ceil((Date.now() - started) / 60000));
-            const amountMinor = Math.ceil(minutes * USD_PER_HOUR * 100 / 60);
-            const { error: amountError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: amountMinor }).eq("id", existingInvoice.id);
-            if (amountError) throw amountError;
-            const { error: meetingAmountError } = await admin.from("host_meetings").update({ billing_amount_minor: amountMinor }).eq("id", meeting.id);
-            if (meetingAmountError) throw meetingAmountError;
-            const checkout = await paystackInitialize(existingInvoice.customer_email, amountMinor, existingInvoice.reference, existingInvoice.return_url);
-            const { error: updateError } = await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", existingInvoice.id);
-            if (updateError) throw updateError;
-            paymentUrl = checkout.authorization_url;
-          }
-        }
-        // Send the final event while participants still have read access to
-        // the events topic, then close the room in Postgres.
-        await broadcast(meeting.id, "ended", { by: participant.display_name, paymentUrl });
-        const { error: endError } = await admin.from("host_meetings").update({ status: "ended", ended_at: endedAt, updated_at: endedAt }).eq("id", meeting.id);
-        if (endError) throw endError;
-        return response({ ok: true, paymentUrl });
-      }
+      if (kind === "end") return response({ ok: true, ...(await endMeeting(meeting, participant.display_name)) });
       const targetId = clean(body.participantId, 64);
       if (["admit", "reject", "remove", "muteAll", "lowerHands", "inPerson", "admitAll"].includes(kind)) {
         if (kind === "inPerson") {

@@ -57,6 +57,7 @@ export const pages: Record<string, LazyExoticComponent<ComponentType>> = {
   "/admin/saas/catalogue": lazy(() => import("@/features/admin/saas/CataloguePage")),
   "/admin/saas/clients": lazy(() => import("@/features/admin/saas/ClientWorkPage")),
   "/admin/saas/commerce": lazy(() => import("@/features/admin/saas/CommercePage")),
+  "/admin/saas/meetings": lazy(() => import("@/features/admin/saas/MeetingsPage")),
 
   // Project management dashboard
   "/admin/pm": lazy(() => import("@/features/admin/pm/ProjectsPage")),

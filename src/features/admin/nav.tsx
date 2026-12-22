@@ -13,6 +13,7 @@ import {
   IconSettings,
   IconShield,
   IconUsers,
+  IconVideo,
 } from "@/components/ui";
 import type { Permission } from "@/lib/auth";
 
@@ -63,13 +64,14 @@ export const DASHBOARDS: DashboardDefinition[] = [
   {
     key: "saas",
     label: "SaaS workspace",
-    description: "Client work, commerce, catalogue and team",
+    description: "Client work, commerce, meetings, catalogue and team",
     icon: <IconGrid size={18} />,
     items: [
       { to: "/admin/saas", label: "Overview", icon: <IconGrid size={18} />, visible: everyone },
       { to: "/admin/saas/clients", label: "Client work", icon: <IconBriefcase size={18} />, visible: any("operations.manage") },
       { to: "/admin/saas/commerce", label: "Commerce operations", icon: <IconCard size={18} />, visible: any("finance.view", "operations.manage") },
       { to: "/admin/saas/catalogue", label: "Service catalogue", icon: <IconList size={18} />, visible: any("catalogue.manage") },
+      { to: "/admin/saas/meetings", label: "Virtual meetings", icon: <IconVideo size={18} />, visible: any("meetings.manage") },
       { to: "/admin/saas/projects", label: "Projects", icon: <IconFolder size={18} />, visible: any("projects.manage") },
       { to: "/admin/saas/team", label: "Team and access", icon: <IconShield size={18} />, visible: ownersOnly },
       { to: "/admin/saas/settings", label: "Settings", icon: <IconSettings size={18} />, visible: ownersOnly },

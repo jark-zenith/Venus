@@ -39,6 +39,7 @@ export const IconSearch = (props: IconProps) => <Icon {...props}><circle cx="11"
 export const IconTrash = (props: IconProps) => <Icon {...props}><path d="M4.5 7h15M10 7V5h4v2M6.5 7l1 12.5h9L17.5 7" /></Icon>;
 export const IconDownload = (props: IconProps) => <Icon {...props}><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></Icon>;
 export const IconExternal = (props: IconProps) => <Icon {...props}><path d="M14 5h5v5M19 5l-8 8M18 14v5H5V6h5" /></Icon>;
+export const IconVideo = (props: IconProps) => <Icon {...props}><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10.5 5-3v9l-5-3z" /></Icon>;
 export const IconCalendar = (props: IconProps) => <Icon {...props}><rect x="4" y="5.5" width="16" height="14.5" rx="2" /><path d="M8 3.5v4M16 3.5v4M4 10h16" /></Icon>;
 export const IconClock = (props: IconProps) => <Icon {...props}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></Icon>;
 export const IconHome = (props: IconProps) => <Icon {...props}><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" /></Icon>;

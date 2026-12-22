@@ -20,6 +20,14 @@
 - **Hire:** client posts job → freelancer proposes → client accepts (contract creation is a server step, **to build**: an Edge Function or RPC that creates the contract from an accepted proposal).
 - **Pay:** client → `mpesa-stk-push` → phone prompt → Safaricom → `mpesa-callback` → payment succeeded, contract active.
 
+## Sign-in lock policy
+
+Every account, owners and staff included, must enter its password each time Venus is opened:
+
+- `assets/js/supabase-config.js` stores the Supabase session in `sessionStorage`, so closing the tab or browser forgets it. Sessions remembered in `localStorage` by older versions are deleted on the next visit.
+- After 30 minutes without activity the session is revoked (`signOut({ scope: "local" })`, other devices are unaffected) and protected pages return to `/login?reason=idle`. The Host Meeting room counts as activity so attendees are not dropped mid-meeting.
+- Google sign-in remains available and follows the same rules.
+
 ## Not built yet
 Job posting UI, proposal UI, messaging, contract creation function, freelancer payouts (B2C), email notifications.
 

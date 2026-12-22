@@ -702,3 +702,118 @@ export function updateMyTaskStatus(taskId: string, status: string): Promise<unkn
 export function legacyConsoleUrl(section?: string): string {
   return section ? `/admin/?section=${encodeURIComponent(section)}` : "/admin/";
 }
+
+// ---------------------------------------------------------------------------
+// Virtual meetings (Host Meeting)
+// ---------------------------------------------------------------------------
+
+export type MeetingStatus = "scheduled" | "active" | "ended" | "expired";
+
+export interface AdminMeeting {
+  id: string;
+  code: string;
+  title: string;
+  room_id: string;
+  status: MeetingStatus;
+  capacity: number;
+  lobby: boolean;
+  billing_plan: "none" | "prepaid" | "metered";
+  billing_hours: number | null;
+  billing_amount_minor: number;
+  billing_currency: string;
+  created_at: string;
+  started_at: string | null;
+  ends_at: string | null;
+  ended_at: string | null;
+  host_user_id: string;
+  host_email: string | null;
+  host_name: string | null;
+  participants: number;
+  admitted: number;
+  waiting: number;
+  files: number;
+  payment_status: string | null;
+}
+
+export interface AdminMeetingParticipant {
+  id: string;
+  display_name: string;
+  role: "host" | "guest";
+  state: "waiting" | "admitted" | "left" | "removed";
+  email: string | null;
+  guest_account: boolean;
+  joined_at: string;
+  last_seen_at: string;
+  left_at: string | null;
+}
+
+export interface AdminMeetingDetail {
+  id: string;
+  code: string;
+  title: string;
+  status: MeetingStatus;
+  capacity: number;
+  lobby: boolean;
+  entry: "individual" | "together";
+  billing_plan: AdminMeeting["billing_plan"];
+  billing_amount_minor: number;
+  billing_currency: string;
+  created_at: string;
+  started_at: string | null;
+  ends_at: string | null;
+  ended_at: string | null;
+  host_email: string | null;
+  chat_messages: number;
+  participants: AdminMeetingParticipant[];
+  files: Array<{ id: string; file_name: string; mime_type: string; size_bytes: number; uploaded_by: string | null; created_at: string }>;
+  payments: Array<{
+    reference: string;
+    plan: "prepaid" | "metered";
+    hours: number | null;
+    amount_minor: number;
+    currency: string;
+    status: string;
+    customer_email: string;
+    created_at: string;
+    verified_at: string | null;
+  }>;
+}
+
+export async function listMeetings(options: { status?: MeetingStatus | "all"; search?: string; limit?: number } = {}): Promise<AdminMeeting[]> {
+  const data = await adminRpc<AdminMeeting[] | null>("admin_host_meetings", {
+    p_status: options.status && options.status !== "all" ? options.status : null,
+    p_search: options.search?.trim() || null,
+    p_limit: options.limit ?? 200,
+  });
+  return data ?? [];
+}
+
+export function getMeetingDetail(id: string): Promise<AdminMeetingDetail> {
+  return adminObjectRpc<AdminMeetingDetail>("admin_host_meeting_detail", { p_meeting_id: id });
+}
+
+/** Moderation runs in the host-meeting Edge Function so connected attendees are told in real time. */
+async function meetingAdminAction(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const client = await getSupabase();
+  const { data, error } = await client.functions.invoke("host-meeting", { body });
+  if (error) {
+    let message = error.message;
+    try {
+      const context = (error as { context?: Response }).context;
+      const parsed = context ? await context.json() : null;
+      if (parsed && typeof parsed.error === "string") message = parsed.error;
+    } catch {
+      // Keep the SDK message.
+    }
+    throw toUserError(new Error(message));
+  }
+  return (data ?? {}) as Record<string, unknown>;
+}
+
+export function endMeetingAsAdmin(meetingId: string): Promise<Record<string, unknown>> {
+  return meetingAdminAction({ action: "admin-end", meetingId });
+}
+
+export function removeMeetingParticipant(meetingId: string, participantId: string): Promise<Record<string, unknown>> {
+  return meetingAdminAction({ action: "admin-remove", meetingId, participantId });
+}
