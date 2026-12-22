@@ -110,6 +110,9 @@ function RouteView() {
       </RequireAuth>
     );
   }
+  if (["/host-meeting/new", "/host-meeting/join", "/host-meeting/meeting"].includes(route.path)) {
+    return <RequireAuth><PublicLayout>{content}</PublicLayout></RequireAuth>;
+  }
   return <PublicLayout>{content}</PublicLayout>;
 }
 
