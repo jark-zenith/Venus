@@ -8,7 +8,7 @@ import { buildIssueReportPayload, ISSUE_CATEGORIES, type IssueCategory } from ".
  * visitor_messages inbox, its RLS insert policy, throttling trigger and admin
  * notification trigger; no new public database write path is introduced.
  */
-export function ReportIssueWidget() {
+export function ReportIssueWidget({ position = "right" }: { position?: "left" | "right" }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -108,7 +108,7 @@ export function ReportIssueWidget() {
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="fixed bottom-[calc(20px+env(safe-area-inset-bottom))] left-5 z-[80] max-w-[calc(100vw-40px)] shadow-xl"
+        className={`fixed bottom-[calc(20px+env(safe-area-inset-bottom))] ${position === "left" ? "left-5" : "right-5"} z-[80] max-w-[calc(100vw-40px)] shadow-xl`}
       >
         <IconAlert size={17} />
         Report an issue
