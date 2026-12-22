@@ -243,7 +243,7 @@ export default function LegacyPage() {
     ? parse(page.bodyHtml)
     : <section className="mx-auto max-w-xl px-5 py-16"><h1>Page not found</h1><p>The page you requested does not exist.</p><a href="/">Return to Venus</a></section>;
 
-  if (!publicShell) return <><ReportIssueWidget />{content}</>;
+  if (!publicShell) return <><ReportIssueWidget position="right" />{content}</>;
 
   return (
     <Suspense fallback={<div className="min-h-screen px-5 py-16 text-center">Loading Venus…</div>}>
