@@ -59,6 +59,23 @@ revoke all on function private.is_host_meeting_admitted(uuid) from public, anon;
 grant execute on function private.is_host_meeting_participant(uuid) to authenticated, service_role;
 grant execute on function private.is_host_meeting_admitted(uuid) to authenticated, service_role;
 
+-- Hide legacy anonymous participant rows from registered room members.
+drop policy if exists "Only registered accounts appear in Host Meeting participant lists"
+  on public.host_meeting_participants;
+create policy "Only registered accounts appear in Host Meeting participant lists"
+  on public.host_meeting_participants
+  as restrictive
+  for select
+  to authenticated
+  using (
+    exists (
+      select 1
+      from auth.users u
+      where u.id = user_id
+        and not coalesce(u.is_anonymous, false)
+    )
+  );
+
 -- A participant's own payment records must also remain unavailable to
 -- anonymous sessions that were created by older versions of the join flow.
 drop policy if exists "Registered Venus accounts only read meeting payments"
