@@ -17,8 +17,9 @@ and what must be approved before anything touches production.
 
 ## Rules
 
-1. **Never edit an applied migration.** History must show when each change
-   really happened. Earlier migrations in `supabase/migrations/` stay as they are.
+1. **Never change the SQL of an applied migration.** Keep each migration's
+   history immutable; filenames may be aligned to the exact remote version only
+   during an explicit history-reconciliation change.
 2. **Apply in filename order.** Each migration assumes the ones before it exist.
 3. **Additive only.** The new migrations create tables, functions, policies and
    triggers. They do not drop customer data, and they do not loosen an existing
