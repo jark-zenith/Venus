@@ -91,7 +91,9 @@ workflow. Future production changes still require owner approval.
 
 ## Known limitations
 
-- TURN is optional and not currently configured. STUN-only WebRTC can be unreliable on some networks.\n- `PAYSTACK_WEBHOOK_SECRET` is not yet configured. The legacy signature fallback remains available, but the current Paystack signature format requires the matching test webhook secret.\n- A real test-card checkout has not yet been completed; USD eligibility must be confirmed in Paystack test mode.
+- TURN is optional and not currently configured. STUN-only WebRTC can be unreliable on some networks.
+- `PAYSTACK_WEBHOOK_SECRET` is not yet configured. The legacy signature fallback remains available, but the current Paystack signature format requires the matching test webhook secret.
+- A real test-card checkout has not yet been completed; USD eligibility must be confirmed in Paystack test mode.
 - Realtime WebRTC is a peer mesh; the current room capacity remains small (the room UI currently caps the boardroom at eight participants).
 - Meeting file cleanup/retention automation is not yet configured.
 - Live Paystack transactions remain disabled; Host Meeting accepts test keys only until a separately approved go-live change.
