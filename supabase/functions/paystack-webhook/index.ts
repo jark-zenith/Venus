@@ -15,6 +15,81 @@ Deno.serve(async (req) => {
   if (!successEvent && !failureEvent) return new Response("Event received", { status: 200 });
 
   const reference = String(event.data?.reference ?? "");
+
+  // One Paystack merchant integration has one webhook URL. Route Host Meeting
+  // references here so Movie Shop, quotations and meetings all share this
+  // signature-verified endpoint without overwriting one another's webhook.
+  if (/^VENUSHM-[A-Za-z0-9_-]{20,80}$/.test(reference)) {
+    const testSecret = paystackTestSecret();
+    if (!testSecret) return new Response("Paystack test mode is not configured", { status: 500 });
+
+    const admin = serviceClient();
+    const { data: intent, error: intentError } = await admin.from("host_meeting_payment_intents")
+      .select("id,status,amount_minor,currency").eq("reference", reference).maybeSingle();
+    if (intentError) return new Response("Temporary processing failure", { status: 500 });
+    if (!intent) return new Response("Event received", { status: 200 });
+    if (["paid", "consumed"].includes(intent.status)) return new Response("Already reconciled", { status: 200 });
+    if (intent.status === "review_required") return new Response("Payment requires manual review", { status: 200 });
+    if (!["pending", "failed", "expired"].includes(intent.status)) return new Response("Intent is not open", { status: 200 });
+
+    if (failureEvent) {
+      const { error } = await admin.from("host_meeting_payment_intents").update({
+        status: "failed",
+        gateway_response: String(event.data?.gateway_response ?? "Paystack reported a failed charge").slice(0, 180),
+      }).eq("id", intent.id).in("status", ["pending", "failed"]);
+      return error
+        ? new Response("Temporary processing failure", { status: 500 })
+        : new Response("Meeting payment failure recorded", { status: 200 });
+    }
+
+    try {
+      const response = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference), {
+        headers: { authorization: "Bearer " + testSecret },
+      });
+      const verified = await response.json();
+      if (!response.ok || !verified.status || verified.data?.status !== "success") {
+        return new Response("Payment not yet verified", { status: 500 });
+      }
+      if (
+        verified.data.reference !== reference ||
+        Number(verified.data.amount) !== Number(intent.amount_minor) ||
+        verified.data.currency !== intent.currency
+      ) {
+        const { error } = await admin.from("host_meeting_payment_intents").update({
+          status: "review_required",
+          gateway_response: "Paystack amount, currency or reference mismatch.",
+        }).eq("id", intent.id).in("status", ["pending", "failed"]);
+        return error
+          ? new Response("Temporary processing failure", { status: 500 })
+          : new Response("Payment requires manual review", { status: 200 });
+      }
+
+      if (intent.status === "expired") {
+        const { error } = await admin.from("host_meeting_payment_intents").update({
+          status: "review_required",
+          gateway_transaction_id: String(verified.data.id),
+          gateway_response: "Late successful payment after intent expiry; manual review required.",
+          verified_at: new Date().toISOString(),
+        }).eq("id", intent.id).eq("status", "expired");
+        return error
+          ? new Response("Temporary processing failure", { status: 500 })
+          : new Response("Late payment flagged for manual review", { status: 200 });
+      }
+
+      const { error } = await admin.from("host_meeting_payment_intents").update({
+        status: "paid",
+        gateway_transaction_id: String(verified.data.id),
+        gateway_response: String(verified.data.gateway_response ?? "").slice(0, 180),
+        verified_at: new Date().toISOString(),
+      }).eq("id", intent.id).in("status", ["pending", "failed"]);
+      return error
+        ? new Response("Temporary processing failure", { status: 500 })
+        : new Response("Meeting payment recorded", { status: 200 });
+    } catch (error) {
+      console.error("Host Meeting webhook verification failed", error);
+      return new Response("Temporary verification failure", { status: 500 });
+    }
+  }
   if (/^VENUSM-[A-Za-z0-9-]{20,80}$/.test(reference)) {
     const admin = serviceClient();
     const { data: attempt, error: attemptLookupError } = await admin.from("movie_shop_payment_attempts")
