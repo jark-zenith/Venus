@@ -1,5 +1,6 @@
 import { Component, Suspense, lazy, useEffect, type ErrorInfo, type ReactNode } from "react";
 import { PublicLayout } from "@/components/layout/PublicLayout";
+import { ReportIssueWidget } from "@/components/layout/ReportIssueWidget";
 import { RequireAuth } from "@/components/layout/RequireAuth";
 import { Alert, Button, Spinner, ToastProvider } from "@/components/ui";
 import { AuthProvider } from "@/lib/auth";
@@ -118,6 +119,7 @@ export default function App() {
       <AuthProvider>
         <ToastProvider>
           <RouteView />
+          <ReportIssueWidget position="right" />
         </ToastProvider>
       </AuthProvider>
     </RouterProvider>

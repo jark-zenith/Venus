@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo } from "react";
 import parse from "html-react-parser";
+import { ReportIssueWidget } from "@/components/layout/ReportIssueWidget";
 
 type LegacyScript = {
   src: string | null;
@@ -242,7 +243,7 @@ export default function LegacyPage() {
     ? parse(page.bodyHtml)
     : <section className="mx-auto max-w-xl px-5 py-16"><h1>Page not found</h1><p>The page you requested does not exist.</p><a href="/">Return to Venus</a></section>;
 
-  if (!publicShell) return <>{content}</>;
+  if (!publicShell) return <><ReportIssueWidget position={window.location.pathname.startsWith("/admin") ? "right" : "left"} />{content}</>;
 
   return (
     <Suspense fallback={<div className="min-h-screen px-5 py-16 text-center">Loading Venus…</div>}>
