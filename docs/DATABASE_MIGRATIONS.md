@@ -4,10 +4,16 @@ This file explains the Supabase migrations added for the Venus commerce platform
 It covers the order to apply them in, how they interact with the live database,
 and what must be approved before anything touches production.
 
-> **None of these migrations has been applied to production.** Apply them only
-> after explicit approval from the Venus owner, and only after a successful run
-> on a staging copy or Supabase branch. Never edit a migration once it has been
-> applied anywhere. Make further changes in a new, later migration.
+> **Production status (22 Dec 2026):** The nine application migrations listed
+> below were applied to the existing Venus Supabase project. A tenth migration
+> revokes anonymous execution on the Google OAuth profile RPC. The repository
+> filenames now match the versions recorded by Supabase. No second project or
+> paid staging branch was created; GitHub Actions and PGlite supplied the
+> pre-production SQL/RLS validation.
+>
+> Older migration-history drift remains (see below). Do not run `supabase db push`
+> until those legacy entries are reconciled using Supabase's migration-repair
+> workflow.
 
 ## Rules
 
@@ -32,14 +38,37 @@ written to be correct on **both** the live project and a fresh database.
 
 | Item | Live project | Repository history before this work | How the new migrations handle it |
 |---|---|---|---|
-| `private.log_change()` | Already repaired to read the row identity through JSONB | Read `new.id`, which fails on tables keyed by `user_id` (for example `account_status`) | `20261215090000` replaces the function **only if** the installed body still contains `new.id::text`. The live, hand-repaired version is left untouched. |
-| `profiles.account_type` | `authenticated` has column `UPDATE` | No grant, so the `/account` role chooser failed on fresh databases | `20261215090000` records the same grant (a no-op on the live project). It adds a guard trigger: a direct API write may only set an unset account type to `client`, which is exactly what `assets/js/account.js` does. RPCs such as `complete_venus_oauth_profile()` and `submit_venus_team_application()`, the service role and administrators are unaffected. |
-| `movie_shop_orders` updates | An admin `UPDATE` policy exists, but `authenticated` has `SELECT` only, so the admin "mark sent" buttons fail | Same | `20261215090000` adds `admin_set_movie_order_fulfilment()`. The admin page now calls this RPC instead of updating the table. Table privileges stay `SELECT`-only. |
-| Admin user lists | `client_profiles` / `freelancer_profiles` embeds come back empty for admins | Same | `20261215090000` adds admin-only `SELECT` policies. Nothing becomes readable by visitors or other customers. |
+| `private.log_change()` | Already repaired to read the row identity through JSONB | Read `new.id`, which fails on tables keyed by `user_id` (for example `account_status`) | `20261222134835` replaces the function **only if** the installed body still contains `new.id::text`. The live, hand-repaired version is left untouched. |
+| `profiles.account_type` | `authenticated` has column `UPDATE` | No grant, so the `/account` role chooser failed on fresh databases | `20261222134835` records the same grant (a no-op on the live project). It adds a guard trigger: a direct API write may only set an unset account type to `client`, which is exactly what `assets/js/account.js` does. RPCs such as `complete_venus_oauth_profile()` and `submit_venus_team_application()`, the service role and administrators are unaffected. |
+| `movie_shop_orders` updates | An admin `UPDATE` policy exists, but `authenticated` has `SELECT` only, so the admin "mark sent" buttons fail | Same | `20261222134835` adds `admin_set_movie_order_fulfilment()`. The admin page now calls this RPC instead of updating the table. Table privileges stay `SELECT`-only. |
+| Admin user lists | `client_profiles` / `freelancer_profiles` embeds come back empty for admins | Same | `20261222134835` adds admin-only `SELECT` policies. Nothing becomes readable by visitors or other customers. |
+
+### Additional historical migration-history drift
+
+The following mismatches pre-date the 22 Dec release and were not rewritten
+because their effects are already present in production:
+
+| Repository version | Production history version |
+|---|---|
+| `20261205093100` | `20261205141928` |
+| `20261205192500` | `20261205192553` |
+| `20261206153800` | `20261206153821` |
+| `20261212150000` | `20261212152130` |
+| `20261214132500` | `20261214132230` |
+| `20261214180000` | `20261214183533` |
+| `20261214193000` | `20261214192404` |
+
+Production also has the repair record
+`20261214201230_fix_log_change_user_id_primary_key`, which has no separate
+repository file. The effects of `20261205145000_create_private_role_profiles.sql`
+(client/freelancer profile tables, policies and triggers) are present in
+production, but its migration-history row is missing. It was not replayed
+because doing so would duplicate existing policies. These legacy entries still
+need a supported CLI migration-repair pass before using `supabase db push`.
 
 ## New migrations, in order
 
-### 1. `20261215090000_repo_consistency_and_admin_access.sql` (audit items A–D)
+### 1. `20261222134835_repo_consistency_and_admin_access.sql` (audit items A–D)
 
 - **A. Audit trigger.** Conditionally replaces `private.log_change()` with the
   JSONB identity lookup (see drift table).
@@ -53,7 +82,7 @@ written to be correct on **both** the live project and a fresh database.
   `profiles_guard_account_type` trigger.
 - **D. Admin profile reads.** Two `SELECT` policies for administrators.
 
-### 2. `20261215100000_staff_permissions_rbac.sql` (staff permissions)
+### 2. `20261222134908_staff_permissions_rbac.sql` (staff permissions)
 
 - `public.staff_permissions (user_id, permission, note, granted_by, granted_at)`.
   - The available permissions are `analytics.view`, `finance.view`,
@@ -74,7 +103,7 @@ written to be correct on **both** the live project and a fresh database.
   grants a permission, so effective access does not change when the migration
   is applied.
 
-### 3. `20261215110000_customer_orders_notifications_refunds.sql` (storefront orders)
+### 3. `20261222134919_customer_orders_notifications_refunds.sql` (storefront orders)
 
 - `private.audit_row_change()`: records old and new values plus an optional
   reason (`venus.audit_reason`). It strips token hashes. It is attached to the
@@ -107,7 +136,7 @@ written to be correct on **both** the live project and a fresh database.
   `catalogue.manage`. A reason is mandatory and the edit is audited. Deleting
   is not offered; deactivate instead.
 
-### 4. `20261215120000_projects_tasks_workspace_reads.sql` (projects and customer reads)
+### 4. `20261222134924_projects_tasks_workspace_reads.sql` (projects and customer reads)
 
 - Tables `projects`, `project_members`, `project_tasks` and `project_updates`.
   Nothing is seeded.
@@ -122,7 +151,7 @@ written to be correct on **both** the live project and a fresh database.
   `get_my_projects()`. They never return token hashes, payment URLs or admin
   notes.
 
-### 5. `20261215130000_admin_analytics_reports.sql` (dashboards)
+### 5. `20261222134928_admin_analytics_reports.sql` (dashboards)
 
 - `admin_business_metrics(from, to)` requires `analytics.view`.
   - Figures come from real rows only. Live Movie Shop orders are counted;
@@ -135,7 +164,7 @@ written to be correct on **both** the live project and a fresh database.
 - `admin_integration_activity()` is owner only. It is derived from recorded
   events and never returns secrets.
 
-### 6. `20261215150000_admin_request_funnel.sql` (dashboard funnel)
+### 6. `20261222134932_admin_request_funnel.sql` (dashboard funnel)
 
 - `admin_request_funnel(from, to)` requires `analytics.view`; ranges are
   limited to 400 days.
@@ -144,6 +173,36 @@ written to be correct on **both** the live project and a fresh database.
   verification) → project created. Each stage is a subset of the one before.
 - One new function; no table or policy changes. Until it is applied, the
   dashboard hides the funnel chart and shows the other figures.
+
+### 7. `20261222134936_movie_shop_whatsapp_and_ivy_edit_tools.sql` (Movie Shop and Ivy tools)
+
+- Adds the customer WhatsApp contact field to Movie Shop orders.
+- Extends Ivy's approved action-type constraint for Movie Shop catalogue and
+  fulfilment operations. The Ivy Edge Function was refreshed from the matching
+  repository source after this migration.
+
+### 8. `20261222134940_host_meeting_supabase_backend.sql` (Host Meeting)
+
+- Adds durable meeting, participant, message, file-metadata and payment-intent
+  tables, with RLS and private Storage/Realtime policies.
+- Adds the Host Meeting RPCs and guest-safe profile trigger behaviour.
+- Prepaid meeting checkout is verified before a room can be created. Metered
+  billing is reconciled when a host ends a meeting.
+- Paystack test mode only; USD merchant eligibility still needs a real test
+  checkout confirmation.
+
+### 9. `20261222134945_admin_virtual_meetings.sql` (admin meeting management)
+
+- Adds the `meetings.manage` staff permission and admin list/detail RPCs.
+- Owners and explicitly permitted staff can moderate meetings; actions are
+  audited.
+
+### 10. `20261222135601_oauth_profile_rpc_permissions.sql` (OAuth RPC access)
+
+- Revokes `anon` and `public` execution on
+  `complete_venus_oauth_profile(text)`.
+- Grants execution to `authenticated` only. Google OAuth profile completion
+  remains available to signed-in users, not anonymous meeting guests.
 
 ## What depends on what
 
@@ -155,20 +214,24 @@ written to be correct on **both** the live project and a fresh database.
 | Pay a quotation instalment from the workspace | 3, 4 and the `service-quote-customer-link` Edge Function | The Pay button reports that online payment is not enabled yet. Customers can still use the payment link Venus sends them. |
 | Dashboards (`/admin/analytics`, `/admin/saas`, `/admin/pm`) | 2–5 | The dashboards show "not enabled yet". The legacy console at `/admin/` keeps working. |
 
-## Applying them (after approval)
+## Production rollout and future changes
 
-1. Confirm a recent backup or point-in-time recovery window for the project.
-2. Create a Supabase branch or a staging project from production, then apply
-   the migrations there in filename order:
-   - with the Supabase CLI linked to the **staging** project:
-     `supabase db push`;
-   - or paste each file into the SQL editor, one at a time and in order.
-3. Run the checks below on staging, then use the storefront, workspace and
-   dashboards against staging.
-4. With approval, repeat on production in the same order.
-5. Deploy the `service-quote-customer-link` Edge Function. It uses the same
-   secrets as `service-quote-create-link`; see `docs/PAYSTACK_SETUP.md`.
-6. Deploy the frontend last.
+The 22 Dec production rollout is complete for the migrations listed above.
+For future changes:
+
+1. Add a new migration; never edit an applied migration.
+2. Keep repository migration filenames aligned with the exact version/name
+   recorded in Supabase.
+3. Run the full PGlite suite and GitHub Actions before touching production.
+4. Review the production migration list and legacy drift table above before
+   applying anything. Do not run `supabase db push` until the older mismatches
+   and the unrecorded role-profile migration have been repaired with the
+   supported Supabase CLI workflow.
+5. No paid branch or second Supabase project is part of the Venus deployment
+   plan. PGlite is the free automated database test environment; it does not
+   emulate live Auth, Realtime, Storage or Paystack network calls.
+6. Obtain owner approval before any future destructive schema or production
+   configuration change.
 
 ### Checks after applying
 
@@ -198,8 +261,8 @@ in order. It then runs behavioural tests against RLS policies and RPCs as
 anonymous visitors, customers, staff and owners.
 
 The stand-ins cover only what the migrations need: roles, `auth.users`,
-`auth.uid()` and storage tables. A pass therefore shows the SQL and access rules
-behave as intended. It does not replace the staging run above.
+`auth.uid()` and storage tables. A pass shows the SQL and access rules behave as intended. It does not replace
+live Auth/Realtime/Storage checks or a real Paystack test transaction.
 
 ## Reversing a migration
 
