@@ -1,4 +1,4 @@
-import { corsHeaders, createToken, json, serviceClient, sha256, siteOrigin, userClient, verifyPaystack } from "../_shared/quote-payments.ts";
+import { corsHeaders, createToken, json, paystackTestSecret, serviceClient, sha256, siteOrigin, userClient, verifyPaystack } from "../_shared/quote-payments.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
@@ -36,7 +36,9 @@ Deno.serve(async (req) => {
       return json(req, { status: "review_required", message: "The current payment attempt needs manual review." });
     }
     try {
-      const verified = await verifyPaystack(installment.paystack_reference, installment.amount_kes);
+      const testSecret = paystackTestSecret();
+      if (!testSecret) return json(req, { error: "paystack_test_mode_not_configured" }, 503);
+      const verified = await verifyPaystack(installment.paystack_reference, installment.amount_kes, testSecret);
       if (verified.success) {
         const paidAt = verified.paidAt ?? new Date().toISOString();
         const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts").update({
