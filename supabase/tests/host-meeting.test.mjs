@@ -7,6 +7,7 @@ describe("Host Meeting Supabase schema and access controls", () => {
   let host;
   let guest;
   let stranger;
+  let anonymous;
   let meetingId;
   let hostParticipantId;
   let guestParticipantId;
@@ -14,9 +15,10 @@ describe("Host Meeting Supabase schema and access controls", () => {
 
   before(async () => {
     db = await createDatabase();
-    host = await createUser(db, { email: null, type: null, anonymous: true });
-    guest = await createUser(db, { email: null, type: null, anonymous: true });
+    host = await createUser(db, { email: "host@example.com" });
+    guest = await createUser(db, { email: "guest@example.com" });
     stranger = await createUser(db, { email: "stranger@example.com" });
+    anonymous = await createUser(db, { email: null, type: null, anonymous: true });
 
     meetingId = (await db.query(
       `insert into public.host_meetings
@@ -36,6 +38,11 @@ describe("Host Meeting Supabase schema and access controls", () => {
        values ($1, $2, 'guest', 'Guest', 'waiting') returning id`,
       [meetingId, guest],
     )).rows[0].id;
+    await db.query(
+      `insert into public.host_meeting_participants (meeting_id, user_id, role, display_name, state)
+       values ($1, $2, 'guest', 'Anonymous guest', 'waiting')`,
+      [meetingId, anonymous],
+    );
     createIntentId = (await db.query(
       `insert into public.host_meeting_payment_intents
         (user_id, customer_email, plan, hours, amount_minor, currency, reference, return_url, status)
@@ -45,11 +52,16 @@ describe("Host Meeting Supabase schema and access controls", () => {
     )).rows[0].id;
   });
 
-  it("allows anonymous attendees without creating incomplete Venus profiles", async () => {
+  it("blocks anonymous sessions from meeting records and Realtime, even if a participant row exists", async () => {
     const rows = await db.query("select id from auth.users where is_anonymous = true");
-    assert.equal(rows.rows.length, 2);
-    const profiles = await db.query("select id from public.profiles where id = any($1::uuid[])", [[host, guest]]);
-    assert.equal(profiles.rows.length, 0);
+    assert.equal(rows.rows.length, 1);
+    const meetings = await rpc(db, anonymous, "select id from public.host_meetings where id = $1", [meetingId]);
+    const participants = await rpc(db, anonymous, "select id from public.host_meeting_participants where meeting_id = $1", [meetingId]);
+    assert.equal(meetings.length, 0);
+    assert.equal(participants.length, 0);
+    await rpc(db, anonymous, "select set_config('realtime.topic', $1, false)", ["meeting:" + meetingId + ":events"]);
+    const events = await rpc(db, anonymous, "select id from realtime.messages");
+    assert.equal(events.length, 0);
   });
 
   it("restricts meeting and participant records to members", async () => {
