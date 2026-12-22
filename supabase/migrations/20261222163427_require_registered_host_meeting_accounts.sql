@@ -71,7 +71,7 @@ create policy "Only registered accounts appear in Host Meeting participant lists
     exists (
       select 1
       from auth.users u
-      where u.id = user_id
+      where u.id = public.host_meeting_participants.user_id
         and not coalesce(u.is_anonymous, false)
     )
   );
