@@ -38,7 +38,7 @@
       '<input id="movie-customer-whatsapp" name="customer_whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" pattern="[+][1-9][0-9]{7,14}" required placeholder="+254712345678" aria-describedby="movie-whatsapp-help">' +
       '<small id="movie-whatsapp-help" class="movie-dialog-copy">Use international format, for example +254712345678.</small>' +
       '<p id="movie-checkout-message" class="movie-dialog-message" role="status"></p>' +
-      '<button class="movie-shop-button" type="submit">Continue to secure payment</button>' +
+      '<button class="movie-shop-button" type="submit">Continue to test checkout</button>' +
       '<p class="movie-dialog-footnote">This is a Paystack test transaction only. Do not use real money; test-only listings are never delivered.</p></form>';
     document.body.append(dialog);
     dialog.querySelector(".movie-dialog-close").addEventListener("click", () => dialog.close());
