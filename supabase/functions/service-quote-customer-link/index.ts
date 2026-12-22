@@ -15,7 +15,7 @@
 // whose service-quote-checkout function creates the VENUSQ- Paystack
 // transaction and whose callback verifies it with service-quote-verify.
 
-import { corsHeaders, createToken, json, serviceClient, sha256, siteOrigin, userClient, verifyPaystack } from "../_shared/quote-payments.ts";
+import { corsHeaders, createToken, json, paystackTestSecret, serviceClient, sha256, siteOrigin, userClient, verifyPaystack } from "../_shared/quote-payments.ts";
 
 const PAYABLE_STATUSES = ["due", "failed", "link_issued"];
 const LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000; // same lifetime as service-quote-create-link
@@ -94,7 +94,9 @@ Deno.serve(async (req) => {
     }
 
     try {
-      const verified = await verifyPaystack(reference, installment.amount_kes);
+      const testSecret = paystackTestSecret();
+      if (!testSecret) return json(req, { error: "paystack_test_mode_not_configured" }, 503);
+      const verified = await verifyPaystack(reference, installment.amount_kes, testSecret);
       if (verified.success) {
         const paidAt = verified.paidAt ?? new Date().toISOString();
         const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts").update({
