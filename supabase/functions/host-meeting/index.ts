@@ -164,6 +164,9 @@ Deno.serve(async (req) => {
   });
   const { data: authData, error: authError } = await userClient.auth.getUser();
   if (authError || !authData.user) return response({ error: "Your meeting session has expired. Please reconnect." }, 401);
+  if (authData.user.is_anonymous === true) {
+    return response({ error: "Sign in to your Venus account before hosting or joining a meeting." }, 403);
+  }
   const userId = authData.user.id;
 
   let body: Json;
