@@ -23,7 +23,8 @@ Deno.serve(async (req) => {
   if (order.status === "paid") return json(req, {
     status: "paid", amount_kes: order.amount_kes, product_title: order.product_title,
     customer_email: order.customer_email, created_at: order.created_at,
-    delivery_due_at: order.delivery_due_at, fulfillment_status: order.status === "paid" ? order.fulfillment_status : "awaiting_delivery",
+    delivery_due_at: order.delivery_due_at,
+    fulfillment_status: order.test_mode ? "blocked_pending_rights" : order.fulfillment_status,
     test_mode: order.test_mode,
   });
 
@@ -46,14 +47,15 @@ Deno.serve(async (req) => {
         gateway_response: verified.gatewayResponse,
       }).eq("id", attempt.id).in("status", ["pending", "failed"]);
       if (attemptUpdateError) return json(req, { error: "could_not_record_payment" }, 500);
+      const fulfillmentStatus = order.test_mode ? "blocked_pending_rights" : "awaiting_delivery";
       const { error: orderUpdateError } = await admin.from("movie_shop_orders")
-        .update({ status: "paid", paid_at: paidAt, fulfillment_status: "awaiting_delivery" })
+        .update({ status: "paid", paid_at: paidAt, fulfillment_status: fulfillmentStatus })
         .eq("id", order.id).neq("status", "paid");
       if (orderUpdateError) return json(req, { error: "could_not_complete_order" }, 500);
       return json(req, {
         status: "paid", amount_kes: order.amount_kes, product_title: order.product_title,
         customer_email: order.customer_email, created_at: order.created_at,
-        delivery_due_at: order.delivery_due_at, fulfillment_status: order.status === "paid" ? order.fulfillment_status : "awaiting_delivery",
+        delivery_due_at: order.delivery_due_at, fulfillment_status: fulfillmentStatus,
         test_mode: order.test_mode,
       });
     }
