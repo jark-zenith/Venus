@@ -27,7 +27,7 @@ export default function LegacyPublicShell({ children }: { children: ReactNode })
             {children}
           </div>
           <SiteFooter />
-          <ReportIssueWidget />
+          <ReportIssueWidget position="left" />
         </div>
       </AuthProvider>
     </RouterProvider>
