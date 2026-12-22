@@ -56,7 +56,7 @@ No mock-payment path is enabled. The UI remains blocked unless a valid Paystack 
 
 ## Required Supabase project settings
 
-Before enabling the new backend in production:
+Current production configuration:
 
 1. **Anonymous Sign-ins are enabled** in the existing Supabase project. This is required for password-invited guests who do not have Venus accounts.
 2. Set Edge Function secrets:
@@ -76,7 +76,7 @@ Venus owners, and staff granted the **Virtual meetings** (`meetings.manage`) per
 - see who is in the room or waiting in the lobby, shared file metadata and Paystack payment records;
 - end a meeting for everyone, or remove a guest. Both run through the `host-meeting` Edge Function (`admin-end`, `admin-remove`) so connected attendees are notified in real time, and both are written to `audit_log`.
 
-Meeting passwords, host keys, chat content and file contents are never returned to the admin dashboard. The read functions are `admin_host_meetings` and `admin_host_meeting_detail` (migration `20261222090000_admin_virtual_meetings.sql`).
+Meeting passwords, host keys, chat content and file contents are never returned to the admin dashboard. The read functions are `admin_host_meetings` and `admin_host_meeting_detail` (migration `20261222134945_admin_virtual_meetings.sql`).
 
 ## Deployment safety
 
@@ -92,4 +92,4 @@ workflow. Future production changes still require owner approval.
 - TURN is optional and not currently configured. STUN-only WebRTC can be unreliable on some networks.\n- `PAYSTACK_WEBHOOK_SECRET` is not yet configured. The legacy signature fallback remains available, but the current Paystack signature format requires the matching test webhook secret.\n- A real test-card checkout has not yet been completed; USD eligibility must be confirmed in Paystack test mode.
 - Realtime WebRTC is a peer mesh; the current room capacity remains small (the room UI currently caps the boardroom at eight participants).
 - Meeting file cleanup/retention automation is not yet configured.
-- Live Paystack transactions remain disabled; Host Meeting accepts test keys only until a separately approved go-live change. USD merchant eligibility must still be confirmed in the Paystack dashboard.
+- Live Paystack transactions remain disabled; Host Meeting accepts test keys only until a separately approved go-live change.
