@@ -81,9 +81,10 @@ export default function OverviewPage() {
             <p className="mt-1 text-sm text-mut">Each dashboard covers one area of the business.</p>
           </div>
         </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-3">
+        <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <WorkspaceLink to="/admin/analytics" title="Business analytics" text="Revenue, request pipeline, reports and the user directory." available={can("analytics.view") || can("finance.view") || can("operations.manage") || can("users.view")} />
           <WorkspaceLink to="/admin/saas/clients" title="Client work and commerce" text="Service requests, orders, milestones, refunds and the catalogue." available={can("operations.manage") || can("finance.view") || can("catalogue.manage")} />
+          <WorkspaceLink to="/admin/saas/meetings" title="Virtual meetings" text="Host Meeting rooms, live attendees, payments, and ending or moderating meetings." available={can("meetings.manage")} />
           <WorkspaceLink to="/admin/pm" title="Project management" text="Projects, tasks, team assignments, calendar and reports." available={can("projects.manage")} />
         </CardContent>
       </Card>

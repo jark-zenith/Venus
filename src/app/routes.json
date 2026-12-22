@@ -46,6 +46,7 @@
   { "path": "/admin/saas/settings", "area": "admin", "index": false, "title": "Workspace settings | Venus admin", "description": "Storefront and support settings." },
   { "path": "/admin/saas/catalogue", "area": "admin", "index": false, "title": "Service catalogue | Venus admin", "description": "Service catalogue pricing and visibility." },
   { "path": "/admin/saas/clients", "area": "admin", "index": false, "title": "Client work | Venus admin", "description": "Customer orders and service requests." },
+  { "path": "/admin/saas/meetings", "area": "admin", "index": false, "title": "Virtual meetings | Venus admin", "description": "Host Meeting rooms, attendees and payments." },
   { "path": "/admin/saas/commerce", "area": "admin", "index": false, "title": "Commerce operations | Venus admin", "description": "Payments, deliveries and refunds." },
 
   { "path": "/admin/pm", "area": "admin", "index": false, "title": "Projects | Venus project management", "description": "Projects." },

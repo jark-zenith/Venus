@@ -31,7 +31,9 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(() =>
+    params.get("reason") === "idle" ? "For your security you were signed out after 30 minutes without activity. Enter your password to continue." : null,
+  );
   const [busy, setBusy] = useState<Busy>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -172,7 +174,7 @@ export default function LoginPage() {
       description={
         mode === "reset"
           ? "Enter your account email and Venus will send you a link to choose a new password."
-          : "Follow your orders, quotations, payments and projects."
+          : "Follow your orders, quotations, payments and projects. For your security, Venus asks for your password each time you open it."
       }
       footer={
         <>

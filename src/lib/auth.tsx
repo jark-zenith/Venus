@@ -13,7 +13,8 @@ export type Permission =
   | "catalogue.manage"
   | "projects.manage"
   | "support.manage"
-  | "users.view";
+  | "users.view"
+  | "meetings.manage";
 
 export const PERMISSIONS: ReadonlyArray<{ key: Permission; label: string; description: string }> = [
   { key: "analytics.view", label: "Analytics", description: "Aggregated revenue, requests and growth figures." },
@@ -24,6 +25,7 @@ export const PERMISSIONS: ReadonlyArray<{ key: Permission; label: string; descri
   { key: "projects.manage", label: "Project management", description: "Projects, tasks, members and calendar." },
   { key: "support.manage", label: "Customer support", description: "Support and visitor messages." },
   { key: "users.view", label: "User directory", description: "Account list with operational profile details." },
+  { key: "meetings.manage", label: "Virtual meetings", description: "Host Meeting rooms: attendees, payments, ending meetings and removing attendees." },
 ];
 
 const KNOWN_PERMISSIONS = new Set<string>(PERMISSIONS.map((item) => item.key));

@@ -49,6 +49,16 @@ Before enabling the new backend in production:
    https://xfaiafiftivdekhuqwnz.supabase.co/functions/v1/host-meeting-paystack-webhook
 4. Verify the merchant's Paystack account is enabled to accept USD. The current product pricing is USD; do not silently convert to KES without an agreed FX source/rate.
 
+## Admin management
+
+Venus owners, and staff granted the **Virtual meetings** (`meetings.manage`) permission under *Team and access*, manage every room at **/admin/saas/meetings**:
+
+- list meetings by status (live, scheduled, ended, expired) or search by code, title or host email;
+- see who is in the room or waiting in the lobby, shared file metadata and Paystack payment records;
+- end a meeting for everyone, or remove a guest. Both run through the `host-meeting` Edge Function (`admin-end`, `admin-remove`) so connected attendees are notified in real time, and both are written to `audit_log`.
+
+Meeting passwords, host keys, chat content and file contents are never returned to the admin dashboard. The read functions are `admin_host_meetings` and `admin_host_meeting_detail` (migration `20261222090000_admin_virtual_meetings.sql`).
+
 ## Deployment safety
 
 The migration and Edge Function source are committed for review only. They have **not** been applied/deployed to the production Supabase project. The production migration history currently needs reconciliation with repository migrations before applying any new migration; do not blindly run supabase db push.

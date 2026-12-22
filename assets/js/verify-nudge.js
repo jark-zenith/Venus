@@ -1,7 +1,7 @@
 (()=>{
 // Shows a banner to freelancers who are not yet verified. Reads the stored session; no second auth client.
 try{
-  const raw=localStorage.getItem('sb-xfaiafiftivdekhuqwnz-auth-token');if(!raw)return;
+  const raw=sessionStorage.getItem('sb-xfaiafiftivdekhuqwnz-auth-token');if(!raw)return;
   const s=JSON.parse(raw),c=window.VENUS_SUPABASE_CONFIG;
   if(!s.access_token||!c||(s.expires_at&&s.expires_at*1000<Date.now()))return;
   const uid=s.user&&s.user.id;if(!/^[0-9a-f-]{36}$/i.test(uid||''))return;
