@@ -115,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loadedFor = useRef<string | null>(null);
 
   const loadAccount = useCallback(async (next: Session | null) => {
-    if (!next?.user) {
+    if (!next?.user || next.user.is_anonymous === true) {
       loadedFor.current = null;
       setProfile(null);
       setAccess(NO_ACCESS);
