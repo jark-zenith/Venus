@@ -50,7 +50,7 @@ describe("Venus database migrations and access rules", () => {
 
     it("leaves an already repaired log_change() untouched when re-run", async () => {
       const before = (await db.query("select pg_get_functiondef('private.log_change'::regproc) as d")).rows[0].d;
-      await db.exec(readFileSync(path.join(migrationsDir, "20261215090000_repo_consistency_and_admin_access.sql"), "utf8"));
+      await db.exec(readFileSync(path.join(migrationsDir, "20261222134835_repo_consistency_and_admin_access.sql"), "utf8"));
       const after = (await db.query("select pg_get_functiondef('private.log_change'::regproc) as d")).rows[0].d;
       assert.equal(after, before);
       assert.doesNotMatch(after, /new\.id::text/);
