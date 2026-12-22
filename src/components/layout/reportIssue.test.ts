@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildIssueReportPayload } from "./reportIssue";
+import { buildIssueReportPayload } from "./reportIssue.ts";
 
 test("builds a support-inbox report with a clean page path", () => {
   const payload = buildIssueReportPayload(
