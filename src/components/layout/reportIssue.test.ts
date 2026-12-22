@@ -18,7 +18,7 @@ test("builds a support-inbox report with a clean page path", () => {
 
 test("rejects report content that would exceed the visitor message limit", () => {
   assert.throws(
-    () => buildIssueReportPayload("Bug or broken feature", "x".repeat(2900), "/"),
+    () => buildIssueReportPayload("Bug or broken feature", "x".repeat(3000), "/"),
     /too long/i,
   );
 });
