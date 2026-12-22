@@ -1,4 +1,3 @@
-import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { getSupabase } from "../../../lib/supabase";
 
 export interface MeetingPublic {
@@ -26,32 +25,28 @@ export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
 
-let sessionPromise: Promise<{ supabase: SupabaseClient; session: Session }> | null = null;
 async function session() {
-  sessionPromise ??= (async () => {
-    const supabase = await getSupabase();
-    const { data: current } = await supabase.auth.getSession();
-    if (current.session?.user) return { supabase, session: current.session };
-    const { data, error } = await supabase.auth.signInAnonymously();
-    if (error || !data.session) {
-      throw new ApiError(
-        error?.message?.toLowerCase().includes("anonymous") || error?.message?.toLowerCase().includes("disabled")
-          ? "Guest meeting access is not enabled yet. Venus needs Supabase Anonymous Sign-ins enabled to let invitees join without registering."
-          : error?.message ?? "Could not create a secure meeting session.",
-        401,
-      );
-    }
-    return { supabase, session: data.session };
-  })().catch((error) => { sessionPromise = null; throw error; });
-  return sessionPromise;
+  const supabase = await getSupabase();
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw new ApiError(error.message || "Could not check your Venus account session.", 401);
+  if (!data.session?.user || data.session.user.is_anonymous) {
+    throw new ApiError("Sign in to your Venus account before hosting or joining a meeting.", 401);
+  }
+  return { supabase, session: data.session };
 }
 
 async function call<T>(action: string, body: Record<string, unknown> = {}): Promise<T> {
   const { supabase } = await session();
   const { data, error } = await supabase.functions.invoke("host-meeting", { body: { action, ...body } });
   if (error) {
-    const status = (error as { context?: Response }).context?.status ?? 0;
-    const message = data && typeof data === "object" && "error" in data ? String((data as { error: unknown }).error) : error.message;
+    const context = (error as { context?: unknown }).context;
+    const status = context instanceof Response ? context.status : 0;
+    let responseBody: unknown = data;
+    if (context instanceof Response) responseBody = await context.clone().json().catch(() => data);
+    const body = responseBody && typeof responseBody === "object" ? responseBody as Record<string, unknown> : null;
+    const message = typeof body?.error === "string" ? body.error
+      : typeof body?.message === "string" ? body.message
+      : error.message;
     throw new ApiError(message || "Meeting request failed.", status);
   }
   if (data && typeof data === "object" && "error" in data) {
