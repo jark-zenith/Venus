@@ -1,6 +1,24 @@
 -- Host Meeting access is tied to a registered Venus account.
 -- Meeting codes and passwords remain the invitation credential; they do not
 -- replace account authentication. Existing host keys remain host-only.
+create or replace function private.is_registered_meeting_account(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select p_user_id is not null and exists (
+    select 1
+    from auth.users u
+    where u.id = p_user_id
+      and not coalesce(u.is_anonymous, false)
+  );
+$function$;
+
+revoke all on function private.is_registered_meeting_account(uuid) from public, anon;
+grant execute on function private.is_registered_meeting_account(uuid) to authenticated, service_role;
+
 create or replace function private.is_registered_meeting_user()
 returns boolean
 language sql
@@ -8,12 +26,7 @@ stable
 security definer
 set search_path = ''
 as $function$
-  select auth.uid() is not null and exists (
-    select 1
-    from auth.users u
-    where u.id = auth.uid()
-      and not coalesce(u.is_anonymous, false)
-  );
+  select private.is_registered_meeting_account(auth.uid());
 $function$;
 
 revoke all on function private.is_registered_meeting_user() from public, anon;
@@ -67,14 +80,7 @@ create policy "Only registered accounts appear in Host Meeting participant lists
   as restrictive
   for select
   to authenticated
-  using (
-    exists (
-      select 1
-      from auth.users u
-      where u.id = public.host_meeting_participants.user_id
-        and not coalesce(u.is_anonymous, false)
-    )
-  );
+  using (private.is_registered_meeting_account(public.host_meeting_participants.user_id));
 
 -- A participant's own payment records must also remain unavailable to
 -- anonymous sessions that were created by older versions of the join flow.
