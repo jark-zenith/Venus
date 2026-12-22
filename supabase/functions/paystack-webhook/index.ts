@@ -30,6 +30,7 @@ Deno.serve(async (req) => {
     if (!intent) return new Response("Event received", { status: 200 });
     if (["paid", "consumed"].includes(intent.status)) return new Response("Already reconciled", { status: 200 });
     if (intent.status === "review_required") return new Response("Payment requires manual review", { status: 200 });
+    if (!["pending", "failed", "expired"].includes(intent.status)) return new Response("Intent is not open", { status: 200 });
 
     if (failureEvent) {
       const { error } = await admin.from("host_meeting_payment_intents").update({
@@ -61,6 +62,18 @@ Deno.serve(async (req) => {
         return error
           ? new Response("Temporary processing failure", { status: 500 })
           : new Response("Payment requires manual review", { status: 200 });
+      }
+
+      if (intent.status === "expired") {
+        const { error } = await admin.from("host_meeting_payment_intents").update({
+          status: "review_required",
+          gateway_transaction_id: String(verified.data.id),
+          gateway_response: "Late successful payment after intent expiry; manual review required.",
+          verified_at: new Date().toISOString(),
+        }).eq("id", intent.id).eq("status", "expired");
+        return error
+          ? new Response("Temporary processing failure", { status: 500 })
+          : new Response("Late payment flagged for manual review", { status: 200 });
       }
 
       const { error } = await admin.from("host_meeting_payment_intents").update({
