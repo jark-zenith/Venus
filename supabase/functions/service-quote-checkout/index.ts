@@ -1,4 +1,4 @@
-import { corsHeaders, json, serviceClient, sha256, siteOrigin } from "../_shared/quote-payments.ts";
+import { corsHeaders, json, paystackTestSecret, serviceClient, sha256, siteOrigin } from "../_shared/quote-payments.ts";
 
 function pendingResponse(installment: {
   amount_kes: number;
@@ -65,8 +65,8 @@ Deno.serve(async (req) => {
     .select("id,name,email,service,status").eq("id", quote.quote_request_id).maybeSingle();
   if (!request || request.status !== "won") return json(req, { error: "quote_not_accepted" }, 409);
 
-  const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
-  if (!secret) return json(req, { error: "payment_not_configured" }, 503);
+  const secret = paystackTestSecret();
+  if (!secret) return json(req, { error: "paystack_test_mode_not_configured" }, 503);
 
   // Atomically claim this installment before contacting Paystack. Only one
   // concurrent request can move it from link_issued/failed to pending.
