@@ -59,14 +59,16 @@ No mock-payment path is enabled. The UI remains blocked unless a valid Paystack 
 Current production configuration:
 
 1. **Anonymous Sign-ins are enabled** in the existing Supabase project. This is required for password-invited guests who do not have Venus accounts.
-2. Set Edge Function secrets:
-   - PAYSTACK_TEST_SECRET_KEY — the Paystack test secret key (`sk_test_...`) used by Host Meeting while testing. The function rejects live keys. Never put it in Vite/client environment variables.
-   - PAYSTACK_SECRET_KEY — may also contain the same test key for compatibility with existing Venus payment functions.
-   - VENUS_PUBLIC_URL — optional override for the approved public site origin.
-   - TURN_URLS, TURN_USERNAME, TURN_CREDENTIAL — optional TURN service credentials. Without these, the browser uses STUN only; some restrictive NAT/firewall combinations may fail to establish media.
-3. Configure the Paystack webhook URL after deploying the webhook function:
-   https://xfaiafiftivdekhuqwnz.supabase.co/functions/v1/host-meeting-paystack-webhook
-4. Verify the merchant's Paystack account is enabled to accept USD. The current product pricing is USD; do not silently convert to KES without an agreed FX source/rate.
+2. Current Edge Function settings:
+   - `PAYSTACK_SECRET_KEY` — configured as a test key (`sk_test_...`); live keys are rejected.
+   - `PAYSTACK_TEST_SECRET_KEY` — optional dedicated test-key override.
+   - `VENUS_PUBLIC_URL` — configured as `https://venuswork.co.ke`.
+   - `PAYSTACK_WEBHOOK_SECRET` — not yet configured; add the matching test-mode signing secret from Paystack Dashboard directly in Supabase.
+   - `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL` — optional TURN service credentials. Without these, the browser uses STUN only; some restrictive NAT/firewall combinations may fail to establish media.
+3. Keep the single Paystack webhook URL set to the central handler:
+   https://xfaiafiftivdekhuqwnz.supabase.co/functions/v1/paystack-webhook
+   Do not register the separate `host-meeting-paystack-webhook` URL; Paystack has one webhook URL per merchant integration.
+4. Verify the merchant's Paystack test account accepts USD. Do not silently convert to KES without an agreed FX source/rate.
 
 ## Admin management
 
