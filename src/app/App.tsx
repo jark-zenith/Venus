@@ -119,7 +119,7 @@ export default function App() {
       <AuthProvider>
         <ToastProvider>
           <RouteView />
-          <ReportIssueWidget />
+          <ReportIssueWidget position="right" />
         </ToastProvider>
       </AuthProvider>
     </RouterProvider>
