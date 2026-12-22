@@ -30,9 +30,9 @@
     dialog.setAttribute("aria-labelledby", "movie-checkout-title");
     dialog.innerHTML = '<form id="movie-checkout-form" method="dialog">' +
       '<button class="movie-dialog-close" type="button" aria-label="Close">×</button>' +
-      '<p class="eyebrow">VENUS MOVIE SHOP</p><h2 id="movie-checkout-title">Where should we send your movie?</h2>' +
-      '<p class="movie-dialog-copy">Enter the email address for delivery and your WhatsApp number for order updates. Each movie costs KSh 30. Once checkout is enabled, allow up to 24 hours after a successful request for delivery.</p>' +
-      '<label for="movie-customer-email">Delivery email address</label>' +
+      '<p class="eyebrow">VENUS MOVIE SHOP</p><h2 id="movie-checkout-title">Test checkout details</h2>' +
+      '<p class="movie-dialog-copy">Enter an email and WhatsApp number for this test transaction. Each test listing uses KSh 30 in Paystack test mode. No movie will be delivered or fulfilled.</p>' +
+      '<label for="movie-customer-email">Email address for test receipt</label>' +
       '<input id="movie-customer-email" name="customer_email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com">' +
       '<label for="movie-customer-whatsapp">WhatsApp number (include country code)</label>' +
       '<input id="movie-customer-whatsapp" name="customer_whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" pattern="[+][1-9][0-9]{7,14}" required placeholder="+254712345678" aria-describedby="movie-whatsapp-help">' +
@@ -162,7 +162,7 @@
     } catch (error) {
       message.textContent = error?.message || "Could not start checkout. Please try again.";
       button.disabled = false;
-      button.textContent = "Continue to secure payment";
+      button.textContent = "Retry test checkout";
     }
   }
 
