@@ -8,16 +8,18 @@ import { Spinner } from "../ui/feedback";
  * piece of data behind it is still protected by RLS and RPC checks.
  */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
   const { pathname, search, navigate } = useRouter();
 
+  const requiresSignIn = status === "signed_out" || (status === "signed_in" && user?.is_anonymous === true);
+
   useEffect(() => {
-    if (status === "signed_out") {
+    if (requiresSignIn) {
       navigate(`/login?next=${encodeURIComponent(pathname + search)}`, { replace: true });
     }
-  }, [status, pathname, search, navigate]);
+  }, [requiresSignIn, pathname, search, navigate]);
 
-  if (status !== "signed_in") {
+  if (status !== "signed_in" || user?.is_anonymous === true) {
     return (
       <div className="grid min-h-[60vh] place-items-center">
         <Spinner label={status === "loading" ? "Checking your session" : "Redirecting to sign in"} />

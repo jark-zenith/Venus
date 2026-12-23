@@ -97,6 +97,14 @@
       showRetry();
     } catch (error) {
       const message = error.message || "Could not prepare the payment.";
+      const providerMessages = {
+        paystack_initialization_failed: "Paystack could not start this test checkout. No payment was taken. Venus must reactivate its Paystack test integration before this milestone can be paid.",
+        paystack_test_mode_not_configured: "Venus Paystack test credentials are unavailable. No payment was taken.",
+      };
+      if (providerMessages[message]) {
+        setState(providerMessages[message], "error");
+        return;
+      }
       if (message === "payment_link_expired") {
         setState("This payment link has expired. Please ask Venus for a new secure payment link.", "error");
         return;

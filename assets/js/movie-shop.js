@@ -30,16 +30,16 @@
     dialog.setAttribute("aria-labelledby", "movie-checkout-title");
     dialog.innerHTML = '<form id="movie-checkout-form" method="dialog">' +
       '<button class="movie-dialog-close" type="button" aria-label="Close">×</button>' +
-      '<p class="eyebrow">VENUS MOVIE SHOP</p><h2 id="movie-checkout-title">Where should we send your movie?</h2>' +
-      '<p class="movie-dialog-copy">Enter the email address for delivery and your WhatsApp number for order updates. Each movie costs KSh 30. Once checkout is enabled, allow up to 24 hours after a successful request for delivery.</p>' +
-      '<label for="movie-customer-email">Delivery email address</label>' +
+      '<p class="eyebrow">VENUS MOVIE SHOP</p><h2 id="movie-checkout-title">Test checkout details</h2>' +
+      '<p class="movie-dialog-copy">Enter an email and WhatsApp number for this test transaction. Each test listing uses KSh 30 in Paystack test mode. No movie will be delivered or fulfilled.</p>' +
+      '<label for="movie-customer-email">Email address for test receipt</label>' +
       '<input id="movie-customer-email" name="customer_email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com">' +
       '<label for="movie-customer-whatsapp">WhatsApp number (include country code)</label>' +
       '<input id="movie-customer-whatsapp" name="customer_whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" pattern="[+][1-9][0-9]{7,14}" required placeholder="+254712345678" aria-describedby="movie-whatsapp-help">' +
       '<small id="movie-whatsapp-help" class="movie-dialog-copy">Use international format, for example +254712345678.</small>' +
       '<p id="movie-checkout-message" class="movie-dialog-message" role="status"></p>' +
-      '<button class="movie-shop-button" type="submit">Continue to secure payment</button>' +
-      '<p class="movie-dialog-footnote">Only proceed when the listing is enabled for authorized sales. Never pay for a test-only listing.</p></form>';
+      '<button class="movie-shop-button" type="submit">Continue to test checkout</button>' +
+      '<p class="movie-dialog-footnote">This is a Paystack test transaction only. Do not use real money; test-only listings are never delivered.</p></form>';
     document.body.append(dialog);
     dialog.querySelector(".movie-dialog-close").addEventListener("click", () => dialog.close());
     dialog.addEventListener("click", (event) => {
@@ -55,7 +55,7 @@
     const detail = [product.release_year, product.age_rating, product.runtime_minutes ? product.runtime_minutes + " min" : null]
       .filter(Boolean).join(" · ");
     const genres = Array.isArray(product.genres) ? product.genres : [];
-    const purchaseAllowed = product.rights_confirmed === true && product.is_test_only !== true;
+    const purchaseAllowed = product.is_test_only === true;
     return '<article class="movie-shop-card">' +
       (poster ? '<img class="movie-shop-poster" src="' + escapeHtml(poster) + '" alt="' + escapeHtml(product.title) + ' poster" loading="lazy">' : '<div class="movie-shop-poster-placeholder" aria-hidden="true">🎬</div>') +
       '<div class="movie-shop-card-body"><div class="movie-shop-badges"><span class="movie-shop-badge">' + type + '</span>' +
@@ -67,10 +67,10 @@
       (genres.length ? '<div class="movie-shop-meta">' + escapeHtml(genres.join(" · ")) + '</div>' : '') +
       (product.trailer_url ? '<a class="movie-shop-trailer" href="' + escapeHtml(product.trailer_url) + '" target="_blank" rel="noopener noreferrer">Watch trailer ↗</a>' : '') +
       '<div class="movie-shop-price-row"><strong class="movie-shop-price">' + money(product.price_kes) + '</strong>' +
-      (purchaseAllowed ? '<button class="movie-shop-button" type="button" data-buy-product="' + escapeHtml(product.id) + '">Continue</button>' : '<button class="movie-shop-button" type="button" disabled>Purchases not open</button>') +
+      (purchaseAllowed ? '<button class="movie-shop-button" type="button" data-buy-product="' + escapeHtml(product.id) + '">Start test checkout</button>' : '<button class="movie-shop-button" type="button" disabled>Browse only</button>') +
       '</div>' +
-      (!purchaseAllowed ? '<p class="movie-shop-meta">This title is listed for browsing only. Purchases will open after distribution permits and secure delivery are approved.</p>' :
-        '<p class="movie-shop-meta">Enter your email at checkout. Delivery is due within 24 hours of request submission.</p>') +
+      (!purchaseAllowed ? '<p class="movie-shop-meta">This title is browse-only. During testing, checkout is limited to listings marked TEST LISTING.</p>' :
+        '<p class="movie-shop-meta">Test transaction only. Test listings are not delivered or fulfilled.</p>') +
       '</div></article>';
   }
 
@@ -147,7 +147,11 @@
           movie_shop_sales_closed: "Movie Shop purchases are not open yet. Titles are listed for browsing only.",
           distribution_rights_not_confirmed: "Sales are paused until Venus receives the required distribution permits.",
           payment_live_mode_required: "Real payments are not open yet. Please check back after Venus payment approval.",
-          movie_shop_payments_disabled: "Movie Shop checkout is temporarily paused while Venus completes delivery and distribution-permission setup. No payment was taken and your contact details have not been saved.",
+          movie_shop_payments_disabled: "Movie Shop checkout is temporarily paused. No payment was taken.",
+          test_listing_required: "Only listings marked TEST LISTING are available for checkout during testing.",
+          movie_shop_test_sales_closed: "Test checkout is currently paused. No payment was taken.",
+          paystack_test_mode_not_configured: "Venus Paystack test credentials are unavailable. No payment was taken.",
+          paystack_initialization_failed: "Paystack could not start the test checkout. No payment was taken; please try again later.",
           invalid_customer_whatsapp: "Enter a valid WhatsApp number in international format, such as +254712345678.",
           invalid_customer_email: "Enter a valid email address for delivery.",
           product_not_available: "This movie is not available for purchase.",
@@ -158,7 +162,7 @@
     } catch (error) {
       message.textContent = error?.message || "Could not start checkout. Please try again.";
       button.disabled = false;
-      button.textContent = "Continue to secure payment";
+      button.textContent = "Retry test checkout";
     }
   }
 
@@ -181,10 +185,12 @@
       });
       const payload = await response.json().catch(() => ({}));
       if (payload.status === "paid") {
-        showNotice("Payment confirmed for " + money(payload.amount_kes) + " — " + (payload.product_title || "your movie") +
-          ". Delivery email: " + (payload.customer_email || "the address provided at checkout") +
-          ". Your 24-hour delivery window ends " + kenyaTime(payload.delivery_due_at) + ".",
-          "success");
+        const confirmation = payload.test_mode
+          ? "Test payment confirmed for " + money(payload.amount_kes) + " — " + (payload.product_title || "this listing") + ". This was a test transaction; no movie will be delivered or fulfilled."
+          : "Payment confirmed for " + money(payload.amount_kes) + " — " + (payload.product_title || "your movie") +
+            ". Delivery email: " + (payload.customer_email || "the address provided at checkout") +
+            ". Your 24-hour delivery window ends " + kenyaTime(payload.delivery_due_at) + ".";
+        showNotice(confirmation, "success");
         const clean = new URL(window.location.href);
         clean.searchParams.delete("reference");
         clean.searchParams.delete("trxref");

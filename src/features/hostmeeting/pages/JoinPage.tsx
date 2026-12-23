@@ -17,7 +17,7 @@ export default function JoinPage() {
       <Breadcrumb items={[{ label: "Venus Tower", to: "/host-meeting" }, { label: "Join a meeting" }]} />
       <p className="eyebrow">VenusHQ meetings</p>
       <h1 className="display mt-2 text-3xl">Join a meeting</h1>
-      <p className="mt-2 text-[var(--hq-mist)]">Paste the invitation link or type the meeting code. You'll be asked for the password next.</p>
+      <p className="mt-2 text-[var(--hq-mist)]">Sign in to your Venus account, enter the invitation link or meeting code, then enter the meeting password.</p>
       <form onSubmit={submit} className="panel mt-8 space-y-4 p-5">
         <div>
           <label htmlFor="code" className="label">Link or code</label>

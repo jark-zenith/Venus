@@ -70,7 +70,10 @@ export function PaymentPrompt({
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
       if (status === 402) setBlocked(true);
-      setError((e as Error).message);
+      const message = (e as Error).message || "Could not prepare meeting checkout."; 
+      setError(message.toLowerCase().includes("deactivated")
+        ? "Paystack has deactivated the test integration. No payment was taken. Venus must reactivate its test integration before prepaid checkout can continue."
+        : message);
     } finally { setBusy(false); }
   };
 

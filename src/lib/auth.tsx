@@ -86,7 +86,7 @@ async function recordPendingConsent(client: SupabaseClient, session: Session | n
   } catch {
     pending = false;
   }
-  if (!session?.user || !pending) return;
+  if (!session?.user || session.user.is_anonymous === true || !pending) return;
   const rows = ["terms", "privacy"].map((doc) => ({ user_id: session.user.id, doc, version: CONSENT_VERSION }));
   const { error } = await client.from("consents").upsert(rows, { onConflict: "user_id,doc,version", ignoreDuplicates: true });
   if (!error) {
@@ -115,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loadedFor = useRef<string | null>(null);
 
   const loadAccount = useCallback(async (next: Session | null) => {
-    if (!next?.user) {
+    if (!next?.user || next.user.is_anonymous === true) {
       loadedFor.current = null;
       setProfile(null);
       setAccess(NO_ACCESS);
