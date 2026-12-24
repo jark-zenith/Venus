@@ -75,7 +75,7 @@ export function serviceShowcaseImage(service: Pick<Service, "title" | "category"
   const title = service.title.toLowerCase();
   if (/mobile app/.test(title)) return "https://techver.se/services/Mobile_Application_Development/1.jpg";
   if (/e-commerce|ecommerce|payment/.test(title)) return "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg";
-  if (/ui\\/ux|user experience|interface/.test(title)) return "https://techver.se/services/Mobile_Application_Development/1.jpg";
+  if (/ui|ux|user experience|interface/.test(title)) return "https://techver.se/services/Mobile_Application_Development/1.jpg";
   if (/brand|logo/.test(title)) return "https://resources.easystore.co/website/images/industry/XAUc7276GnkIsktFnOhAz05XRgutbQS6QjR6wLyH.jpg";
   if (/marketing|seo/.test(title)) return "https://www.hubsterdam.com/hubfs/AI-Generated%20Media/Images/Modern%20Workspace%20with%20Digital%20Devices%20and%20Analytics%20Display-1.png";
   if (/cloud|devops|cybersecurity|security|network|it support/.test(title)) return "https://www.ihelpu.tech/web/image/1816-b1a273e9/servers.png";
