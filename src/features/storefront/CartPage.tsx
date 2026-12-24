@@ -70,8 +70,14 @@ function CartLine({
               </p>
             </div>
             <div className="flex flex-col items-start gap-1 sm:items-end">
-              <PriceTag amount={item.priceKes} period={item.billingCadence} size="sm" />
-              <BillingBadge period={item.billingCadence} />
+              {item.billingCadence ? (
+                <>
+                  <PriceTag amount={item.priceKes} period={item.billingCadence} size="sm" />
+                  <BillingBadge period={item.billingCadence} />
+                </>
+              ) : (
+                <span className="text-xs text-mut">Checking current pricing…</span>
+              )}
             </div>
           </div>
 
@@ -146,9 +152,14 @@ export default function CartPage() {
   const issues = useMemo(() => (catalogue ? findCartIssues(items, catalogue) : {}), [items, catalogue]);
   const problems = useMemo(() => validateCart(items), [items]);
   const totals = cartTotals(items);
+  const pricingReady = Boolean(catalogue) && items.every((item) => item.billingCadence !== null);
   const blockingIds = items.filter((item) => problems[item.id] || issues[item.id]).map((item) => item.id);
 
   const proceed = () => {
+    if (!pricingReady) {
+      toast("Venus is checking the current service catalogue. Please wait and try again.");
+      return;
+    }
     if (blockingIds.length > 0) {
       setAttempted(true);
       const element = document.querySelector<HTMLElement>(`[data-cart-item="${CSS.escape(blockingIds[0])}"]`);
@@ -198,6 +209,12 @@ export default function CartPage() {
     <Container className="py-10 sm:py-14">
       {header}
 
+      {!pricingReady ? (
+        <Alert tone="info" title="Checking current service details" className="mt-6">
+          Venus is refreshing package prices and billing periods before checkout.
+        </Alert>
+      ) : null}
+
       {issueCount > 0 ? (
         <Alert tone="warning" title="Some services have changed" className="mt-6">
           {issueCount === 1 ? "One item" : `${issueCount} items`} in your basket can no longer be ordered as selected. Remove{" "}
@@ -220,20 +237,24 @@ export default function CartPage() {
               <h2 id="basket-summary" className="text-lg font-semibold tracking-tight text-ink">
                 Summary
               </h2>
-              <BasketTotals
-                className="mt-3"
-                count={totals.count}
-                oneTimeKes={totals.oneTimeKes}
-                monthlyKes={totals.monthlyKes}
-                hasOneTime={items.some((item) => item.billingCadence === "one_time")}
-                hasMonthly={items.some((item) => item.billingCadence === "monthly")}
-              />
+              {pricingReady ? (
+                <BasketTotals
+                  className="mt-3"
+                  count={totals.count}
+                  oneTimeKes={totals.oneTimeKes}
+                  monthlyKes={totals.monthlyKes}
+                  hasOneTime={items.some((item) => item.billingCadence === "one_time")}
+                  hasMonthly={items.some((item) => item.billingCadence === "monthly")}
+                />
+              ) : (
+                <p className="mt-3 text-sm text-mut">Refreshing current catalogue pricing…</p>
+              )}
               {attempted && blockingIds.length > 0 ? (
                 <Alert tone="warning" className="mt-4">
                   Complete the highlighted details before continuing.
                 </Alert>
               ) : null}
-              <Button size="lg" className="mt-5 w-full" onClick={proceed}>
+              <Button size="lg" className="mt-5 w-full" onClick={proceed} disabled={!pricingReady || blockingIds.length > 0}>
                 Continue
                 <IconArrowRight size={18} />
               </Button>
