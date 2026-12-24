@@ -76,8 +76,7 @@ function readStorage(): CartItem[] {
 function write(items: CartItem[]): void {
   cache = items;
   try {
-    // The basket contains only catalogue selection and draft requirements, never credentials, payment tokens or account/contact data.
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); // lgtm [js/clear-text-storage-of-sensitive-data]
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   } catch {
     // The basket still works for this page view when storage is unavailable.
   }
@@ -199,7 +198,7 @@ export interface CatalogueEntry {
   key: string;
   title: string;
   icon: string;
-  billingPeriod: BillingPeriod;
+  billingCadence: BillingPeriod;
   packages: ReadonlyArray<{ name: string; priceKes: number }>;
 }
 
@@ -249,14 +248,14 @@ export function refreshCartSnapshots(catalogue: readonly CatalogueEntry[]): void
     if (
       item.serviceTitle === entry.title &&
       item.serviceIcon === entry.icon &&
-      item.billingCadence === entry.billingPeriod &&
+      item.billingCadence === entry.billingCadence &&
       item.packageName === packageName &&
       item.priceKes === priceKes
     ) {
       return item;
     }
     changed = true;
-    return { ...item, serviceTitle: entry.title, serviceIcon: entry.icon, billingCadence: entry.billingPeriod, packageName, priceKes };
+    return { ...item, serviceTitle: entry.title, serviceIcon: entry.icon, billingCadence: entry.billingCadence, packageName, priceKes };
   });
   if (changed) write(next);
 }

@@ -16,7 +16,7 @@ export interface Service {
   description: string;
   category: string;
   icon: string;
-  billingPeriod: "one_time" | "monthly";
+  billingCadence: "one_time" | "monthly";
   packages: ServicePackage[];
   sortOrder: number;
   isActive: boolean;
@@ -43,7 +43,7 @@ export function parseService(row: Record<string, unknown>): Service {
     description: String(row.description ?? ""),
     category: String(row.category ?? ""),
     icon: String(row.icon ?? ""),
-    billingPeriod: row.billing_period === "monthly" ? "monthly" : "one_time",
+    billingCadence: row.billing_period === "monthly" ? "monthly" : "one_time",
     packages: parsePackages(row.packages),
     sortOrder: Number(row.sort_order ?? 0),
     isActive: row.is_active !== false,
