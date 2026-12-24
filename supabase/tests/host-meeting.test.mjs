@@ -71,6 +71,9 @@ describe("Host Meeting Supabase schema and access controls", () => {
     assert.equal(guestRows.length, 1);
     const strangerRows = await rpc(db, stranger, "select id from public.host_meetings where id = $1", [meetingId]);
     assert.equal(strangerRows.length, 0);
+    // The registered-account RESTRICTIVE policy is ANDed with meeting membership.
+    const strangerParticipants = await rpc(db, stranger, "select id from public.host_meeting_participants where meeting_id = $1", [meetingId]);
+    assert.equal(strangerParticipants.length, 0, "registered non-participants cannot enumerate another meeting's participants");
     const participants = await rpc(db, guest, "select display_name from public.host_meeting_participants where meeting_id = $1 order by role", [meetingId]);
     assert.deepEqual(participants.map((p) => p.display_name), ["Guest", "Host"]);
   });

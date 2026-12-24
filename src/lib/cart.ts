@@ -16,7 +16,7 @@ export interface CartItem {
   serviceIcon: string;
   packageName: string | null;
   priceKes: number | null;
-  billingPeriod: BillingPeriod;
+  billingCadence: BillingPeriod;
   requirements: string;
   timeline: Timeline | "";
 }
@@ -26,7 +26,7 @@ export const REQUIREMENTS_MIN = 20;
 export const REQUIREMENTS_MAX = 3500;
 export const TIMELINES: Timeline[] = ["asap", "1-month", "1-3-months", "flexible"];
 
-const STORAGE_KEY = "venus_request_basket_v1";
+const STORAGE_KEY = "venus_request_basket_v2";
 const EMPTY: CartItem[] = [];
 const listeners = new Set<() => void>();
 let cache: CartItem[] | null = null;
@@ -41,7 +41,7 @@ function isCartItem(value: unknown): value is CartItem {
     typeof item.serviceTitle === "string" &&
     (item.packageName === null || typeof item.packageName === "string") &&
     (item.priceKes === null || typeof item.priceKes === "number") &&
-    (item.billingPeriod === "one_time" || item.billingPeriod === "monthly") &&
+    (item.billingCadence === "one_time" || item.billingCadence === "monthly") &&
     typeof item.requirements === "string"
   );
 }
@@ -162,8 +162,8 @@ export function cartTotals(items: readonly CartItem[]): CartTotals {
   return items.reduce<CartTotals>(
     (totals, item) => ({
       count: totals.count + 1,
-      oneTimeKes: totals.oneTimeKes + (item.billingPeriod === "one_time" ? item.priceKes ?? 0 : 0),
-      monthlyKes: totals.monthlyKes + (item.billingPeriod === "monthly" ? item.priceKes ?? 0 : 0),
+      oneTimeKes: totals.oneTimeKes + (item.billingCadence === "one_time" ? item.priceKes ?? 0 : 0),
+      monthlyKes: totals.monthlyKes + (item.billingCadence === "monthly" ? item.priceKes ?? 0 : 0),
     }),
     { count: 0, oneTimeKes: 0, monthlyKes: 0 },
   );
@@ -198,7 +198,7 @@ export interface CatalogueEntry {
   key: string;
   title: string;
   icon: string;
-  billingPeriod: BillingPeriod;
+  billingCadence: BillingPeriod;
   packages: ReadonlyArray<{ name: string; priceKes: number }>;
 }
 
@@ -226,7 +226,7 @@ export function findCartIssues(items: readonly CartItem[], catalogue: readonly C
 }
 
 /**
- * Refresh the stored title, icon, billing period and indicative price of each
+ * Refresh the stored title, icon, billing cadence and indicative price of each
  * item from the live catalogue so totals stay current. Prices are still only
  * indicative: the database snapshots them again when the order is submitted.
  */
@@ -248,14 +248,14 @@ export function refreshCartSnapshots(catalogue: readonly CatalogueEntry[]): void
     if (
       item.serviceTitle === entry.title &&
       item.serviceIcon === entry.icon &&
-      item.billingPeriod === entry.billingPeriod &&
+      item.billingCadence === entry.billingCadence &&
       item.packageName === packageName &&
       item.priceKes === priceKes
     ) {
       return item;
     }
     changed = true;
-    return { ...item, serviceTitle: entry.title, serviceIcon: entry.icon, billingPeriod: entry.billingPeriod, packageName, priceKes };
+    return { ...item, serviceTitle: entry.title, serviceIcon: entry.icon, billingCadence: entry.billingCadence, packageName, priceKes };
   });
   if (changed) write(next);
 }

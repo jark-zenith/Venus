@@ -32,7 +32,7 @@ function NotOffered() {
 
 /** Packages of one service, side by side on wide screens and stacked on phones. */
 function SingleServiceComparison({ service }: { service: Service }) {
-  const monthly = service.billingPeriod === "monthly";
+  const monthly = service.billingCadence === "monthly";
   if (service.packages.length === 0) {
     return (
       <EmptyState
@@ -66,7 +66,7 @@ function SingleServiceComparison({ service }: { service: Service }) {
               </TH>
               {service.packages.map((pkg) => (
                 <TD key={pkg.name}>
-                  <PriceTag amount={pkg.priceKes} period={service.billingPeriod} size="sm" />
+                  <PriceTag amount={pkg.priceKes} period={service.billingCadence} size="sm" />
                 </TD>
               ))}
             </TR>
@@ -109,7 +109,7 @@ function SingleServiceComparison({ service }: { service: Service }) {
             <Card className="p-5">
               <div className="flex items-baseline justify-between gap-3">
                 <h3 className="text-base font-semibold text-ink">{pkg.name}</h3>
-                <PriceTag amount={pkg.priceKes} period={service.billingPeriod} size="sm" />
+                <PriceTag amount={pkg.priceKes} period={service.billingCadence} size="sm" />
               </div>
               <p className="mt-1 text-xs text-mut">{monthly ? "Billed every month" : "One-off project"}</p>
               <p className="mt-3 text-sm leading-relaxed text-mut">{pkg.description || "Confirmed in your quotation."}</p>
@@ -128,7 +128,7 @@ function SingleServiceComparison({ service }: { service: Service }) {
 function ServiceGroupComparison({ title, description, services }: { title: string; description: string; services: Service[] }) {
   const columns = useMemo(() => packageColumns(services), [services]);
   if (services.length === 0) return null;
-  const monthly = services[0].billingPeriod === "monthly";
+  const monthly = services[0].billingCadence === "monthly";
   const headingId = monthly ? "compare-monthly" : "compare-one-off";
   return (
     <section aria-labelledby={headingId} className="mt-10 first:mt-0">
@@ -227,8 +227,8 @@ export default function ComparePage() {
   const key = (params.get("service") ?? "").trim().toLowerCase();
   const { data: services, error, loading, reload } = useCatalogue();
   const service = key ? services?.find((entry) => entry.key === key) : undefined;
-  const oneOff = useMemo(() => (services ?? []).filter((entry) => entry.billingPeriod === "one_time"), [services]);
-  const monthly = useMemo(() => (services ?? []).filter((entry) => entry.billingPeriod === "monthly"), [services]);
+  const oneOff = useMemo(() => (services ?? []).filter((entry) => entry.billingCadence === "one_time"), [services]);
+  const monthly = useMemo(() => (services ?? []).filter((entry) => entry.billingCadence === "monthly"), [services]);
 
   useEffect(() => {
     if (service) document.title = `Compare ${service.title} packages | Venus`;
