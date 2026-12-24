@@ -3,9 +3,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * How a Venus service order actually progresses. This mirrors the database
- * flow: submit_service_order creates requests, Venus reviews them, an approved
- * service quotation creates 40/40/20 milestones, and milestones are marked paid
- * only after Paystack verification on the server.
+ * flow: customers submit a service request, Venus reviews it and sends a written
+ * quotation, then confirms payment instructions directly after acceptance.
  */
 export const ORDER_STEPS: ReadonlyArray<{ title: string; body: string }> = [
   {
@@ -21,12 +20,12 @@ export const ORDER_STEPS: ReadonlyArray<{ title: string; body: string }> = [
     body: "You receive a quotation with the final price. Nothing is charged before this point.",
   },
   {
-    title: "Pay by milestone",
-    body: "A 40% deposit starts the work, 40% is due on completion and 20% at handover. Each payment uses a secure Paystack link and counts only once Venus has verified it with Paystack.",
+    title: "Confirm payment instructions",
+    body: "After you accept the written quotation, Venus confirms the agreed payment method and instructions directly. Online checkout is not required to submit a request.",
   },
   {
-    title: "Track your project",
-    body: "Follow progress, payments and receipts in your Venus workspace.",
+    title: "Stay in touch",
+    body: "Venus follows up by email or phone and confirms the agreed scope, delivery plan and next steps directly with you.",
   },
 ];
 

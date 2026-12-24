@@ -76,7 +76,7 @@
 
   function movieForm(product = null) {
     const genres = Array.isArray(product?.genres) ? product.genres.join(", ") : "";
-    return '<section class="cd"><div class="ch"><div><h2>' + (product ? "Edit listing" : "Add a movie or season") + '</h2><p class="mu">Manage the public catalogue. Test listings use Paystack test mode and never deliver movie files.</p></div></div>' +
+    return '<section class="cd"><div class="ch"><div><h2>' + (product ? "Edit listing" : "Add a movie or season") + '</h2><p class="mu">Manage public enquiry listings. Customers submit contact details; confirm distribution rights and terms before any sale.</p></div></div>' +
       '<form id="venus-movie-form" class="admin-service-form">' +
       '<div class="admin-service-grid">' +
       '<label>URL slug<input name="slug" required maxlength="120" pattern="[a-z0-9-]+" value="' + escapeHtml(product?.slug || "") + '" ' + (product ? "readonly" : "") + ' placeholder="rise-of-the-guardians-2012"></label>' +
@@ -96,7 +96,6 @@
       (product?.poster_path ? '<p class="mu">Current poster: ' + escapeHtml(product.poster_path) + '</p>' : '') +
       '<div class="movie-admin-flags">' +
       '<label class="admin-service-active"><input name="is_published" type="checkbox" ' + (product?.is_published ? "checked" : "") + '> Publish in the public Movie Shop</label>' +
-      '<label class="admin-service-active"><input name="is_test_only" type="checkbox" ' + (product?.is_test_only ? "checked" : "") + '> Test listing only — test payment, no film delivery</label>' +
       '<label class="admin-service-active"><input name="rights_confirmed" type="checkbox" ' + (product?.rights_confirmed ? "checked" : "") + '> Venus has confirmed distribution rights</label>' +
       '</div>' +
       '<div class="admin-actions"><button class="b p" type="submit">Save listing</button><button class="b" type="button" id="venus-movie-reset">Clear form</button></div>' +
@@ -104,7 +103,7 @@
   }
 
   async function renderMovies(root) {
-    root.innerHTML = '<div class="ch"><div><h1>Movie Shop</h1><p class="mu">Manage movies, complete seasons, posters, trailers and test listings.</p></div><span class="sp"></span><button class="b" id="venus-movie-refresh" type="button">Refresh</button><button class="b p" id="venus-movie-new" type="button">Add listing</button></div><section class="cd"><p class="mu">Loading Movie Shop catalogue…</p></section>';
+    root.innerHTML = '<div class="ch"><div><h1>Movie Shop</h1><p class="mu">Manage movies and seasons as enquiry listings. No trial sales or online checkout are enabled.</p></div><span class="sp"></span><button class="b" id="venus-movie-refresh" type="button">Refresh</button><button class="b p" id="venus-movie-new" type="button">Add listing</button></div><section class="cd"><p class="mu">Loading Movie Shop catalogue…</p></section>';
     const { data, error } = await client.from("movie_shop_products").select("*").order("created_at", { ascending: false });
     if (error) {
       root.innerHTML = '<div><h1>Movie Shop</h1></div><section class="cd"><p>Could not load Movie Shop catalogue: ' + escapeHtml(error.message) + '</p><p class="mu">Apply the Movie Shop database migration before using this section.</p></section>';
@@ -114,7 +113,7 @@
     const rows = (data || []).filter((item) => [item.title, item.slug, item.product_type, (item.genres || []).join(" ")].join(" ").toLowerCase().includes(query));
     const cards = rows.map((item) => {
       const poster = item.poster_path ? client.storage.from("movie-posters").getPublicUrl(item.poster_path).data.publicUrl : "";
-      return '<article class="cd admin-service-item movie-admin-item"><div class="movie-admin-poster">' + (poster ? '<img src="' + escapeHtml(poster) + '" alt="' + escapeHtml(item.title) + ' poster">' : '<span>🎬</span>') + '</div><div class="movie-admin-copy"><div class="ch"><div><h2>' + escapeHtml(item.title) + '</h2><p class="mu">' + escapeHtml(human(item.product_type)) + ' · ' + escapeHtml(item.release_year || "Year not set") + ' · ' + money(item.price_kes) + '</p></div><span class="career-status-pill">' + (item.is_published ? "Published" : "Draft") + '</span></div><p class="mu">' + escapeHtml((item.genres || []).join(" · ") || "No genres") + (item.episode_count ? ' · ' + escapeHtml(item.episode_count) + ' episodes' : '') + '</p><div class="movie-admin-flags"><span>' + (item.is_test_only ? "Test only" : "Standard listing") + '</span><span>' + (item.rights_confirmed ? "Rights confirmed" : "Rights not confirmed") + '</span></div><button class="b" type="button" data-edit-movie="' + escapeHtml(item.id) + '">Edit listing</button></div></article>';
+      return '<article class="cd admin-service-item movie-admin-item"><div class="movie-admin-poster">' + (poster ? '<img src="' + escapeHtml(poster) + '" alt="' + escapeHtml(item.title) + ' poster">' : '<span>🎬</span>') + '</div><div class="movie-admin-copy"><div class="ch"><div><h2>' + escapeHtml(item.title) + '</h2><p class="mu">' + escapeHtml(human(item.product_type)) + ' · ' + escapeHtml(item.release_year || "Year not set") + ' · ' + money(item.price_kes) + '</p></div><span class="career-status-pill">' + (item.is_published ? "Published" : "Draft") + '</span></div><p class="mu">' + escapeHtml((item.genres || []).join(" · ") || "No genres") + (item.episode_count ? ' · ' + escapeHtml(item.episode_count) + ' episodes' : '') + '</p><div class="movie-admin-flags"><span>' + (item.rights_confirmed ? "Rights confirmed" : "Enquiry listing · rights to confirm before sale") + '</span><span>' + (item.rights_confirmed ? "Rights confirmed" : "Rights not confirmed") + '</span></div><button class="b" type="button" data-edit-movie="' + escapeHtml(item.id) + '">Edit listing</button></div></article>';
     }).join("");
     root.innerHTML = '<div class="ch"><div><h1>Movie Shop</h1><p class="mu">' + rows.length + ' listing(s) · Add and edit catalogue entries manually.</p></div><span class="sp"></span><button class="b" id="venus-movie-refresh" type="button">Refresh</button><button class="b p" id="venus-movie-new" type="button">Add listing</button></div>' +
       '<section class="movie-admin-list">' + (cards || '<div class="cd"><p class="mu">No movie or season listings match this search.</p></div>') + '</section>' +
@@ -149,13 +148,9 @@
       const message = root.querySelector("#venus-movie-message");
       const value = (name) => String(form.elements[name]?.value ?? "").trim();
       const isPublished = form.elements.is_published.checked;
-      const isTestOnly = form.elements.is_test_only.checked;
       const rightsConfirmed = form.elements.rights_confirmed.checked;
       const productType = value("product_type");
       const episodeCount = Number(value("episode_count")) || null;
-      if (isPublished && !isTestOnly && !rightsConfirmed) {
-        message.textContent = "Confirm distribution rights before publishing a standard movie or season listing."; return;
-      }
       if (productType === "season" && (!episodeCount || episodeCount < 1)) {
         message.textContent = "Enter the complete season episode count."; return;
       }
@@ -188,7 +183,7 @@
           trailer_url: trailerUrl || null,
           price_kes: Number(value("price_kes")),
           episode_count: productType === "season" ? episodeCount : null,
-          is_published: isPublished, is_test_only: isTestOnly, rights_confirmed: rightsConfirmed,
+          is_published: isPublished, is_test_only: false, rights_confirmed: rightsConfirmed,
         };
         const { error } = await client.from("movie_shop_products").upsert(payload, { onConflict: "slug" });
         if (error) throw error;

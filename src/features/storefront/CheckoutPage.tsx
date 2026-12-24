@@ -304,8 +304,8 @@ function CheckoutForm({
             <h2 className="text-lg font-semibold tracking-tight text-ink">Before you submit</h2>
             <ul className="mt-2 grid gap-1.5 text-sm leading-relaxed text-mut">
               <li>Prices in your basket are indicative. Venus reviews your requirements and sends an approved quotation.</li>
-              <li>Nothing is charged now. Payment is only requested against an approved quotation: 40% deposit, 40% on completion, 20% at handover.</li>
-              <li>You can follow the review, quotation and payments in your workspace.</li>
+              <li>Nothing is charged now. After you approve the written quotation, Venus confirms the payment method and instructions directly with you.</li>
+              <li>Venus follows up by email or phone. If you have an account, you can also review your request in your workspace.</li>
             </ul>
           </div>
           <div className="grid gap-1.5">
@@ -317,7 +317,7 @@ function CheckoutForm({
               aria-describedby={errors.agree ? "checkout-agree-error" : undefined}
               label={
                 <>
-                  I understand that these prices are indicative and that nothing is charged until I pay a milestone on an approved quotation. I
+                  I understand that these prices are indicative and that no payment is taken when I submit this request. Venus will confirm any payment instructions directly after I accept the written quotation. I
                   agree to the Venus{" "}
                   <Link to="/legal/terms" target="_blank" rel="noopener" className="font-semibold text-link underline">
                     Terms &amp; Conditions

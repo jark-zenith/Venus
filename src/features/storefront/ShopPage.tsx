@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { ShopProductCatalogue } from "./ShopProductCatalogue";
 import { Link } from "@/app/router";
 import {
   Alert,
@@ -32,9 +33,8 @@ function movieMeta(listing: MovieListing): string {
 }
 
 /**
- * A read-only Movie Shop card. It deliberately has no purchase control: the
- * /movie-shop page is the only place a purchase can start, and it keeps the
- * rights-confirmation and server-side payment checks.
+ * A read-only Movie Shop preview. Customers use the /movie-shop page to send
+ * an enquiry; no checkout or payment is initiated from this preview.
  */
 function MovieCard({ listing }: { listing: MovieListing }) {
   const meta = movieMeta(listing);
@@ -56,15 +56,12 @@ function MovieCard({ listing }: { listing: MovieListing }) {
       <div className="flex flex-1 flex-col gap-1.5 p-3.5">
         <div className="flex flex-wrap gap-1">
           <Badge>{listing.productType === "season" ? "Season" : "Movie"}</Badge>
-          {listing.isTestOnly ? <Badge tone="warning">Test listing</Badge> : null}
         </div>
         <h3 className="text-sm font-semibold leading-snug text-ink">{listing.title}</h3>
         {meta ? <p className="text-xs text-mut">{meta}</p> : null}
         {listing.genres.length > 0 ? <p className="text-xs text-mut">{listing.genres.slice(0, 3).join(" · ")}</p> : null}
-        <p className="mt-auto pt-2 text-sm font-bold text-ink">{formatKES(listing.priceKes)}</p>
-        <p className="text-xs leading-relaxed text-mut">
-          {listing.purchaseOpen ? "Details and ordering on the Movie Shop page." : "Browse only: purchases are not open for this title."}
-        </p>
+        <p className="mt-auto pt-2 text-sm font-semibold text-ink">Request current price</p>
+        <p className="text-xs leading-relaxed text-mut">Send an enquiry. Venus will confirm availability, rights and next steps directly.</p>
       </div>
     </article>
   );
@@ -128,7 +125,7 @@ export default function ShopPage() {
           <Eyebrow>Shop</Eyebrow>
           <h1 className="mt-3 max-w-3xl text-3xl font-bold tracking-tight text-ink sm:text-[40px] sm:leading-[1.1]">Shop Venus</h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-mut sm:text-[17px]">
-            Order digital services for your business online, or browse the Venus Movie Shop catalogue.
+            Request digital services, browse electronics and send an enquiry about Movie Shop titles. All requests go to the Venus team for direct follow-up.
           </p>
         </Container>
       </section>
@@ -157,8 +154,8 @@ export default function ShopPage() {
             </span>
             <h2 className="mt-5 text-xl font-semibold tracking-tight text-ink">Digital services</h2>
             <p className="mt-2 flex-1 text-sm leading-relaxed text-mut">
-              Websites, apps, online shops, design, automation and marketing. Choose a package, describe what you need, and receive an
-              approved quotation before you pay. Approved work is paid in milestones through Paystack.
+              Websites, apps, online shops, design, automation and marketing. Choose a package, describe what you need, and receive a written
+              quotation. Venus will confirm payment instructions directly after you approve the quote.
             </p>
             {summary ? (
               <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
@@ -191,8 +188,8 @@ export default function ShopPage() {
             </span>
             <h2 className="mt-5 text-xl font-semibold tracking-tight text-ink">Movie Shop</h2>
             <p className="mt-2 flex-1 text-sm leading-relaxed text-mut">
-              Browse movies and complete seasons listed by Venus. Titles stay browse-only until their distribution rights are confirmed, and
-              any purchase takes place on the Movie Shop page with payment verified by Venus.
+              Browse listed titles and send your email address and phone number to request availability. Venus will confirm rights, price and
+              next steps directly. No trial or online payment is required to send an enquiry.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <ButtonLink to="/movie-shop" variant="secondary">
@@ -203,13 +200,15 @@ export default function ShopPage() {
           </Card>
         </div>
 
+        <ShopProductCatalogue />
+
         <section aria-labelledby="movie-preview" className="mt-14">
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 id="movie-preview" className="text-lg font-semibold tracking-tight text-ink">
                 From the Movie Shop
               </h2>
-              <p className="mt-1 text-sm text-mut">Recently listed titles. This preview is for browsing only.</p>
+              <p className="mt-1 text-sm text-mut">Recently listed titles. Send an enquiry for current availability and pricing.</p>
             </div>
             <Link to="/movie-shop" className="text-sm font-semibold text-link hover:underline">
               Visit the Movie Shop

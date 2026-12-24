@@ -54,7 +54,7 @@ function OrderDetails({ data }: { data: LoadedOrder }) {
           <p className="mt-2 text-[15px] leading-relaxed text-mut">
             {cancelled
               ? "This order was cancelled before Venus started work. Nothing was charged."
-              : "Thank you. Venus will review your requirements and post updates to your workspace. Nothing is charged until you receive an approved quotation."}
+              : "Thank you. Venus will review your requirements and follow up using the contact details you provided. No payment is taken when you submit a quotation request."}
           </p>
           <p className="mt-4 flex flex-wrap items-center gap-3">
             <span className="rounded-xl border border-line bg-card px-3 py-1.5 font-mono text-base font-semibold tracking-wide text-ink">

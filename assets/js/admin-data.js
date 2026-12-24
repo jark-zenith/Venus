@@ -12,7 +12,7 @@ const one=a=>Array.isArray(a)?a[0]:a;
 const state=a=>{const s=one(a);return !s?'pending':s.is_suspended?'suspended':s.verification_status==='verified'?'verified':'pending'};
 NAV.splice(NAV.length-1,0,['quotes','📨','Quote requests'],['messages','✉️','Messages'],['team-applications','👥','Team applications'],['verifications','✅','Verifications'],['notifications','🔔','Notifications'],['profile','👤','My profile']);
 $('#nv').innerHTML=NAV.map(n=>`<button class="ni" data-n="${n[0]}"><span>${n[1]}</span><span class="lb">${n[2]}</span></button>`).join('');
-D.quotes={t:'Quote requests',s:['new','contacted','quoted','won','lost'],c:[['date','Received'],['name','Name'],['service','Service'],['budget','Budget'],['contact','Contact'],['status','Status']],r:[]};
+D.quotes={t:'Quote requests',s:['new','contacted','quoted','won','lost'],c:[['date','Received'],['name','Name'],['service','Service'],['package','Package'],['budget','Budget'],['contact','Contact'],['details','Project details'],['status','Status']],r:[]};
 D.teamApplications={t:'Team applications',s:['pending','approved','rejected'],c:[['date','Applied'],['name','Name'],['email','Email'],['status','Status']],r:[]};
 D['team-applications']=D.teamApplications;
 D.contracts.s=['pending','active','completed','disputed','cancelled'];
@@ -47,11 +47,11 @@ async function load(){
   D.freelancers.r=f.data.map((x,i)=>{const p=one(x.freelancer_profiles)||{};return {_i:i,_id:x.id,name:nm(x),skill:(p.skills||[]).join(', ')||p.headline||'—',country:p.location||'—',rate:p.hourly_rate_kes==null?'—':M(p.hourly_rate_kes),status:state(x.account_status)}});
   D.clients.r=cl.data.map((x,i)=>{const p=one(x.client_profiles)||{},s=state(x.account_status);return {_i:i,_id:x.id,name:nm(x),company:p.company_name||'—',industry:p.industry||'—',location:p.location||'—',status:s==='verified'?'active':s}});
   const [q,t,v]=await Promise.all([
-    sb.from('quote_requests').select('id,name,email,phone,service,budget_range,status,created_at').order('created_at',{ascending:false}).limit(500),
+    sb.from('quote_requests').select('id,name,email,phone,company,service,budget_range,status,created_at,details,package_name,package_price_kes,billing_period,timeline').order('created_at',{ascending:false}).limit(500),
     sb.from('venus_team_applications').select('user_id,first_name,last_name,email,status,submitted_at').order('submitted_at',{ascending:false}).limit(500),
     sb.from('freelancer_applications').select('user_id,phone,county,experience_summary,id_document_path,submitted_at,profiles!freelancer_applications_user_id_fkey(first_name,last_name,account_status(verification_status))').order('submitted_at',{ascending:false}).limit(500)]);
   for(const r of [q,t,v])if(r.error)throw r.error;
-  D.quotes.r=q.data.map((x,i)=>({_i:i,_id:x.id,date:String(x.created_at).slice(0,10),name:x.name,service:x.service,budget:x.budget_range||'—',contact:x.email+(x.phone?' · '+x.phone:''),status:x.status}));
+  D.quotes.r=q.data.map((x,i)=>({_i:i,_id:x.id,date:String(x.created_at).slice(0,10),name:x.name,service:x.service,package:x.package_name||'—',budget:x.budget_range||'—',contact:x.email+(x.phone?' · '+x.phone:''),details:String(x.details||'').slice(0,240),status:x.status}));
   D.teamApplications.r=t.data.map((x,i)=>({_i:i,_id:x.user_id,date:String(x.submitted_at).slice(0,10),name:[x.first_name,x.last_name].filter(Boolean).join(' '),email:x.email,status:x.status}));
   D.verifications.r=v.data.map((x,i)=>({_i:i,_id:x.user_id,name:nm(x.profiles),phone:x.phone,county:x.county,experience:String(x.experience_summary).slice(0,80),doc:x.id_document_path,status:one(x.profiles?.account_status)?.verification_status||'pending'}));
   const [notesResult,prefsResult,messagesResult]=await Promise.all([
