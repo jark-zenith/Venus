@@ -82,7 +82,7 @@ export function parseCart(raw: string | null): CartItem[] {
         priceKes: item.priceKes,
         billingCadence: null,
         requirements: item.requirements.slice(0, REQUIREMENTS_MAX),
-        timeline: TIMELINES.includes(item.timeline as Timeline) ? item.timeline : "",
+        timeline: typeof item.timeline === "string" && TIMELINES.includes(item.timeline as Timeline) ? item.timeline as Timeline : "",
       }));
   } catch {
     return EMPTY;
