@@ -256,7 +256,7 @@
 .venus-showcase-backdrop {
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
   pointer-events: none;
   background:
     radial-gradient(ellipse at 12% 18%, rgba(47, 112, 235, .24), transparent 40%),
