@@ -122,6 +122,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus("signed_out");
       return;
     }
+
+    // Never carry a previous account's profile or staff permissions across
+    // an account switch while the new identity is being loaded.
+    if (loadedFor.current !== next.user.id) {
+      loadedFor.current = null;
+      setProfile(null);
+      setAccess(NO_ACCESS);
+      setError(null);
+    }
+
     try {
       const client = await getSupabase();
       const [profileResult, accessResult] = await Promise.all([
@@ -135,6 +145,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loadedFor.current = next.user.id;
       setStatus("signed_in");
     } catch (failure) {
+      // A failed lookup for a newly selected account must fail closed.
+      if (loadedFor.current !== next.user.id) {
+        setProfile(null);
+        setAccess(NO_ACCESS);
+      }
       setError(toUserError(failure).message);
       setStatus("signed_in");
     }
