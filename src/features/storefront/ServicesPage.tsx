@@ -18,7 +18,7 @@ import {
 } from "@/components/ui";
 import { useCart } from "@/lib/cart";
 import { startingPrice, type Service } from "@/lib/catalog";
-import { categoriesOf, groupByCategory, matchesSearch, serviceHref, useCatalogue, useShopProducts } from "./data";
+import { categoriesOf, groupByCategory, matchesSearch, serviceHref, serviceShowcaseImage, useCatalogue, useShopProducts } from "./data";
 import { ShowcaseHero } from "./ShowcaseHero";
 
 type BillingFilter = "all" | "one_time" | "monthly";
@@ -34,34 +34,48 @@ const BILLING_OPTIONS: ReadonlyArray<{ value: BillingFilter; label: string }> = 
 function ServiceCard({ service, inBasket }: { service: Service; inBasket: boolean }) {
   const from = startingPrice(service);
   return (
-    <Card className="flex h-full flex-col p-5 transition-colors hover:border-acc/40 sm:p-6">
-      <div className="flex items-start justify-between gap-3">
-        <ServiceIcon icon={service.icon} />
-        <div className="flex flex-wrap justify-end gap-1.5">
-          <BillingBadge period={service.billingCadence} />
-          {inBasket ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-ok-soft px-2.5 py-0.5 text-xs font-semibold text-ok">
-              <IconCheck size={12} />
-              In your basket
-            </span>
-          ) : null}
-        </div>
+    <Card className="flex h-full flex-col overflow-hidden p-0 transition-all duration-300 hover:-translate-y-1 hover:border-acc/40 hover:shadow-lg">
+      <div className="relative aspect-[16/9] overflow-hidden bg-card">
+        <img
+          src={serviceShowcaseImage(service)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-transparent" />
+        <span className="absolute bottom-3 left-4 text-xs font-semibold uppercase tracking-[0.14em] text-white">
+          {service.category || "Venus digital service"}
+        </span>
       </div>
-      {service.category ? <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-mut">{service.category}</p> : null}
-      <h3 className="mt-1 text-lg font-semibold tracking-tight text-ink">{service.title}</h3>
-      <p className="mt-2 flex-1 text-sm leading-relaxed text-mut">{service.description}</p>
-      {service.packages.length > 0 ? (
-        <p className="mt-4 text-xs text-mut">
-          <span className="font-semibold text-ink">{service.packages.length === 1 ? "1 package" : `${service.packages.length} packages`}:</span>{" "}
-          {service.packages.map((pkg) => pkg.name).join(" · ")}
-        </p>
-      ) : null}
-      <div className="mt-5 flex flex-wrap items-end justify-between gap-3 border-t border-line pt-4">
-        <PriceTag amount={from} period={service.billingCadence} from={service.packages.length > 1} size="sm" />
-        <ButtonLink to={serviceHref(service.key)} size="sm" variant="secondary">
-          View packages<span className="sr-only">: {service.title}</span>
-          <IconArrowRight size={16} />
-        </ButtonLink>
+      <div className="flex flex-1 flex-col p-5 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <ServiceIcon icon={service.icon} />
+          <div className="flex flex-wrap justify-end gap-1.5">
+            <BillingBadge period={service.billingCadence} />
+            {inBasket ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-ok-soft px-2.5 py-0.5 text-xs font-semibold text-ok">
+                <IconCheck size={12} />
+                In your basket
+              </span>
+            ) : null}
+          </div>
+        </div>
+        <h3 className="mt-4 text-lg font-semibold tracking-tight text-ink">{service.title}</h3>
+        <p className="mt-2 flex-1 text-sm leading-relaxed text-mut">{service.description}</p>
+        {service.packages.length > 0 ? (
+          <p className="mt-4 text-xs text-mut">
+            <span className="font-semibold text-ink">{service.packages.length === 1 ? "1 package" : `${service.packages.length} packages`}:</span>{" "}
+            {service.packages.map((pkg) => pkg.name).join(" · ")}
+          </p>
+        ) : null}
+        <div className="mt-5 flex flex-wrap items-end justify-between gap-3 border-t border-line pt-4">
+          <PriceTag amount={from} period={service.billingCadence} from={service.packages.length > 1} size="sm" />
+          <ButtonLink to={serviceHref(service.key)} size="sm" variant="secondary">
+            View packages<span className="sr-only">: {service.title}</span>
+            <IconArrowRight size={16} />
+          </ButtonLink>
+        </div>
       </div>
     </Card>
   );

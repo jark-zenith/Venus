@@ -41,6 +41,49 @@ export interface ShopProduct {
   availabilityNote: string;
 }
 
+
+const PRODUCT_CATEGORY_IMAGES: Record<string, string> = {
+  Phones: "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg",
+  Laptops: "https://firsttekonline.com/wp-content/uploads/2024/08/1-36.webp",
+  "Desktop PCs": "https://images.harlander.com/artikel/1000x1000/hp-prodesk-400-g7-sff-mit-optischem-laufwerk-1.jpg",
+  Tablets: "https://media.suara.com/pictures/1600x840/2023/12/01/52293-rekomendasi-tablet-murah.jpg",
+  Monitors: "https://i5.walmartimages.com/asr/d8ccaeb5-21b2-4bb2-89aa-2ddf72c849fa.bc2ff0bcc7bdb1096f64dbcd56f71688.jpeg",
+  "Printers & Office": "https://www.tusze-tonery-warszawa.pl/images/Mojeobrazywgrane/drukarki-Photoroom.png",
+  Networking: "https://www.ihelpu.tech/web/image/1816-b1a273e9/servers.png",
+  "Computer Accessories": "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg",
+  Storage: "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg",
+  "Power & Charging": "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg",
+  Audio: "https://cdn-img.oraimo.com/fit-in/600x600/EG/product/2024/02/29/OEB-E105D-680-1.jpg",
+  "TVs & Home Entertainment": "https://specials-images.forbesimg.com/imageserve/68e3e511b7748608b65f4853/960x0.jpg",
+  Gaming: "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg",
+  "Smart Watches": "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg",
+  "CCTV & Security": "https://www.ihelpu.tech/web/image/1816-b1a273e9/servers.png",
+};
+
+function productImageFor(row: { title: string; category: string; image_url: string | null }): string {
+  if (typeof row.image_url === "string" && /^https?:\/\//i.test(row.image_url)) return row.image_url;
+  const title = row.title.toLowerCase();
+  if (title.includes("galaxy a16")) return "https://mosmosbusiness.com/storage/gallery/images/1767215511Samsung-Galaxy-A16-4G.jpg";
+  if (title.includes("redmi note 14")) return "https://gomagcdn.ro/domains2/anze.ro/files/product/original/telefon-mobil-xiaomi-redmi-note-14-8gb-ram-256gb-midnight-black-491075.jpg";
+  if (title.includes("spark 30")) return "https://newtech.ke/wp-content/uploads/2024/10/Copy-of-2-19.png";
+  if (title.includes("prodesk 400 g7")) return "https://images.harlander.com/artikel/1000x1000/hp-prodesk-400-g7-sff-mit-optischem-laufwerk-1.jpg";
+  if (title.includes("freepods 4")) return "https://cdn-img.oraimo.com/fit-in/600x600/EG/product/2024/02/29/OEB-E105D-680-1.jpg";
+  return PRODUCT_CATEGORY_IMAGES[row.category] ?? "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg";
+}
+
+export function serviceShowcaseImage(service: Pick<Service, "title" | "category">): string {
+  const title = service.title.toLowerCase();
+  if (/mobile app/.test(title)) return "https://techver.se/services/Mobile_Application_Development/1.jpg";
+  if (/e-commerce|ecommerce|payment/.test(title)) return "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg";
+  if (/ui\\/ux|user experience|interface/.test(title)) return "https://techver.se/services/Mobile_Application_Development/1.jpg";
+  if (/brand|logo/.test(title)) return "https://resources.easystore.co/website/images/industry/XAUc7276GnkIsktFnOhAz05XRgutbQS6QjR6wLyH.jpg";
+  if (/marketing|seo/.test(title)) return "https://www.hubsterdam.com/hubfs/AI-Generated%20Media/Images/Modern%20Workspace%20with%20Digital%20Devices%20and%20Analytics%20Display-1.png";
+  if (/cloud|devops|cybersecurity|security|network|it support/.test(title)) return "https://www.ihelpu.tech/web/image/1816-b1a273e9/servers.png";
+  if (/ai|chatbot|automation/.test(title)) return "https://cdn.prod.website-files.com/639afcf2937733fbc94acc76/6678f125b436624c779d36d3_0_skiY2cZvvaQ91Nay.png";
+  if (/dashboard|web app/.test(title)) return "https://www.hubsterdam.com/hubfs/AI-Generated%20Media/Images/Modern%20Workspace%20with%20Digital%20Devices%20and%20Analytics%20Display-1.png";
+  return "https://cdn.prod.website-files.com/639afcf2937733fbc94acc76/6678f125b436624c779d36d3_0_skiY2cZvvaQ91Nay.png";
+}
+
 export async function fetchShopProducts(limit = 60): Promise<ShopProduct[]> {
   const client = await getSupabase();
   const { data, error } = await client
@@ -60,7 +103,7 @@ export async function fetchShopProducts(limit = 60): Promise<ShopProduct[]> {
     description: String(row.description ?? ""),
     specifications: Array.isArray(row.specifications) ? row.specifications.filter((value): value is string => typeof value === "string") : [],
     condition: row.condition === "new" || row.condition === "refurbished" || row.condition === "used" ? row.condition : "confirm",
-    imageUrl: typeof row.image_url === "string" ? row.image_url : null,
+    imageUrl: productImageFor(row),
     priceKes: typeof row.venus_price_kes === "number" ? row.venus_price_kes : null,
     availabilityNote: String(row.availability_note ?? "Availability is confirmed with the supplier after you request a quotation."),
   }));
