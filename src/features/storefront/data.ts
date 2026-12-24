@@ -48,8 +48,8 @@ const PRODUCT_CATEGORY_IMAGES: Record<string, string> = {
   "Desktop PCs": "https://images.harlander.com/artikel/1000x1000/hp-prodesk-400-g7-sff-mit-optischem-laufwerk-1.jpg",
   Tablets: "https://media.suara.com/pictures/1600x840/2023/12/01/52293-rekomendasi-tablet-murah.jpg",
   Monitors: "https://i5.walmartimages.com/asr/d8ccaeb5-21b2-4bb2-89aa-2ddf72c849fa.bc2ff0bcc7bdb1096f64dbcd56f71688.jpeg",
-  "Printers & Office": "https://www.tusze-tonery-warszawa.pl/images/Mojeobrazywgrane/drukarki-Photoroom.png",
-  Networking: "https://www.ihelpu.tech/web/image/1816-b1a273e9/servers.png",
+  "Printers & Office": "https://www.epson.com.tr/_next/image?q=75&url=https%3A%2F%2Fcdn.pdx.stibosystems.com%2Fsubmitted%2Fassets%2F73fc40d2-58cf-334d-a8ab-be4ebec69b2e%2Ff6076b0a-79fb-594f-9bb5-d57e27c80ee9%2Ff6076b0a-79fb-594f-9bb5-d57e27c80ee9_m_jpg_1.jpg%3Fv%3D1762979357330&w=3840",
+  Networking: "https://m.media-amazon.com/images/I/41Ms0-19o6L._SL500_.jpg",
   "Computer Accessories": "https://www.wootware.co.za/media/catalog/product/cache/1/image/9df78eab33525d08d6e5fb8d27136e95/7/1/71nksvjmjnl._sl1500_.jpg",
   Storage: "https://media-cdn.bnn.in.th/476325/wd-hdd-ext-1tb-element-usb-30-black-----02-square_medium.jpg",
   "Power & Charging": "https://files.sophie.co.ke/2023/12/oraimo_Traveler_4_20000mAh_2.1A_Triple_Ports_Fast_Charging_LED_Power_Bank-Black_Main_Images3_9472.jpg",
@@ -66,6 +66,12 @@ function productImageFor(row: { title: string; category: string; image_url: stri
   if (title.includes("galaxy a16")) return "https://mosmosbusiness.com/storage/gallery/images/1767215511Samsung-Galaxy-A16-4G.jpg";
   if (title.includes("redmi note 14")) return "https://gomagcdn.ro/domains2/anze.ro/files/product/original/telefon-mobil-xiaomi-redmi-note-14-8gb-ram-256gb-midnight-black-491075.jpg";
   if (title.includes("spark 30")) return "https://newtech.ke/wp-content/uploads/2024/10/Copy-of-2-19.png";
+  if (title.includes("latitude 5420")) return "https://cdn.webshopapp.com/shops/271236/files/438632477/image.jpg";
+  if (title.includes("ecotank l3250")) return "https://www.epson.com.tr/_next/image?q=75&url=https%3A%2F%2Fcdn.pdx.stibosystems.com%2Fsubmitted%2Fassets%2F73fc40d2-58cf-334d-a8ab-be4ebec69b2e%2Ff6076b0a-79fb-594f-9bb5-d57e27c80ee9%2Ff6076b0a-79fb-594f-9bb5-d57e27c80ee9_m_jpg_1.jpg%3Fv%3D1762979357330&w=3840";
+  if (title.includes("archer c6")) return "https://m.media-amazon.com/images/I/41Ms0-19o6L._SL500_.jpg";
+  if (title.includes("wh-ch520")) return "https://askdirect.co.uk/cdn/shop/files/English_Product_WH-CH520N_2000x2000_Infographic.png?v=1743938107";
+  if (title.includes("jbl flip 6")) return "https://msldigital.com.my/storage/2023/05/a6e94a0da9f8abe4984673b88aba3885.jpeg";
+  if (title.includes("galaxy watch 6")) return "https://store.gorecell.ca/cdn/shop/files/f1bf31de0e1b4a6887b9c05070d49f74_1.jpg?v=1727709115";
   if (title.includes("prodesk 400 g7")) return "https://images.harlander.com/artikel/1000x1000/hp-prodesk-400-g7-sff-mit-optischem-laufwerk-1.jpg";
   if (title.includes("mk270") || title.includes("m185")) return "https://www.wootware.co.za/media/catalog/product/cache/1/image/9df78eab33525d08d6e5fb8d27136e95/7/1/71nksvjmjnl._sl1500_.jpg";
   if (title.includes("wd elements") || title.includes("seagate") || title.includes("external hard drive")) return "https://media-cdn.bnn.in.th/476325/wd-hdd-ext-1tb-element-usb-30-black-----02-square_medium.jpg";
