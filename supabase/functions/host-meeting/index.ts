@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+import { hasAal2 } from "../_shared/jwt-aal.js";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -327,6 +328,9 @@ Deno.serve(async (req) => {
     // Venus admin moderation: owners, or staff granted "meetings.manage".
     // The caller does not need to be in the meeting. Every action is audited.
     if (action === "admin-end" || action === "admin-remove") {
+      if (!hasAal2(req)) {
+        return response({ error: "Complete multi-factor authentication before administrative meeting actions." }, 403);
+      }
       const { data: access, error: accessError } = await userClient.rpc("my_staff_access");
       if (accessError) throw accessError;
       const allowed = access?.is_owner === true || (Array.isArray(access?.permissions) && access.permissions.includes("meetings.manage"));

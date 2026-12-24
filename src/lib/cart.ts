@@ -16,7 +16,7 @@ export interface CartItem {
   serviceIcon: string;
   packageName: string | null;
   priceKes: number | null;
-  billingPeriod: BillingPeriod;
+  billingCadence: BillingPeriod | null;
   requirements: string;
   timeline: Timeline | "";
 }
@@ -26,12 +26,18 @@ export const REQUIREMENTS_MIN = 20;
 export const REQUIREMENTS_MAX = 3500;
 export const TIMELINES: Timeline[] = ["asap", "1-month", "1-3-months", "flexible"];
 
-const STORAGE_KEY = "venus_request_basket_v1";
+const STORAGE_KEY = "venus_request_basket_v3";
+const LEGACY_STORAGE_KEY = "venus_request_basket_v2";
 const EMPTY: CartItem[] = [];
 const listeners = new Set<() => void>();
 let cache: CartItem[] | null = null;
 
-function isCartItem(value: unknown): value is CartItem {
+type StoredCartItem = Omit<CartItem, "billingCadence" | "serviceIcon" | "timeline"> & {
+  serviceIcon?: string;
+  timeline?: Timeline | "";
+};
+
+function isStoredCartItem(value: unknown): value is StoredCartItem {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   return (
@@ -41,9 +47,22 @@ function isCartItem(value: unknown): value is CartItem {
     typeof item.serviceTitle === "string" &&
     (item.packageName === null || typeof item.packageName === "string") &&
     (item.priceKes === null || typeof item.priceKes === "number") &&
-    (item.billingPeriod === "one_time" || item.billingPeriod === "monthly") &&
     typeof item.requirements === "string"
   );
+}
+
+/** Persist only request details. Billing cadence is re-derived from the live catalogue. */
+export function serializeCart(items: readonly CartItem[]): string {
+  return JSON.stringify(items.map((item) => ({
+    id: item.id,
+    serviceKey: item.serviceKey,
+    serviceTitle: item.serviceTitle,
+    serviceIcon: item.serviceIcon,
+    packageName: item.packageName,
+    priceKes: item.priceKes,
+    requirements: item.requirements,
+    timeline: item.timeline,
+  })));
 }
 
 export function parseCart(raw: string | null): CartItem[] {
@@ -52,13 +71,18 @@ export function parseCart(raw: string | null): CartItem[] {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return EMPTY;
     return parsed
-      .filter(isCartItem)
+      .filter(isStoredCartItem)
       .slice(0, CART_LIMIT)
       .map((item) => ({
-        ...item,
+        id: item.id,
+        serviceKey: item.serviceKey,
+        serviceTitle: item.serviceTitle,
         serviceIcon: typeof item.serviceIcon === "string" ? item.serviceIcon : "",
-        timeline: TIMELINES.includes(item.timeline as Timeline) ? item.timeline : "",
+        packageName: item.packageName,
+        priceKes: item.priceKes,
+        billingCadence: null,
         requirements: item.requirements.slice(0, REQUIREMENTS_MAX),
+        timeline: typeof item.timeline === "string" && TIMELINES.includes(item.timeline as Timeline) ? item.timeline as Timeline : "",
       }));
   } catch {
     return EMPTY;
@@ -67,7 +91,22 @@ export function parseCart(raw: string | null): CartItem[] {
 
 function readStorage(): CartItem[] {
   try {
-    return parseCart(window.localStorage.getItem(STORAGE_KEY));
+    const current = window.localStorage.getItem(STORAGE_KEY);
+    const legacy = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (current !== null) {
+      if (legacy !== null) window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+      return parseCart(current);
+    }
+    const migrated = parseCart(legacy);
+    if (legacy !== null) {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, serializeCart(migrated));
+        window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+      } catch {
+        // Keep the migrated basket in memory if browser storage is unavailable.
+      }
+    }
+    return migrated;
   } catch {
     return EMPTY;
   }
@@ -76,7 +115,8 @@ function readStorage(): CartItem[] {
 function write(items: CartItem[]): void {
   cache = items;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    window.localStorage.setItem(STORAGE_KEY, serializeCart(items));
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
   } catch {
     // The basket still works for this page view when storage is unavailable.
   }
@@ -91,7 +131,7 @@ export function getCart(): CartItem[] {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {
-    if (event.key !== STORAGE_KEY) return;
+    if (event.key !== STORAGE_KEY && event.key !== LEGACY_STORAGE_KEY) return;
     cache = readStorage();
     listener();
   };
@@ -162,8 +202,8 @@ export function cartTotals(items: readonly CartItem[]): CartTotals {
   return items.reduce<CartTotals>(
     (totals, item) => ({
       count: totals.count + 1,
-      oneTimeKes: totals.oneTimeKes + (item.billingPeriod === "one_time" ? item.priceKes ?? 0 : 0),
-      monthlyKes: totals.monthlyKes + (item.billingPeriod === "monthly" ? item.priceKes ?? 0 : 0),
+      oneTimeKes: totals.oneTimeKes + (item.billingCadence === "one_time" ? item.priceKes ?? 0 : 0),
+      monthlyKes: totals.monthlyKes + (item.billingCadence === "monthly" ? item.priceKes ?? 0 : 0),
     }),
     { count: 0, oneTimeKes: 0, monthlyKes: 0 },
   );
@@ -198,7 +238,7 @@ export interface CatalogueEntry {
   key: string;
   title: string;
   icon: string;
-  billingPeriod: BillingPeriod;
+  billingCadence: BillingPeriod;
   packages: ReadonlyArray<{ name: string; priceKes: number }>;
 }
 
@@ -226,14 +266,14 @@ export function findCartIssues(items: readonly CartItem[], catalogue: readonly C
 }
 
 /**
- * Refresh the stored title, icon, billing period and indicative price of each
+ * Refresh the stored title, icon, billing cadence and indicative price of each
  * item from the live catalogue so totals stay current. Prices are still only
  * indicative: the database snapshots them again when the order is submitted.
  */
-export function refreshCartSnapshots(catalogue: readonly CatalogueEntry[]): void {
+/** Derive billing cadence and current indicative prices from the live catalogue. */
+export function refreshCartItems(items: readonly CartItem[], catalogue: readonly CatalogueEntry[]): CartItem[] {
   const byKey = new Map(catalogue.map((entry) => [entry.key, entry]));
-  let changed = false;
-  const next = getCart().map((item) => {
+  return items.map((item) => {
     const entry = byKey.get(item.serviceKey);
     if (!entry) return item;
     let packageName = item.packageName;
@@ -248,14 +288,25 @@ export function refreshCartSnapshots(catalogue: readonly CatalogueEntry[]): void
     if (
       item.serviceTitle === entry.title &&
       item.serviceIcon === entry.icon &&
-      item.billingPeriod === entry.billingPeriod &&
+      item.billingCadence === entry.billingCadence &&
       item.packageName === packageName &&
       item.priceKes === priceKes
     ) {
       return item;
     }
-    changed = true;
-    return { ...item, serviceTitle: entry.title, serviceIcon: entry.icon, billingPeriod: entry.billingPeriod, packageName, priceKes };
+    return {
+      ...item,
+      serviceTitle: entry.title,
+      serviceIcon: entry.icon,
+      billingCadence: entry.billingCadence,
+      packageName,
+      priceKes,
+    };
   });
-  if (changed) write(next);
+}
+
+export function refreshCartSnapshots(catalogue: readonly CatalogueEntry[]): void {
+  const current = getCart();
+  const next = refreshCartItems(current, catalogue);
+  if (next.some((item, index) => item !== current[index])) write(next);
 }

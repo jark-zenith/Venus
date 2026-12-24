@@ -81,7 +81,7 @@ function toDraft(service: Service | null, nextSort: number): Draft {
     description: service.description,
     category: service.category,
     icon: service.icon,
-    billing: service.billingPeriod,
+    billing: service.billingCadence,
     sortOrder: String(service.sortOrder),
     active: service.isActive,
     packages: service.packages.map((item) => ({ name: item.name, price: String(item.priceKes), description: item.description })),
@@ -205,7 +205,7 @@ function Catalogue() {
                       </div>
                       <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
                         {service.isActive ? <Badge tone="success">On sale</Badge> : <Badge>Hidden</Badge>}
-                        {service.billingPeriod === "monthly" ? <Badge tone="accent">Monthly</Badge> : null}
+                        {service.billingCadence === "monthly" ? <Badge tone="accent">Monthly</Badge> : null}
                       </div>
                     </div>
                     <p className="text-sm leading-relaxed text-mut">{service.description}</p>
@@ -214,7 +214,7 @@ function Catalogue() {
                         {service.packages.map((item) => (
                           <li key={item.name} className="rounded-xl border border-line px-3 py-2">
                             <p className="text-xs text-mut">{item.name}</p>
-                            <p className="text-sm font-semibold text-ink">{formatPrice(item.priceKes, service.billingPeriod)}</p>
+                            <p className="text-sm font-semibold text-ink">{formatPrice(item.priceKes, service.billingCadence)}</p>
                           </li>
                         ))}
                       </ul>

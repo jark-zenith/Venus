@@ -16,7 +16,7 @@ function makeItems(services: Service[], products: ShopProduct[]): ShowcaseItem[]
       id: `service:${service.key}`, kind: "service" as const, title: service.title,
       category: service.category || "Digital services", description: service.description,
       icon: service.icon, href: `/pages/digital-solutions?service=${encodeURIComponent(service.key)}#quote`,
-      price: startingPrice(service), period: service.billingPeriod,
+      price: startingPrice(service), period: service.billingCadence,
     })),
     ...products.map((product) => ({
       id: `product:${product.id}`, kind: "product" as const, title: product.title,

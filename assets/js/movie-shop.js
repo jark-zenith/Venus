@@ -65,7 +65,7 @@
     catalog.innerHTML = '<p class="movie-shop-loading">Loading the Movie Shop catalogue…</p>';
     const { data, error } = await client.from("movie_shop_products")
       .select("id,slug,title,product_type,release_year,synopsis,genres,runtime_minutes,age_rating,poster_path,trailer_url,episode_count")
-      .eq("is_published", true).order("created_at", { ascending: false });
+      .eq("is_published", true).eq("is_test_only", false).order("created_at", { ascending: false });
     if (error) {
       catalog.innerHTML = '<p class="movie-shop-empty">The catalogue could not load. Please refresh the page in a moment.</p>';
       showNotice("Movie Shop is temporarily unable to load its catalogue.", "error");
@@ -90,7 +90,7 @@
   let productsCache = [];
   async function loadProducts() {
     if (productsCache.length) return productsCache;
-    const { data, error } = await client.from("movie_shop_products").select("id,title,product_type,is_published").eq("is_published", true);
+    const { data, error } = await client.from("movie_shop_products").select("id,title,product_type,is_published").eq("is_published", true).eq("is_test_only", false);
     if (error) throw error;
     productsCache = data || [];
     return productsCache;
