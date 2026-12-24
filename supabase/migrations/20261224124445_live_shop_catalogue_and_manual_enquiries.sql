@@ -105,6 +105,11 @@ create policy "Admins read movie shop enquiries" on public.movie_shop_enquiries 
 drop policy if exists "Admins update movie shop enquiries" on public.movie_shop_enquiries;
 create policy "Admins update movie shop enquiries" on public.movie_shop_enquiries for update to authenticated using ((select private.is_admin())) with check ((select private.is_admin()));
 
+revoke all on table public.shop_products from anon, authenticated, service_role;
+revoke all on table public.shop_product_price_sources from anon, authenticated, service_role;
+revoke all on table public.shop_product_enquiries from anon, authenticated, service_role;
+revoke all on table public.movie_shop_enquiries from anon, authenticated, service_role;
+
 grant select on public.shop_products to anon, authenticated;
 grant select, insert, update, delete on public.shop_products to authenticated;
 grant select, insert, update, delete on public.shop_product_price_sources to authenticated;
@@ -114,7 +119,7 @@ grant insert on public.movie_shop_enquiries to anon, authenticated;
 grant select, update on public.movie_shop_enquiries to authenticated;
 
 create or replace function public.admin_save_shop_product(p_product jsonb, p_sources jsonb)
-returns jsonb language plpgsql security definer set search_path to ''
+returns jsonb language plpgsql security invoker set search_path to ''
 as $function$
 declare
   v_id uuid;
@@ -126,7 +131,7 @@ declare
   v_average numeric;
   v_venus_price integer;
 begin
-  if not (select private.is_admin()) then raise exception 'Administrator access is required.' using errcode = '42501'; end if;
+  if (select auth.uid()) is null or not (select private.is_admin()) then raise exception 'Administrator access is required.' using errcode = '42501'; end if;
   if jsonb_typeof(p_product) <> 'object' or jsonb_typeof(p_sources) <> 'array' then raise exception 'Invalid product data.' using errcode = '22023'; end if;
   if v_slug !~ '^[a-z0-9]+(?:-[a-z0-9]+)*$' or char_length(v_slug) > 100 then raise exception 'Use a lowercase product slug with letters, numbers and hyphens.' using errcode = '22023'; end if;
   if char_length(v_title) not between 2 and 160 or char_length(v_category) not between 2 and 80 then raise exception 'Enter a product title and category.' using errcode = '22023'; end if;
@@ -176,7 +181,7 @@ begin
   return jsonb_build_object('product_id',v_id,'source_count',v_source_count,'market_average_kes',v_average,'venus_price_kes',v_venus_price,'delivery_policy','quoted_separately');
 end;
 $function$;
-revoke all on function public.admin_save_shop_product(jsonb,jsonb) from public;
+revoke all on function public.admin_save_shop_product(jsonb,jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.admin_save_shop_product(jsonb,jsonb) to authenticated;
 
 insert into public.shop_products (slug,title,category,brand,model,description,specifications,condition,availability_note,sort_order,is_published)
