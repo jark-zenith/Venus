@@ -26,6 +26,50 @@ export function useCatalogue() {
   return useAsync(loadCatalogue, []);
 }
 
+export interface ShopProduct {
+  id: string;
+  slug: string;
+  title: string;
+  category: string;
+  brand: string | null;
+  model: string | null;
+  description: string;
+  specifications: string[];
+  condition: "new" | "refurbished" | "used" | "confirm";
+  imageUrl: string | null;
+  priceKes: number | null;
+  availabilityNote: string;
+}
+
+export async function fetchShopProducts(limit = 60): Promise<ShopProduct[]> {
+  const client = await getSupabase();
+  const { data, error } = await client
+    .from("shop_products")
+    .select("id,slug,title,category,brand,model,description,specifications,condition,image_url,venus_price_kes,availability_note")
+    .eq("is_published", true)
+    .order("sort_order", { ascending: true })
+    .limit(limit);
+  if (error) throw toUserError(error, "The Venus electronics catalogue could not be loaded.");
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    slug: String(row.slug),
+    title: String(row.title),
+    category: String(row.category),
+    brand: typeof row.brand === "string" ? row.brand : null,
+    model: typeof row.model === "string" ? row.model : null,
+    description: String(row.description ?? ""),
+    specifications: Array.isArray(row.specifications) ? row.specifications.filter((value): value is string => typeof value === "string") : [],
+    condition: row.condition === "new" || row.condition === "refurbished" || row.condition === "used" ? row.condition : "confirm",
+    imageUrl: typeof row.image_url === "string" ? row.image_url : null,
+    priceKes: typeof row.venus_price_kes === "number" ? row.venus_price_kes : null,
+    availabilityNote: String(row.availability_note ?? "Availability is confirmed with the supplier after you request a quotation."),
+  }));
+}
+
+export function useShopProducts() {
+  return useAsync(fetchShopProducts, []);
+}
+
 export interface ServiceGroup {
   category: string | null;
   services: Service[];
@@ -126,9 +170,6 @@ export interface MovieListing {
   runtimeMinutes: number | null;
   episodeCount: number | null;
   priceKes: number;
-  isTestOnly: boolean;
-  /** Same rule the Movie Shop page uses before it shows any checkout control. */
-  purchaseOpen: boolean;
   posterUrl: string | null;
 }
 
@@ -136,7 +177,7 @@ export async function fetchMoviePreview(limit = 6): Promise<{ listings: MovieLis
   const client = await getSupabase();
   const { data, error, count } = await client
     .from("movie_shop_products")
-    .select("id,title,product_type,release_year,genres,age_rating,runtime_minutes,episode_count,price_kes,is_test_only,rights_confirmed,poster_path", {
+    .select("id,title,product_type,release_year,genres,age_rating,runtime_minutes,episode_count,price_kes,poster_path", {
       count: "exact",
     })
     .eq("is_published", true)
@@ -156,8 +197,6 @@ export async function fetchMoviePreview(limit = 6): Promise<{ listings: MovieLis
       runtimeMinutes: typeof value.runtime_minutes === "number" ? value.runtime_minutes : null,
       episodeCount: typeof value.episode_count === "number" ? value.episode_count : null,
       priceKes: Number(value.price_kes ?? 0),
-      isTestOnly: value.is_test_only === true,
-      purchaseOpen: value.rights_confirmed === true && value.is_test_only !== true,
       posterUrl: posterPath ? client.storage.from("movie-posters").getPublicUrl(posterPath).data.publicUrl : null,
     } satisfies MovieListing;
   });

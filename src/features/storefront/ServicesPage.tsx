@@ -20,7 +20,8 @@ import {
 } from "@/components/ui";
 import { useCart } from "@/lib/cart";
 import { startingPrice, type Service } from "@/lib/catalog";
-import { categoriesOf, groupByCategory, matchesSearch, serviceHref, useCatalogue } from "./data";
+import { categoriesOf, groupByCategory, matchesSearch, serviceHref, useCatalogue, useShopProducts } from "./data";
+import { ShowcaseHero } from "./ShowcaseHero";
 
 type BillingFilter = "all" | "one_time" | "monthly";
 
@@ -30,12 +31,7 @@ const BILLING_OPTIONS: ReadonlyArray<{ value: BillingFilter; label: string }> = 
   { value: "monthly", label: "Monthly" },
 ];
 
-const FACTS = [
-  "Indicative prices in Kenyan shillings",
-  "An approved quotation before any payment",
-  "40/40/20 milestone payments through Paystack",
-  "Progress, payments and receipts in your workspace",
-];
+
 
 function ServiceCard({ service, inBasket }: { service: Service; inBasket: boolean }) {
   const from = startingPrice(service);
@@ -86,6 +82,7 @@ function CatalogueSkeleton() {
 export default function ServicesPage() {
   const { params } = useRouter();
   const { data: services, error, loading, reload } = useCatalogue();
+  const { data: products } = useShopProducts();
   const basket = useCart();
   const [query, setQuery] = useState(() => params.get("q") ?? "");
   const [category, setCategory] = useState(() => params.get("category") ?? "all");
@@ -119,37 +116,7 @@ export default function ServicesPage() {
 
   return (
     <>
-      <section className="venus-storefront-hero border-b border-line">
-        <Container className="py-12 sm:py-16">
-          <Eyebrow>Venus Digital Solutions</Eyebrow>
-          <h1 className="mt-3 max-w-3xl text-3xl font-bold tracking-tight text-ink sm:text-[40px] sm:leading-[1.1]">
-            Digital services, priced in the open
-          </h1>
-          <p className="mt-4 max-w-2xl text-base leading-relaxed text-mut sm:text-[17px]">
-            Choose a service and package, describe what you need, and Venus reviews your requirements before sending an approved
-            quotation. You pay nothing until then.
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <ButtonLink to="/services/compare" variant="secondary">
-              Compare packages
-            </ButtonLink>
-            {basket.length > 0 ? (
-              <ButtonLink to="/cart">
-                <IconCart size={18} />
-                View basket ({basket.length})
-              </ButtonLink>
-            ) : null}
-          </div>
-          <ul className="mt-8 grid gap-3 text-sm text-ink sm:grid-cols-2 lg:grid-cols-4">
-            {FACTS.map((fact) => (
-              <li key={fact} className="flex items-start gap-2">
-                <IconCheck size={18} className="mt-0.5 shrink-0 text-ok" />
-                <span>{fact}</span>
-              </li>
-            ))}
-          </ul>
-        </Container>
-      </section>
+      <ShowcaseHero services={services ?? []} products={products ?? []} />
 
       <Container className="py-10 sm:py-12">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">

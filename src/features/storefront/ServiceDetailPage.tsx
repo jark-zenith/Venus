@@ -236,7 +236,7 @@ function ServiceDetail({ service, others, initialPackage }: { service: Service; 
             <h2 id="process-heading" className="text-xl font-semibold tracking-tight text-ink">
               What happens after you submit
             </h2>
-            <p className="mt-1 text-sm text-mut">You can follow every step in your Venus workspace.</p>
+            <p className="mt-1 text-sm text-mut">Venus will follow up by email or phone and confirm the next steps directly with you.</p>
             <OrderProcess compact className="mt-6 sm:grid-cols-2" current={0} />
           </section>
         </div>
@@ -357,6 +357,9 @@ function ServiceDetail({ service, others, initialPackage }: { service: Service; 
                 <IconCart size={18} />
                 Add to basket
               </Button>
+              <ButtonLink to={`/pages/digital-solutions?service=${encodeURIComponent(service.key)}#quote`} variant="secondary">
+                Request a quote without an account
+              </ButtonLink>
               <p className="text-xs leading-relaxed text-mut">
                 You review everything before submitting. Venus then sends an approved quotation; payment is only ever requested against
                 that quotation.
