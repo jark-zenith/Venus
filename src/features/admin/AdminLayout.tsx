@@ -1,12 +1,105 @@
-import type { ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { AppShell, type ShellNavSection } from "@/components/layout/AppShell";
 import { Logo } from "@/components/layout/Logo";
-import { Alert, Button, ButtonLink, Card, IconExternal, IconLogout, IconShield } from "@/components/ui";
+import { Alert, Button, ButtonLink, Card, Field, IconExternal, IconLogout, IconShield, Input } from "@/components/ui";
 import { Link, useRouter } from "@/app/router";
 import { displayName, useAuth } from "@/lib/auth";
+import { getSupabase } from "@/lib/supabase";
 import { legacyConsoleUrl } from "@/lib/admin-api";
 import { cn } from "@/lib/utils";
 import { DASHBOARDS, dashboardForPath, dashboardHome, visibleItems, type AccessContext } from "./nav";
+
+function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Promise<void> }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const client = await getSupabase();
+      // Supabase Auth verifies the password and replaces the current browser
+      // session if the operator is switching from a customer account.
+      const { data, error: authError } = await client.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (authError || !data.user || !data.session) {
+        throw new Error("The account email or password could not be verified.");
+      }
+      setPassword("");
+      await onVerified(data.user.id);
+    } catch {
+      setError("We could not verify those credentials. Check the staff account email and password, then try again.");
+      setPassword("");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="grid min-h-screen place-items-center bg-bg px-4 py-10">
+      <Card className="w-full max-w-lg p-6 sm:p-8">
+        <Logo />
+        <div className="mt-6 grid size-12 place-items-center rounded-full bg-card text-mut">
+          <IconShield size={22} />
+        </div>
+        <h1 className="mt-4 text-2xl font-bold tracking-tight text-ink">Verify your Venus admin account</h1>
+        <p className="mt-2 text-[15px] leading-relaxed text-mut">
+          Enter the email and password for your Venus owner or staff account. This check is required whenever you enter the admin area.
+          If you are signed in with a customer account, Venus will switch to the staff account after successful verification.
+        </p>
+        {error ? (
+          <Alert tone="danger" className="mt-4">
+            {error}
+          </Alert>
+        ) : null}
+        <form onSubmit={submit} className="mt-6 grid gap-4" noValidate>
+          <Field label="Staff account email">
+            {({ id, describedBy }) => (
+              <Input
+                id={id}
+                type="email"
+                autoComplete="username"
+                inputMode="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                aria-describedby={describedBy}
+                required
+              />
+            )}
+          </Field>
+          <Field label="Password">
+            {({ id, describedBy }) => (
+              <Input
+                id={id}
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                aria-describedby={describedBy}
+                required
+              />
+            )}
+          </Field>
+          <Button type="submit" size="lg" loading={busy} disabled={!email.trim() || !password}>
+            Verify and open admin
+          </Button>
+          <ButtonLink to="/" variant="ghost" className="justify-self-center">
+            Back to Venus
+          </ButtonLink>
+        </form>
+      </Card>
+    </div>
+  );
+}
 
 function NoStaffAccess() {
   const { user, profile, error, refresh, signOut } = useAuth();
@@ -95,13 +188,26 @@ function DashboardSwitcher({ access }: { access: AccessContext }) {
 }
 
 /**
- * Shell for the three admin dashboards. Navigation is filtered by the
- * signed-in person's staff access; that is a convenience only, because every
- * query and action is authorised again by the database.
+ * Shell for the admin dashboards. A fresh password check is required every
+ * time this layout is entered; database RLS and RPC permissions remain the
+ * authoritative access controls behind the UI.
  */
 export default function AdminLayout({ children }: { children: ReactNode }) {
-  const { access, can, isStaff, user, profile, signOut } = useAuth();
+  const { access, can, isStaff, user, profile, signOut, refresh } = useAuth();
   const { pathname } = useRouter();
+  const [verifiedUserId, setVerifiedUserId] = useState<string | null>(null);
+
+  const verifyAccount = async (userId: string) => {
+    await refresh();
+    setVerifiedUserId(userId);
+  };
+
+  // The component-local proof is deliberately not stored in localStorage or
+  // sessionStorage. Refreshing or re-entering the admin area requires a new
+  // password check. Database authorization is still enforced independently.
+  if (!user || verifiedUserId !== user.id) {
+    return <AdminPasswordGate key={user?.id ?? "signed-out"} onVerified={verifyAccount} />;
+  }
 
   if (!isStaff) return <NoStaffAccess />;
 
