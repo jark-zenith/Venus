@@ -72,6 +72,7 @@ function validateContact(values: ContactValues): FieldErrors {
 
 function OrderSummary({ items, footer }: { items: CartItem[]; footer?: ReactNode }) {
   const totals = cartTotals(items);
+  const pricingReady = items.every((item) => item.billingCadence !== null);
   return (
     <Card>
       <div className="p-5 sm:p-6">
@@ -93,7 +94,7 @@ function OrderSummary({ items, footer }: { items: CartItem[]; footer?: ReactNode
                 </p>
               </div>
               <p className="shrink-0 text-right text-sm font-semibold text-ink">
-                {item.priceKes === null ? "—" : formatKES(item.priceKes)}
+                {item.billingCadence === null ? "Checking…" : item.priceKes === null ? "—" : formatKES(item.priceKes)}
                 {item.billingCadence === "monthly" && item.priceKes !== null ? (
                   <span className="block text-xs font-normal text-mut">per month</span>
                 ) : null}
@@ -101,14 +102,18 @@ function OrderSummary({ items, footer }: { items: CartItem[]; footer?: ReactNode
             </li>
           ))}
         </ul>
-        <BasketTotals
-          className="mt-2 border-t border-line pt-1"
-          count={totals.count}
-          oneTimeKes={totals.oneTimeKes}
-          monthlyKes={totals.monthlyKes}
-          hasOneTime={items.some((item) => item.billingCadence === "one_time")}
-          hasMonthly={items.some((item) => item.billingCadence === "monthly")}
-        />
+        {pricingReady ? (
+          <BasketTotals
+            className="mt-2 border-t border-line pt-1"
+            count={totals.count}
+            oneTimeKes={totals.oneTimeKes}
+            monthlyKes={totals.monthlyKes}
+            hasOneTime={items.some((item) => item.billingCadence === "one_time")}
+            hasMonthly={items.some((item) => item.billingCadence === "monthly")}
+          />
+        ) : (
+          <p className="mt-2 border-t border-line pt-3 text-sm text-mut">Refreshing current catalogue pricing…</p>
+        )}
       </div>
       {footer}
     </Card>
@@ -381,7 +386,8 @@ export default function CheckoutPage() {
 
   const issues: Record<string, CartIssue> = useMemo(() => (catalogue ? findCartIssues(items, catalogue) : {}), [items, catalogue]);
   const problems = useMemo(() => validateCart(items), [items]);
-  const basketBlocked = Object.keys(issues).length > 0 || Object.keys(problems).length > 0;
+  const pricingReady = Boolean(catalogue) && items.every((item) => item.billingCadence !== null);
+  const basketBlocked = !pricingReady || Object.keys(issues).length > 0 || Object.keys(problems).length > 0;
 
   const onSubmitted = (orderNumber: string) => {
     setSubmittedOrder(orderNumber);
@@ -428,7 +434,13 @@ export default function CheckoutPage() {
     <Container className="py-10 sm:py-14">
       {header}
 
-      {basketBlocked ? (
+      {!pricingReady ? (
+        <Alert tone="info" title="Checking current service details" className="mt-6">
+          Venus is refreshing package prices and billing periods before you submit.
+        </Alert>
+      ) : null}
+
+      {basketBlocked && pricingReady ? (
         <Alert
           tone="warning"
           title="Your basket needs attention"
