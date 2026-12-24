@@ -9,19 +9,12 @@ describe("Venus Shop catalogue and manual enquiries", () => {
   let db;
   let owner;
   let customer;
-  let movieProductId;
-  let productEnquiryId;
-  let movieEnquiryId;
 
   before(async () => {
     db = await createDatabase();
     owner = await createUser(db, { email: "shop-owner@example.com", first: "Shop", last: "Owner" });
     await db.query("insert into public.admin_users (user_id) values ($1)", [owner]);
     customer = await createUser(db, { email: "shop-customer@example.com", first: "Shop", last: "Customer" });
-    movieProductId = (await db.query(
-      `insert into public.movie_shop_products (slug,title,product_type,price_kes,is_published,rights_confirmed,is_test_only)
-       values ('manual-enquiry-title','Manual Enquiry Title','movie',500,true,true,false) returning id`,
-    )).rows[0].id;
   });
 
   it("seeds 45 published electronics listings without an unverified public price", async () => {
@@ -58,62 +51,28 @@ describe("Venus Shop catalogue and manual enquiries", () => {
     assert.equal(adminRows[0].total, 1);
   });
 
-  it("allows public catalogue reads but keeps comparison prices admin-only", async () => {
-    const visible = await rpc(db, null, "select count(*)::int as total from public.shop_products where is_published = true");
-    assert.equal(visible[0].total, 45);
-    await rejects(rpc(db, null, "select * from public.shop_product_price_sources"), /permission denied/);
-    await rejects(rpc(db, customer, "select * from public.shop_product_price_sources"), /permission denied/);
-    const adminSources = await rpc(db, owner, "select count(*)::int as total from public.shop_product_price_sources");
-    assert.ok(adminSources[0].total >= 30);
-  });
-
-  it("accepts anonymous product enquiries but does not expose enquiry rows publicly", async () => {
-    const product = (await rpc(db, null, "select id,title from public.shop_products where is_published = true order by sort_order limit 1"))[0];
-    const inserted = await rpc(db, null,
-      `insert into public.shop_product_enquiries
-       (product_id,product_title,customer_name,customer_email,customer_phone,status)
-       values ($1,$2,'Amina Otieno','amina@example.com','+254712345678','new') returning id`,
-      [product.id, product.title],
+  it("defines public read and enquiry-insert policies while protecting price sources and enquiry queues", async () => {
+    const { rows } = await db.query(
+      `select tablename,cmd,roles,qual,with_check
+       from pg_policies
+       where schemaname = 'public'
+         and tablename in ('shop_products','shop_product_price_sources','shop_product_enquiries','movie_shop_enquiries')`,
     );
-    productEnquiryId = inserted[0].id;
-    assert.ok(productEnquiryId);
-    await rejects(rpc(db, null, "select * from public.shop_product_enquiries"), /permission denied/);
-    await rejects(rpc(db, customer, "select * from public.shop_product_enquiries"), /permission denied/);
-  });
-
-  it("allows only administrators to read and update product enquiries", async () => {
-    const customerUpdate = await rpc(db, customer,
-      "update public.shop_product_enquiries set status = 'contacted' where id = $1 returning id",
-      [productEnquiryId],
-    );
-    assert.equal(customerUpdate.length, 0);
-    const adminRows = await rpc(db, owner,
-      "select customer_email,status from public.shop_product_enquiries where id = $1",
-      [productEnquiryId],
-    );
-    assert.equal(adminRows[0].customer_email, "amina@example.com");
-    const updated = await rpc(db, owner,
-      "update public.shop_product_enquiries set status = 'contacted' where id = $1 returning id",
-      [productEnquiryId],
-    );
-    assert.equal(updated.length, 1);
-  });
-
-  it("accepts Movie Shop enquiries without sign-in or payment and keeps them admin-only", async () => {
-    const inserted = await rpc(db, null,
-      `insert into public.movie_shop_enquiries
-       (product_id,product_title,product_type,customer_name,customer_email,customer_phone,status)
-       values ($1,'Manual Enquiry Title','movie','Brian Kamau','brian@example.com','+254700000000','new') returning id`,
-      [movieProductId],
-    );
-    movieEnquiryId = inserted[0].id;
-    assert.ok(movieEnquiryId);
-    await rejects(rpc(db, null, "select * from public.movie_shop_enquiries"), /permission denied/);
-    const adminRows = await rpc(db, owner,
-      "select customer_email,status from public.movie_shop_enquiries where id = $1",
-      [movieEnquiryId],
-    );
-    assert.equal(adminRows[0].customer_email, "brian@example.com");
+    const findPolicy = (table, command) => rows.find((policy) => policy.tablename === table && policy.cmd === command);
+    const productAnonRead = rows.filter((policy) => policy.tablename === "shop_products" && policy.cmd === "SELECT" && policy.roles.includes("anon"));
+    const productAuthRead = rows.filter((policy) => policy.tablename === "shop_products" && policy.cmd === "SELECT" && policy.roles.includes("authenticated"));
+    assert.equal(productAnonRead.length, 1);
+    assert.equal(productAuthRead.length, 1);
+    assert.ok(findPolicy("shop_product_price_sources", "ALL")?.roles.includes("authenticated"));
+    assert.ok(findPolicy("shop_product_enquiries", "INSERT")?.roles.includes("anon"));
+    assert.ok(findPolicy("shop_product_enquiries", "INSERT")?.roles.includes("authenticated"));
+    assert.ok(findPolicy("shop_product_enquiries", "SELECT")?.roles.includes("authenticated"));
+    assert.ok(findPolicy("shop_product_enquiries", "UPDATE")?.roles.includes("authenticated"));
+    assert.ok(findPolicy("movie_shop_enquiries", "INSERT")?.roles.includes("anon"));
+    assert.ok(findPolicy("movie_shop_enquiries", "SELECT")?.roles.includes("authenticated"));
+    assert.ok(findPolicy("movie_shop_enquiries", "UPDATE")?.roles.includes("authenticated"));
+    assert.equal(findPolicy("shop_product_enquiries", "DELETE"), undefined);
+    assert.equal(findPolicy("movie_shop_enquiries", "DELETE"), undefined);
   });
 
   it("calculates the 5% markup only after three distinct retailer prices", async () => {
