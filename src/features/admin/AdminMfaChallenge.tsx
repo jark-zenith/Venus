@@ -85,19 +85,12 @@ export default function AdminMfaChallenge({ userId, onVerified }: {
         if (challengeError || !challenge) throw challengeError ?? new Error("A verification challenge could not be started.");
         challengeId = challenge.id;
       }
-      const { data: verified, error: verifyError } = await client.auth.mfa.verify({
+      const { error: verifyError } = await client.auth.mfa.verify({
         factorId: setup.factorId,
         challengeId,
         code: otp,
       });
       if (verifyError) throw verifyError;
-      if (verified.access_token && verified.refresh_token) {
-        const { error: sessionError } = await client.auth.setSession({
-          access_token: verified.access_token,
-          refresh_token: verified.refresh_token,
-        });
-        if (sessionError) throw sessionError;
-      }
       const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
       if (assuranceError || assurance.currentLevel !== "aal2") {
         throw assuranceError ?? new Error("Venus could not confirm multi-factor authentication. Try again.");
@@ -149,14 +142,14 @@ export default function AdminMfaChallenge({ userId, onVerified }: {
         </h1>
         <p className="mt-2 text-[15px] leading-relaxed text-mut">
           {setup?.mode === "setup"
-            ? "Admin access requires multi-factor authentication. Add Venus to an authenticator app, then enter its six-digit code."
+            ? "Admin access requires multi-factor authentication. Add Venus to an authenticator app, then enter its six-digit code. Enrolling MFA signs out your other sessions for this account; sign back in on other devices afterward."
             : "Enter the current six-digit code from your authenticator app to continue to the Venus admin area."}
         </p>
         {error ? <Alert tone="danger" className="mt-4">{error}</Alert> : null}
         {!setup && !error ? <p className="mt-5 text-sm text-mut">Preparing secure verification…</p> : null}
         {setup?.mode === "setup" ? (
           <div className="mt-5 grid gap-3 rounded-2xl border border-line bg-surface p-4">
-            {setup.qrCode ? <img src={setup.qrCode} alt="QR code for Venus admin authenticator setup" className="mx-auto h-48 w-48 rounded-lg bg-white p-2" /> : null}
+            {setup.qrCode ? <img src={`data:image/svg+xml;utf-8,${encodeURIComponent(setup.qrCode)}`} alt="QR code for Venus admin authenticator setup" className="mx-auto h-48 w-48 rounded-lg bg-white p-2" /> : null}
             <p className="text-sm font-semibold text-ink">Manual setup key</p>
             <code className="select-all break-all rounded-lg bg-card p-3 text-sm text-ink">{setup.secret}</code>
             <p className="text-xs leading-relaxed text-mut">Keep this setup key private. Do not send it to anyone. It is shown only while you configure your authenticator.</p>
