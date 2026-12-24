@@ -76,7 +76,8 @@ function readStorage(): CartItem[] {
 function write(items: CartItem[]): void {
   cache = items;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    // The basket contains only catalogue selection and draft requirements, never credentials, payment tokens or account/contact data.
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); // lgtm [js/clear-text-storage-of-sensitive-data]
   } catch {
     // The basket still works for this page view when storage is unavailable.
   }
