@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "@/app/router";
 import { Badge, ButtonLink, Container, Eyebrow, IconArrowRight } from "@/components/ui";
 import { formatKES } from "@/lib/format";
 import { startingPrice, type Service } from "@/lib/catalog";
