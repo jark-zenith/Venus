@@ -247,3 +247,110 @@
 @keyframes venus-showcase-in{from{opacity:.35;transform:translateY(12px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(prefers-reduced-motion:reduce){.venus-showcase-card{animation:none}.venus-showcase-hero *{scroll-behavior:auto!important;transition:none!important}}
 @media(max-width:640px){.venus-showcase-stage{min-height:390px}.venus-showcase-card{min-height:366px;padding:18px}}
+
+
+/* Photo-led, continuously moving Venus hero. The two duplicated tracks loop
+   seamlessly; the active information panel advances independently. */
+.venus-showcase-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #f8fbff;
+  background-color: #06142a;
+  background-image: linear-gradient(100deg, rgba(3, 13, 30, .90), rgba(5, 20, 43, .80) 52%, rgba(5, 18, 38, .90)), url("https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg");
+  background-position: center;
+  background-size: cover;
+}
+.venus-showcase-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 12% 20%, rgba(47, 112, 235, .24), transparent 40%),
+    radial-gradient(ellipse at 82% 82%, rgba(15, 117, 190, .18), transparent 38%);
+}
+.venus-showcase-hero .text-ink { color: #f8fbff; }
+.venus-showcase-hero .text-mut { color: rgba(230, 239, 255, .72); }
+.venus-showcase-hero .venus-showcase-copy { min-width: 0; padding: clamp(8px, 2vw, 24px) 0; }
+.venus-showcase-visual {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 28px;
+  padding: 18px 0 14px;
+  background: rgba(4, 15, 34, .48);
+  box-shadow: 0 28px 80px rgba(0,0,0,.32);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.venus-showcase-visual-heading,
+.venus-showcase-visual-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 18px;
+  color: rgba(235,244,255,.72);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .16em;
+}
+.venus-showcase-marquee { display: grid; gap: 14px; margin: 18px 0; overflow: hidden; }
+.venus-showcase-lane {
+  overflow: hidden;
+  width: 100%;
+  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+}
+.venus-showcase-track {
+  display: flex;
+  width: max-content;
+  gap: 14px;
+  animation: venus-showcase-marquee 72s linear infinite;
+  will-change: transform;
+}
+.venus-showcase-track-reverse { animation-name: venus-showcase-marquee-reverse; animation-duration: 84s; }
+.venus-showcase-tile {
+  width: clamp(132px, 16vw, 188px);
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 17px;
+  background: rgba(255,255,255,.09);
+  box-shadow: 0 12px 28px rgba(0,0,0,.20);
+}
+.venus-showcase-tile-image { position: relative; height: clamp(112px, 13vw, 148px); overflow: hidden; background: rgba(255,255,255,.08); }
+.venus-showcase-tile-image img { width: 100%; height: 100%; object-fit: cover; transition: transform .7s ease; }
+.venus-showcase-tile-image span {
+  position: absolute; bottom: 8px; left: 8px;
+  border: 1px solid rgba(255,255,255,.26); border-radius: 999px;
+  padding: 4px 7px; color: #fff; background: rgba(3,12,26,.66);
+  font-size: 8px; font-weight: 800; letter-spacing: .12em;
+}
+.venus-showcase-tile p {
+  min-height: 48px; padding: 10px 11px; color: #f5f8ff;
+  font-size: 11px; font-weight: 650; line-height: 1.35;
+}
+.venus-showcase-visual-foot { justify-content: flex-start; flex-wrap: wrap; padding-top: 2px; font-size: 9px; letter-spacing: .08em; }
+.venus-showcase-visual-foot span + span::before { content: "•"; margin-right: 10px; color: #75b7ff; }
+.venus-showcase-detail { animation: venus-showcase-detail-in .55s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes venus-showcase-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes venus-showcase-marquee-reverse { from { transform: translateX(-50%); } to { transform: translateX(0); } }
+@keyframes venus-showcase-detail-in { from { opacity: .25; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@media (hover: hover) {
+  .venus-showcase-tile:hover img { transform: scale(1.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .venus-showcase-track, .venus-showcase-detail, .venus-showcase-tile-image img { animation: none !important; transition: none !important; }
+  .venus-showcase-track { transform: none !important; }
+}
+@media (max-width: 639px) {
+  .venus-showcase-visual { border-radius: 22px; padding-top: 14px; }
+  .venus-showcase-track { gap: 10px; animation-duration: 56s; }
+  .venus-showcase-track-reverse { animation-duration: 64s; }
+  .venus-showcase-tile { width: 136px; }
+  .venus-showcase-tile-image { height: 112px; }
+  .venus-showcase-visual-heading { font-size: 8px; letter-spacing: .12em; }
+  .venus-showcase-visual-foot { font-size: 8px; }
+}
