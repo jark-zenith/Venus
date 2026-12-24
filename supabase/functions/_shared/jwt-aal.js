@@ -14,7 +14,7 @@ export function hasAal2(req) {
     const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
     const binary = atob(padded);
     const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-    const claims = JSON.parse(new TextDecoder().decode(bytes)) as { aal?: unknown };
+    const claims = JSON.parse(new TextDecoder().decode(bytes));
     return claims.aal === "aal2";
   } catch {
     return false;
