@@ -1,4 +1,4 @@
-/** Device-local preferences: avatar identity, quality, host keys and meeting history. */
+/** Device-local preferences: avatar identity, quality and meeting history. Host credentials are memory-only. */
 export type Quality = "low" | "medium" | "high";
 export type Persona = "male" | "female";
 export type HairStyle = "afro" | "short" | "fade" | "bun" | "long" | "braids" | "ponytail" | "bald";
@@ -124,9 +124,33 @@ export function webglAvailable(): boolean {
   return webglCache;
 }
 
-// Host keys stay on the host's own device. They are never placed in invitations.
-export const getHostKey = (code: string) => read<Record<string, string>>("hostKeys", {})[code] ?? null;
-export const saveHostKey = (code: string, key: string) => write("hostKeys", { ...read<Record<string, string>>("hostKeys", {}), [code]: key });
+// Import legacy browser-stored host credentials into memory once, then remove
+// the persistent copies. New credentials never leave this page's JavaScript heap.
+function importLegacySecretMap(key: string): Map<string, string> {
+  const values = new Map<string, string>();
+  if (typeof window === "undefined") return values;
+  try {
+    const raw = window.localStorage.getItem(KEY + key);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        for (const [code, value] of Object.entries(parsed)) {
+          if (typeof value === "string") values.set(code, value);
+        }
+      }
+    }
+    window.localStorage.removeItem(KEY + key);
+  } catch {
+    try { window.localStorage.removeItem(KEY + key); } catch { /* storage unavailable */ }
+  }
+  return values;
+}
+
+const hostKeys = importLegacySecretMap("hostKeys");
+const hostPasswords = importLegacySecretMap("hostInvites");
+
+export const getHostKey = (code: string) => hostKeys.get(code) ?? null;
+export const saveHostKey = (code: string, key: string) => { hostKeys.set(code, key); };
 
 export const getHistory = () => read<HistoryEntry[]>("history", []);
 export function addHistory(e: HistoryEntry) {
@@ -141,6 +165,6 @@ export function clientId(): string {
   return id;
 }
 
-// The host's own copy of the meeting password, so "Copy invitation" works inside the meeting.
-export const getHostPassword = (code: string) => read<Record<string, string>>("hostInvites", {})[code] ?? null;
-export const saveHostPassword = (code: string, pw: string) => write("hostInvites", { ...read<Record<string, string>>("hostInvites", {}), [code]: pw });
+// Meeting passwords are held in memory only; they are never written to browser storage.
+export const getHostPassword = (code: string) => hostPasswords.get(code) ?? null;
+export const saveHostPassword = (code: string, pw: string) => { hostPasswords.set(code, pw); };

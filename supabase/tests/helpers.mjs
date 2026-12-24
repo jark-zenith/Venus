@@ -36,19 +36,22 @@ export async function createUser(db, { email, first = "Test", last = "User", typ
 }
 
 // Run a callback as an API role with RLS applied, like PostgREST does.
-export async function as(db, userId, callback) {
+export async function as(db, userId, callback, { aal = userId ? "aal2" : "aal1" } = {}) {
+  const claims = userId ? { sub: userId, role: "authenticated", aal } : { role: "anon", aal: "aal1" };
   await db.query("select set_config('request.jwt.claim.sub', $1, false)", [userId ?? ""]);
+  await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify(claims)]);
   await db.exec(userId ? "set role authenticated" : "set role anon");
   try {
     return await callback();
   } finally {
     await db.exec("reset role");
     await db.query("select set_config('request.jwt.claim.sub', '', false)");
+    await db.query("select set_config('request.jwt.claims', '{}', false)");
   }
 }
 
-export async function rpc(db, userId, sql, params = []) {
-  return as(db, userId, async () => (await db.query(sql, params)).rows);
+export async function rpc(db, userId, sql, params = [], aal = userId ? "aal2" : "aal1") {
+  return as(db, userId, async () => (await db.query(sql, params)).rows, { aal });
 }
 
 export async function rejects(promise, pattern) {

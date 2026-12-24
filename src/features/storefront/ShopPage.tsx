@@ -109,7 +109,7 @@ export default function ShopPage() {
   const summary = useMemo(() => {
     if (!services || services.length === 0) return null;
     const oneOffPrices = services
-      .filter((service) => service.billingPeriod === "one_time")
+      .filter((service) => service.billingCadence === "one_time")
       .map((service) => startingPrice(service))
       .filter((price): price is number => price !== null);
     return {
