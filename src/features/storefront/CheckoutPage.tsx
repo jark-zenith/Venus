@@ -94,7 +94,7 @@ function OrderSummary({ items, footer }: { items: CartItem[]; footer?: ReactNode
               </div>
               <p className="shrink-0 text-right text-sm font-semibold text-ink">
                 {item.priceKes === null ? "—" : formatKES(item.priceKes)}
-                {item.billingPeriod === "monthly" && item.priceKes !== null ? (
+                {item.billingCadence === "monthly" && item.priceKes !== null ? (
                   <span className="block text-xs font-normal text-mut">per month</span>
                 ) : null}
               </p>
@@ -106,8 +106,8 @@ function OrderSummary({ items, footer }: { items: CartItem[]; footer?: ReactNode
           count={totals.count}
           oneTimeKes={totals.oneTimeKes}
           monthlyKes={totals.monthlyKes}
-          hasOneTime={items.some((item) => item.billingPeriod === "one_time")}
-          hasMonthly={items.some((item) => item.billingPeriod === "monthly")}
+          hasOneTime={items.some((item) => item.billingCadence === "one_time")}
+          hasMonthly={items.some((item) => item.billingCadence === "monthly")}
         />
       </div>
       {footer}

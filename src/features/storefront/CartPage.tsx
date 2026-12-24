@@ -70,8 +70,8 @@ function CartLine({
               </p>
             </div>
             <div className="flex flex-col items-start gap-1 sm:items-end">
-              <PriceTag amount={item.priceKes} period={item.billingPeriod} size="sm" />
-              <BillingBadge period={item.billingPeriod} />
+              <PriceTag amount={item.priceKes} period={item.billingCadence} size="sm" />
+              <BillingBadge period={item.billingCadence} />
             </div>
           </div>
 
@@ -225,8 +225,8 @@ export default function CartPage() {
                 count={totals.count}
                 oneTimeKes={totals.oneTimeKes}
                 monthlyKes={totals.monthlyKes}
-                hasOneTime={items.some((item) => item.billingPeriod === "one_time")}
-                hasMonthly={items.some((item) => item.billingPeriod === "monthly")}
+                hasOneTime={items.some((item) => item.billingCadence === "one_time")}
+                hasMonthly={items.some((item) => item.billingCadence === "monthly")}
               />
               {attempted && blockingIds.length > 0 ? (
                 <Alert tone="warning" className="mt-4">

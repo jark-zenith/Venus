@@ -117,7 +117,7 @@ function ServiceDetail({ service, others, initialPackage }: { service: Service; 
         serviceIcon: service.icon,
         packageName: selectedPackage?.name ?? null,
         priceKes: selectedPackage?.priceKes ?? null,
-        billingPeriod: service.billingPeriod,
+        billingCadence: service.billingPeriod,
       },
       { requirements: requirements.trim(), timeline },
     );

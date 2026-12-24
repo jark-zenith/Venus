@@ -360,7 +360,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
                     <button className="btn-ghost !py-1.5 text-xs" onClick={() => client.muteAll()}>Mute everyone</button>
                     <button className="btn-ghost !py-1.5 text-xs" onClick={() => client.lowerHands()}>Lower all hands</button>
                     {!state.started && <button className="btn-primary col-span-2 !py-1.5 text-xs" onClick={() => client.start()}>Take my seat and start the meeting</button>}
-                    {hostPw ? <CopyButton text={invitationText(meeting.title, meeting.code, hostPw)} label="Copy invitation" className="btn-ghost col-span-2 !py-1.5 text-xs" /> : <p className="col-span-2 text-[11px] text-[var(--hq-mist)]">Invitation details are stored on the device that created the meeting.</p>}
+                    {hostPw ? <CopyButton text={invitationText(meeting.title, meeting.code, hostPw)} label="Copy invitation" className="btn-ghost col-span-2 !py-1.5 text-xs" /> : <p className="col-span-2 text-[11px] text-[var(--hq-mist)]">For security, the meeting password is not saved to browser storage. Use the invitation you copied when the meeting was created.</p>}
                   </div>
                   <label className="mt-1 flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 accent-[var(--vhq-blue)]" checked={state.inPerson} onChange={(e) => client.setInPerson(e.target.checked)} /><span><strong>In-person mode</strong> — everyone is in one physical room. Turns off every device's speaker to prevent echo and feedback; microphones still work.</span></label>
                   {state.waiting.length > 0 && (
