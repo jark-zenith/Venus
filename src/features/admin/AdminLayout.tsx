@@ -7,6 +7,7 @@ import { displayName, useAuth } from "@/lib/auth";
 import { getSupabase } from "@/lib/supabase";
 import { legacyConsoleUrl } from "@/lib/admin-api";
 import { cn } from "@/lib/utils";
+import AdminMfaChallenge from "./AdminMfaChallenge";
 import { DASHBOARDS, dashboardForPath, dashboardHome, visibleItems, type AccessContext } from "./nav";
 
 function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Promise<void> }) {
@@ -14,6 +15,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pendingUserId, setPendingUserId] = useState<string | null>(null);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -31,8 +33,16 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
       if (authError || !data.user || !data.session) {
         throw new Error("The account email or password could not be verified.");
       }
+      const { data: staffAccess, error: accessError } = await client.rpc("my_staff_access");
+      if (accessError) throw accessError;
+      const access = staffAccess as { is_owner?: unknown; permissions?: unknown } | null;
+      const hasStaffAccess = access?.is_owner === true || (Array.isArray(access?.permissions) && access.permissions.length > 0);
       setPassword("");
-      await onVerified(data.user.id);
+      if (!hasStaffAccess) {
+        await onVerified(data.user.id);
+        return;
+      }
+      setPendingUserId(data.user.id);
     } catch {
       setError("We could not verify those credentials. Check the staff account email and password, then try again.");
       setPassword("");
@@ -40,6 +50,8 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
       setBusy(false);
     }
   };
+
+  if (pendingUserId) return <AdminMfaChallenge userId={pendingUserId} onVerified={onVerified} />;
 
   return (
     <div className="grid min-h-screen place-items-center bg-bg px-4 py-10">
