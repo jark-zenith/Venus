@@ -50,14 +50,14 @@ const PRODUCT_CATEGORY_IMAGES: Record<string, string> = {
   Monitors: "https://i5.walmartimages.com/asr/d8ccaeb5-21b2-4bb2-89aa-2ddf72c849fa.bc2ff0bcc7bdb1096f64dbcd56f71688.jpeg",
   "Printers & Office": "https://www.tusze-tonery-warszawa.pl/images/Mojeobrazywgrane/drukarki-Photoroom.png",
   Networking: "https://www.ihelpu.tech/web/image/1816-b1a273e9/servers.png",
-  "Computer Accessories": "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg",
-  Storage: "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg",
-  "Power & Charging": "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg",
+  "Computer Accessories": "https://www.wootware.co.za/media/catalog/product/cache/1/image/9df78eab33525d08d6e5fb8d27136e95/7/1/71nksvjmjnl._sl1500_.jpg",
+  Storage: "https://media-cdn.bnn.in.th/476325/wd-hdd-ext-1tb-element-usb-30-black-----02-square_medium.jpg",
+  "Power & Charging": "https://files.sophie.co.ke/2023/12/oraimo_Traveler_4_20000mAh_2.1A_Triple_Ports_Fast_Charging_LED_Power_Bank-Black_Main_Images3_9472.jpg",
   Audio: "https://cdn-img.oraimo.com/fit-in/600x600/EG/product/2024/02/29/OEB-E105D-680-1.jpg",
   "TVs & Home Entertainment": "https://specials-images.forbesimg.com/imageserve/68e3e511b7748608b65f4853/960x0.jpg",
-  Gaming: "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg",
-  "Smart Watches": "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg",
-  "CCTV & Security": "https://www.ihelpu.tech/web/image/1816-b1a273e9/servers.png",
+  Gaming: "https://www.virginmegastore.qa/medias/249469-main.jpg?context=bWFzdGVyfHJvb3R8NDc4ODN8aW1hZ2UvanBlZ3xoZWUvaGJhLzEwNDk1MzQxNDYxNTM0LzI0OTQ2OV9fbWFpbi5qcGd8ZGU3NGM1YmZjY2I0YzI2NjdjYzMwM2JlMzJhMWE0NDdkMDg0NGZlNDU3OTBmODEyNjE3ZWNhNDNjNjdlZDE1Zg",
+  "Smart Watches": "https://site.glotelho.cm/media/catalog/product/cache/a58e2aabece67ef1697e83a3a038bdf7/m/o/montre_connect_e_oraimo_watch_4_plus_-_h.webp",
+  "CCTV & Security": "https://static-01.daraz.com.bd/p/496e60b5fb8ceaa9b286739c44c02b27.png",
 };
 
 function productImageFor(row: { title: string; category: string; image_url: string | null }): string {
@@ -67,6 +67,12 @@ function productImageFor(row: { title: string; category: string; image_url: stri
   if (title.includes("redmi note 14")) return "https://gomagcdn.ro/domains2/anze.ro/files/product/original/telefon-mobil-xiaomi-redmi-note-14-8gb-ram-256gb-midnight-black-491075.jpg";
   if (title.includes("spark 30")) return "https://newtech.ke/wp-content/uploads/2024/10/Copy-of-2-19.png";
   if (title.includes("prodesk 400 g7")) return "https://images.harlander.com/artikel/1000x1000/hp-prodesk-400-g7-sff-mit-optischem-laufwerk-1.jpg";
+  if (title.includes("mk270") || title.includes("m185")) return "https://www.wootware.co.za/media/catalog/product/cache/1/image/9df78eab33525d08d6e5fb8d27136e95/7/1/71nksvjmjnl._sl1500_.jpg";
+  if (title.includes("wd elements") || title.includes("seagate") || title.includes("external hard drive")) return "https://media-cdn.bnn.in.th/476325/wd-hdd-ext-1tb-element-usb-30-black-----02-square_medium.jpg";
+  if (title.includes("traveler") || title.includes("power bank")) return "https://files.sophie.co.ke/2023/12/oraimo_Traveler_4_20000mAh_2.1A_Triple_Ports_Fast_Charging_LED_Power_Bank-Black_Main_Images3_9472.jpg";
+  if (title.includes("playstation") || title.includes("dualsense")) return "https://www.virginmegastore.qa/medias/249469-main.jpg?context=bWFzdGVyfHJvb3R8NDc4ODN8aW1hZ2UvanBlZ3xoZWUvaGJhLzEwNDk1MzQxNDYxNTM0LzI0OTQ2OV9fbWFpbi5qcGd8ZGU3NGM1YmZjY2I0YzI2NjdjYzMwM2JlMzJhMWE0NDdkMDg0NGZlNDU3OTBmODEyNjE3ZWNhNDNjNjdlZDE1Zg";
+  if (title.includes("watch") || title.includes("smart band")) return "https://site.glotelho.cm/media/catalog/product/cache/a58e2aabece67ef1697e83a3a038bdf7/m/o/montre_connect_e_oraimo_watch_4_plus_-_h.webp";
+  if (title.includes("hikvision") || title.includes("cctv")) return "https://static-01.daraz.com.bd/p/496e60b5fb8ceaa9b286739c44c02b27.png";
   if (title.includes("freepods 4")) return "https://cdn-img.oraimo.com/fit-in/600x600/EG/product/2024/02/29/OEB-E105D-680-1.jpg";
   return PRODUCT_CATEGORY_IMAGES[row.category] ?? "https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg";
 }
