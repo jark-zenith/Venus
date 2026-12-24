@@ -38,7 +38,7 @@ function ServiceCard({ service, inBasket }: { service: Service; inBasket: boolea
       <div className="flex items-start justify-between gap-3">
         <ServiceIcon icon={service.icon} />
         <div className="flex flex-wrap justify-end gap-1.5">
-          <BillingBadge period={service.billingPeriod} />
+          <BillingBadge period={service.billingCadence} />
           {inBasket ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-ok-soft px-2.5 py-0.5 text-xs font-semibold text-ok">
               <IconCheck size={12} />
@@ -57,7 +57,7 @@ function ServiceCard({ service, inBasket }: { service: Service; inBasket: boolea
         </p>
       ) : null}
       <div className="mt-5 flex flex-wrap items-end justify-between gap-3 border-t border-line pt-4">
-        <PriceTag amount={from} period={service.billingPeriod} from={service.packages.length > 1} size="sm" />
+        <PriceTag amount={from} period={service.billingCadence} from={service.packages.length > 1} size="sm" />
         <ButtonLink to={serviceHref(service.key)} size="sm" variant="secondary">
           View packages<span className="sr-only">: {service.title}</span>
           <IconArrowRight size={16} />
@@ -96,14 +96,14 @@ export default function ServicesPage() {
       (services ?? []).filter(
         (service) =>
           (activeCategory === "all" || service.category.trim() === activeCategory) &&
-          (billing === "all" || service.billingPeriod === billing) &&
+          (billing === "all" || service.billingCadence === billing) &&
           matchesSearch(service, query),
       ),
     [services, activeCategory, billing, query],
   );
   const groups = useMemo(() => groupByCategory(filtered), [filtered]);
   const basketKeys = useMemo(() => new Set(basket.map((item) => item.serviceKey)), [basket]);
-  const hasMonthly = (services ?? []).some((service) => service.billingPeriod === "monthly");
+  const hasMonthly = (services ?? []).some((service) => service.billingCadence === "monthly");
   const filtering = query.trim() !== "" || activeCategory !== "all" || billing !== "all";
 
   const clearFilters = () => {

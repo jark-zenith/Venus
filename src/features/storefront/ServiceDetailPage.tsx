@@ -56,7 +56,7 @@ function OtherServices({ services }: { services: Service[] }) {
                 <ServiceIcon icon={service.icon} size="sm" />
                 <span className="min-w-0">
                   <span className="block font-semibold text-ink">{service.title}</span>
-                  <PriceTag amount={startingPrice(service)} period={service.billingPeriod} from={service.packages.length > 1} size="sm" />
+                  <PriceTag amount={startingPrice(service)} period={service.billingCadence} from={service.packages.length > 1} size="sm" />
                 </span>
               </Link>
             </li>
@@ -86,7 +86,7 @@ function ServiceDetail({ service, others, initialPackage }: { service: Service; 
   const selectedPackage = service.packages.find((pkg) => pkg.name === selected) ?? null;
   const full = basket.length >= CART_LIMIT;
   const length = requirements.trim().length;
-  const monthly = service.billingPeriod === "monthly";
+  const monthly = service.billingCadence === "monthly";
 
   const choosePackage = (name: string) => {
     setSelected(name);
@@ -117,7 +117,7 @@ function ServiceDetail({ service, others, initialPackage }: { service: Service; 
         serviceIcon: service.icon,
         packageName: selectedPackage?.name ?? null,
         priceKes: selectedPackage?.priceKes ?? null,
-        billingPeriod: service.billingPeriod,
+        billingCadence: service.billingCadence,
       },
       { requirements: requirements.trim(), timeline },
     );
@@ -153,7 +153,7 @@ function ServiceDetail({ service, others, initialPackage }: { service: Service; 
             <div className="min-w-0 max-w-3xl">
               <div className="flex flex-wrap items-center gap-2">
                 {service.category ? <p className="text-xs font-semibold uppercase tracking-wide text-mut">{service.category}</p> : null}
-                <BillingBadge period={service.billingPeriod} />
+                <BillingBadge period={service.billingCadence} />
               </div>
               <h1 className="mt-2 text-3xl font-bold tracking-tight text-ink sm:text-[36px] sm:leading-[1.15]">{service.title}</h1>
               <p className="mt-3 text-base leading-relaxed text-mut sm:text-[17px]">{service.description}</p>
@@ -198,7 +198,7 @@ function ServiceDetail({ service, others, initialPackage }: { service: Service; 
                           className="size-4.5 shrink-0 accent-[#2f63d9]"
                         />
                       </span>
-                      <PriceTag amount={pkg.priceKes} period={service.billingPeriod} className="mt-3" />
+                      <PriceTag amount={pkg.priceKes} period={service.billingCadence} className="mt-3" />
                       <span className="mt-2 flex-1 text-sm leading-relaxed text-mut">
                         {pkg.description || "Scope confirmed in your quotation."}
                       </span>
@@ -253,7 +253,7 @@ function ServiceDetail({ service, others, initialPackage }: { service: Service; 
                 {selectedPackage ? (
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="font-semibold text-ink">{selectedPackage.name} package</span>
-                    <PriceTag amount={selectedPackage.priceKes} period={service.billingPeriod} size="sm" />
+                    <PriceTag amount={selectedPackage.priceKes} period={service.billingCadence} size="sm" />
                   </div>
                 ) : hasPackages ? (
                   <span className="text-mut">Choose a package to continue.</span>

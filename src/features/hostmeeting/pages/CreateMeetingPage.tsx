@@ -15,6 +15,20 @@ function readSessionJson(key: string): any {
   try { return JSON.parse(sessionStorage.getItem(key) ?? "null"); } catch { return null; }
 }
 
+type MeetingDraft = {
+  title: string;
+  email: string;
+  roomId: string;
+  capacity: number;
+  atmosphere: string;
+  appearance: string;
+  branding: string;
+  lobby: boolean;
+  entry: "individual" | "together";
+  inPerson: boolean;
+};
+type PendingPayment = { reference: string; hours: number; intentId: string };
+
 function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint: string }) {
   return (
     <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--hq-line)] p-3.5 hover:border-[var(--hq-mist)]/50">
@@ -47,6 +61,7 @@ export default function CreateMeetingPage() {
   const [plan, setPlan] = useState<PlanChoice>({ plan: "prepaid", hours: 1 });
   const [paymentsConfig, setPaymentsConfig] = useState<PaymentsConfig | null>(null);
   const [paying, setPaying] = useState(false);
+  const [paidDraft, setPaidDraft] = useState<{ draft: MeetingDraft; pending: PendingPayment } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -54,25 +69,49 @@ export default function CreateMeetingPage() {
     const params = new URLSearchParams(window.location.search);
     const reference = params.get("payment_reference");
     if (reference) {
-      const draft = readSessionJson("venus-hm-draft");
+      const rawDraft = readSessionJson("venus-hm-draft");
       const pending = readSessionJson("venus-hm-pending-payment");
-      if (!draft || !pending || pending.reference !== reference || pending.plan !== "prepaid") {
+      // Remove any legacy password field from drafts created by an older client.
+      const draftRecord = rawDraft && typeof rawDraft === "object" && !Array.isArray(rawDraft)
+        ? rawDraft as Record<string, unknown>
+        : null;
+      const safeDraft = draftRecord
+        ? Object.fromEntries(Object.entries(draftRecord).filter(([key]) => key !== "password"))
+        : null;
+      if (draftRecord && safeDraft && Object.prototype.hasOwnProperty.call(draftRecord, "password")) {
+        try { sessionStorage.setItem("venus-hm-draft", JSON.stringify(safeDraft)); } catch { /* storage unavailable */ }
+      }
+      if (!safeDraft || !pending || pending.reference !== reference || pending.plan !== "prepaid" || typeof pending.intentId !== "string") {
         setErr("The payment return could not be matched to your meeting setup. Please contact Venus support before paying again.");
       } else {
         setBusy(true);
-        void api.verifyPayment(reference).then(async () => {
-          const out = await api.create({
-            ...draft,
-            billing: { plan: "prepaid", hours: pending.hours, intentId: pending.intentId },
-          });
+        void api.verifyPayment(reference).then(() => {
           if (!live) return;
-          saveHostKey(out.meeting.code, out.hostKey);
-          saveHostPassword(out.meeting.code, draft.password);
-          addHistory({ code: out.meeting.code, title: out.meeting.title, roomId: draft.roomId, role: "host", at: Date.now() });
-          sessionStorage.removeItem("venus-hm-draft");
-          sessionStorage.removeItem("venus-hm-pending-payment");
-          window.history.replaceState(null, "", window.location.pathname);
-          setCreated({ meeting: out.meeting, hostKey: out.hostKey, password: draft.password });
+          const draft: MeetingDraft = {
+            title: typeof safeDraft.title === "string" ? safeDraft.title : "",
+            email: typeof safeDraft.email === "string" ? safeDraft.email : "",
+            roomId: typeof safeDraft.roomId === "string" ? safeDraft.roomId : roomId,
+            capacity: Math.max(2, Math.min(room.capacity, Number(safeDraft.capacity) || Math.min(room.capacity, 8))),
+            atmosphere: typeof safeDraft.atmosphere === "string" ? safeDraft.atmosphere : "golden",
+            appearance: typeof safeDraft.appearance === "string" ? safeDraft.appearance : room.style,
+            branding: typeof safeDraft.branding === "string" ? safeDraft.branding : "",
+            lobby: safeDraft.lobby !== false,
+            entry: safeDraft.entry === "together" ? "together" : "individual",
+            inPerson: Boolean(safeDraft.inPerson),
+          };
+          const hours = Math.max(1, Number(pending.hours) || 1);
+          setTitle(draft.title);
+          setEmail(draft.email);
+          setCapacity(draft.capacity);
+          setAtmosphere(draft.atmosphere as Atmosphere);
+          setBranding(draft.branding);
+          setLobby(draft.lobby);
+          setTogether(draft.entry === "together");
+          setInPerson(draft.inPerson);
+          setPlan({ plan: "prepaid", hours });
+          setPassword("");
+          setPaidDraft({ draft, pending: { reference, hours, intentId: pending.intentId } });
+          setErr(null);
         }).catch((error) => { if (live) setErr((error as Error).message); })
           .finally(() => { if (live) setBusy(false); });
       }
@@ -80,11 +119,42 @@ export default function CreateMeetingPage() {
     return () => { live = false; };
   }, []);
 
-  /** The form opens the payment prompt first. The meeting is only created after a paid intent. */
+  /** The form opens payment first; a redirect return requires password re-entry. */
+  const createPaidDraft = async () => {
+    if (!paidDraft || password.length < 6) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const out = await api.create({
+        ...paidDraft.draft,
+        password,
+        billing: { plan: "prepaid", hours: paidDraft.pending.hours, intentId: paidDraft.pending.intentId },
+      });
+      saveHostKey(out.meeting.code, out.hostKey);
+      saveHostPassword(out.meeting.code, password);
+      addHistory({ code: out.meeting.code, title: out.meeting.title, roomId: paidDraft.draft.roomId, role: "host", at: Date.now() });
+      sessionStorage.removeItem("venus-hm-draft");
+      sessionStorage.removeItem("venus-hm-pending-payment");
+      window.history.replaceState(null, "", window.location.pathname);
+      setPaidDraft(null);
+      setCreated({ meeting: out.meeting, hostKey: out.hostKey, password });
+      window.scrollTo(0, 0);
+    } catch (error) {
+      setErr((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const submit = (e: FormEvent) => {
-    e.preventDefault(); setErr(null);
+    e.preventDefault();
+    setErr(null);
+    if (paidDraft) {
+      void createPaidDraft();
+      return;
+    }
     sessionStorage.setItem("venus-hm-draft", JSON.stringify({
-      title, email, roomId, password, capacity, atmosphere, appearance: room.style,
+      title, email, roomId, capacity, atmosphere, appearance: room.style,
       branding, lobby, entry: together ? "together" : "individual", inPerson,
     }));
     setPaying(true);
@@ -116,7 +186,7 @@ export default function CreateMeetingPage() {
         <section className="panel mt-6 p-5"><h2 className="mb-4 font-medium">Invite people</h2><InvitationCard title={m.title} code={m.code} password={created.password} /></section>
         <section className="mt-4 rounded-2xl border border-[var(--hq-brand)]/40 bg-[var(--hq-brand)]/5 p-5">
           <h2 className="font-medium">Your host key</h2>
-          <p className="mt-1 text-sm text-[var(--hq-mist)]">This key gives host controls. It's saved on this device, and it is <strong>not</strong> part of the invitation. Keep it private — use it only if you need to host from another device.</p>
+          <p className="mt-1 text-sm text-[var(--hq-mist)]">This key gives host controls. It stays in this browser session only; copy it to a password manager if you need it after a refresh or on another device. It is <strong>not</strong> part of the invitation.</p>
           <div className="mt-3 flex items-center gap-2"><code className="flex-1 truncate rounded-lg border border-[var(--hq-line)] bg-[var(--hq-ink)] px-3 py-2 text-sm">{created.hostKey}</code><CopyButton text={created.hostKey} label="Copy key" /></div>
         </section>
         <div className="mt-6 flex flex-wrap gap-2">
@@ -132,9 +202,10 @@ export default function CreateMeetingPage() {
       <p className="eyebrow">VenusHQ meetings</p>
       <h1 className="display mt-2 text-3xl">Set up a meeting</h1>
       <p className="mt-2 text-[var(--hq-mist)]">{room.name} in the Venus Tower. Set a password, then share the invitation.</p>
+      {paidDraft && <p role="status" className="mt-3 rounded-xl border border-[var(--hq-brand)]/40 bg-[var(--hq-brand)]/5 px-3 py-2 text-sm">Payment verified. Re-enter your meeting password to complete setup. Venus does not retain the password during the payment redirect.</p>}
       {paying && (
         <PaymentPrompt choice={plan} email={email} onEmailChange={setEmail} paymentsConfig={paymentsConfig}
-        onPaid={createAfterPayment} onCancel={() => { setPaying(false); sessionStorage.removeItem("venus-hm-draft"); }} />
+        onPaid={createAfterPayment} onCancel={() => { setPaying(false); sessionStorage.removeItem("venus-hm-draft"); sessionStorage.removeItem("venus-hm-pending-payment"); }} />
       )}
       <form onSubmit={submit} className="mt-8 space-y-6">
         <div>
@@ -180,11 +251,11 @@ export default function CreateMeetingPage() {
           <Toggle checked={together} onChange={setTogether} label="Everyone walks in together" hint="Guests wait until you start the meeting. Off: people take a seat as they arrive." />
           <Toggle checked={inPerson} onChange={setInPerson} label="We are all in one room" hint="In-person mode: speakers start off on every device to prevent echo. You can change it during the meeting." />
         </div>
-        <PlanPicker value={plan} onChange={setPlan} />
+        {paidDraft ? <p className="rounded-xl border border-[var(--hq-line)] px-3 py-3 text-sm">Payment confirmed · {formatUsd(prepaidAmount(paidDraft.pending.hours))} prepaid for {paidDraft.pending.hours} hour{paidDraft.pending.hours === 1 ? "" : "s"}.</p> : <PlanPicker value={plan} onChange={setPlan} />}
         {err && <p role="alert" className="rounded-lg border border-[var(--hq-danger)]/50 bg-[var(--hq-danger)]/10 px-3 py-2 text-sm text-[var(--hq-danger)]">{err}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <button className="btn-primary w-full sm:w-auto" disabled={busy}>
-            {busy ? "Creating…" : plan.plan === "prepaid" ? `Continue to payment · ${formatUsd(prepaidAmount(plan.hours))}` : `Continue · ${formatUsd(USD_PER_HOUR)}/hour as you go`}
+            {busy ? "Creating…" : paidDraft ? "Create paid meeting" : plan.plan === "prepaid" ? `Continue to payment · ${formatUsd(prepaidAmount(plan.hours))}` : `Continue · ${formatUsd(USD_PER_HOUR)}/hour as you go`}
           </button>
           {paymentsConfig?.mode === "mock" && <span className="text-xs text-[var(--hq-mist)]">Test mode: no money is charged.</span>}
         </div>

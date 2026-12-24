@@ -1,7 +1,7 @@
 // Behavioural tests for the Venus database: applies the Supabase stand-ins and
 // every repository migration, in order, to an in-memory PGlite (WASM Postgres)
 // database, then exercises RLS policies and RPCs as anon / authenticated users.
-//
+// 
 // Run with: npm test   (no network, no Supabase project, no production access)
 
 import { before, describe, it } from "node:test";
@@ -295,7 +295,7 @@ describe("Venus database migrations and access rules", () => {
       await rejects(
         rpc(db, null, `insert into public.quote_requests (name, email, service, details, package_price_kes)
                        values ('Mallory', 'm@example.com', 'website', 'Forged package price request text.', 1)`),
-        /permission denied/,
+        /row-level security/,
       );
     });
 
