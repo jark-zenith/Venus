@@ -1,4 +1,5 @@
 import { corsHeaders, createToken, json, paystackTestSecret, serviceClient, sha256, siteOrigin, userClient, verifyPaystack } from "../_shared/quote-payments.ts";
+import { hasAal2 } from "../_shared/jwt-aal.js";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
@@ -7,6 +8,9 @@ Deno.serve(async (req) => {
   const user = userClient(req);
   const { data: { user: actor }, error: authError } = await user.auth.getUser();
   if (authError || !actor) return json(req, { error: "unauthorized" }, 401);
+  if (!hasAal2(req)) {
+    return json(req, { error: "mfa_required", message: "Complete multi-factor authentication before creating an administrative payment link." }, 403);
+  }
   const { data: adminRow, error: adminError } = await user.from("admin_users")
     .select("user_id").eq("user_id", actor.id).maybeSingle();
   if (adminError || !adminRow) return json(req, { error: "forbidden" }, 403);
