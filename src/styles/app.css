@@ -339,7 +339,6 @@
 @keyframes venus-showcase-marquee-reverse { from { transform: translateX(-50%); } to { transform: translateX(0); } }
 @keyframes venus-showcase-detail-in { from { opacity: .25; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 @media (hover: hover) {
-  .venus-showcase-visual:hover .venus-showcase-track { animation-play-state: paused; }
   .venus-showcase-tile:hover img { transform: scale(1.06); }
 }
 @media (prefers-reduced-motion: reduce) {
