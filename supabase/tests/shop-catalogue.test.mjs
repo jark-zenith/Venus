@@ -32,6 +32,32 @@ describe("Venus Shop catalogue and manual enquiries", () => {
     assert.equal(rows[0].priced, 0);
   });
 
+  it("shows only published products to customers while admins can manage hidden entries", async () => {
+    const hiddenProduct = {
+      slug: "admin-only-test-product",
+      title: "Admin Only Test Product",
+      category: "Test Devices",
+      description: "Temporary unpublished catalogue test.",
+      specifications: [],
+      condition: "confirm",
+      is_published: false,
+      sort_order: 9998,
+    };
+    await rpc(db, owner,
+      "select public.admin_save_shop_product($1::jsonb,$2::jsonb)",
+      [JSON.stringify(hiddenProduct), JSON.stringify([])],
+    );
+    const publicRows = await rpc(db, null,
+      "select count(*)::int as total from public.shop_products where slug = 'admin-only-test-product'");
+    const customerRows = await rpc(db, customer,
+      "select count(*)::int as total from public.shop_products where slug = 'admin-only-test-product'");
+    const adminRows = await rpc(db, owner,
+      "select count(*)::int as total from public.shop_products where slug = 'admin-only-test-product'");
+    assert.equal(publicRows[0].total, 0);
+    assert.equal(customerRows[0].total, 0);
+    assert.equal(adminRows[0].total, 1);
+  });
+
   it("allows public catalogue reads but keeps comparison prices admin-only", async () => {
     const visible = await rpc(db, null, "select count(*)::int as total from public.shop_products where is_published = true");
     assert.equal(visible[0].total, 45);
