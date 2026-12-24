@@ -12,7 +12,7 @@
   const navPosition = NAV.findIndex((item) => item[0] === "quotes");
   NAV.splice(navPosition < 0 ? NAV.length - 1 : navPosition, 0,
     ["services", "🧩", "Service catalog"],
-    ["quote-payments", "💳", "Quote payments"]
+
   );
   document.querySelector("#nv").innerHTML = NAV.map((item) =>
     '<button class="ni" data-n="' + escapeHtml(item[0]) + '"><span>' + item[1] + '</span><span class="lb">' + escapeHtml(item[2]) + '</span></button>'
@@ -23,10 +23,6 @@
       void renderServices(root);
       return true;
     }
-    if (section === "quote-payments") {
-      void renderQuotePayments(root);
-      return true;
-    }
     return previousRenderer ? previousRenderer(section, root) : false;
   };
 
@@ -35,7 +31,6 @@
   if (searchInput) {
     searchInput.oninput = function (event) {
       if (sec === "services") void renderServices(document.querySelector("#v"));
-      else if (sec === "quote-payments") void renderQuotePayments(document.querySelector("#v"));
       else if (previousSearch) previousSearch.call(this, event);
     };
   }

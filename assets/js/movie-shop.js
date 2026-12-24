@@ -1,25 +1,19 @@
 (() => {
   "use strict";
   const catalog = document.getElementById("movie-shop-catalog");
-  if (!catalog || !window.getVenusSupabaseClient || !window.VENUS_SUPABASE_CONFIG) return;
+  if (!catalog || !window.getVenusSupabaseClient) return;
   const client = window.getVenusSupabaseClient();
-  const config = window.VENUS_SUPABASE_CONFIG;
   const notice = document.getElementById("movie-shop-notice");
   const count = document.getElementById("movie-shop-count");
   const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   })[character]);
-  const money = (value) => "KSh " + Number(value || 0).toLocaleString("en-KE");
+  const publicPoster = (path) => path ? client.storage.from("movie-posters").getPublicUrl(path).data.publicUrl : "";
   const showNotice = (message, kind = "") => {
     notice.hidden = false;
     notice.dataset.kind = kind;
     notice.textContent = message;
   };
-  const publicPoster = (path) => path ? client.storage.from("movie-posters").getPublicUrl(path).data.publicUrl : "";
-  const kenyaTime = (value) => value ? new Intl.DateTimeFormat("en-KE", {
-    dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Nairobi"
-  }).format(new Date(value)) + " EAT" : "";
-
   let selectedProduct = null;
   let dialog = null;
 
@@ -28,24 +22,21 @@
     dialog = document.createElement("dialog");
     dialog.className = "movie-checkout-dialog";
     dialog.setAttribute("aria-labelledby", "movie-checkout-title");
-    dialog.innerHTML = '<form id="movie-checkout-form" method="dialog">' +
+    dialog.innerHTML = '<form id="movie-enquiry-form">' +
       '<button class="movie-dialog-close" type="button" aria-label="Close">×</button>' +
-      '<p class="eyebrow">VENUS MOVIE SHOP</p><h2 id="movie-checkout-title">Test checkout details</h2>' +
-      '<p class="movie-dialog-copy">Enter an email and WhatsApp number for this test transaction. Each test listing uses KSh 30 in Paystack test mode. No movie will be delivered or fulfilled.</p>' +
-      '<label for="movie-customer-email">Email address for test receipt</label>' +
-      '<input id="movie-customer-email" name="customer_email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com">' +
-      '<label for="movie-customer-whatsapp">WhatsApp number (include country code)</label>' +
-      '<input id="movie-customer-whatsapp" name="customer_whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" pattern="[+][1-9][0-9]{7,14}" required placeholder="+254712345678" aria-describedby="movie-whatsapp-help">' +
-      '<small id="movie-whatsapp-help" class="movie-dialog-copy">Use international format, for example +254712345678.</small>' +
-      '<p id="movie-checkout-message" class="movie-dialog-message" role="status"></p>' +
-      '<button class="movie-shop-button" type="submit">Continue to test checkout</button>' +
-      '<p class="movie-dialog-footnote">This is a Paystack test transaction only. Do not use real money; test-only listings are never delivered.</p></form>';
+      '<p class="eyebrow">VENUS MOVIE SHOP</p><h2 id="movie-checkout-title">Enquire about this title</h2>' +
+      '<p class="movie-dialog-copy">Share your contact details. Venus will confirm availability, rights, price and next steps directly. No trial checkout or online payment is used.</p>' +
+      '<label for="movie-customer-name">Your name</label><input id="movie-customer-name" name="customer_name" type="text" autocomplete="name" maxlength="120" required placeholder="Full name">' +
+      '<label for="movie-customer-email">Email address</label><input id="movie-customer-email" name="customer_email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com">' +
+      '<label for="movie-customer-phone">Phone number</label><input id="movie-customer-phone" name="customer_phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" required placeholder="+254 712 345 678">' +
+      '<label for="movie-customer-message">Message (optional)</label><textarea id="movie-customer-message" name="message" rows="3" maxlength="1200" placeholder="Any question about this title?"></textarea>' +
+      '<p id="movie-enquiry-message" class="movie-dialog-message" role="status"></p>' +
+      '<button class="movie-shop-button" type="submit">Send enquiry</button>' +
+      '<p class="movie-dialog-footnote">This is an enquiry only. No payment is taken and no title is sold or delivered by submitting this form.</p></form>';
     document.body.append(dialog);
     dialog.querySelector(".movie-dialog-close").addEventListener("click", () => dialog.close());
-    dialog.addEventListener("click", (event) => {
-      if (event.target === dialog) dialog.close();
-    });
-    dialog.querySelector("form").addEventListener("submit", submitCheckout);
+    dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+    dialog.querySelector("form").addEventListener("submit", submitEnquiry);
     return dialog;
   }
 
@@ -55,29 +46,25 @@
     const detail = [product.release_year, product.age_rating, product.runtime_minutes ? product.runtime_minutes + " min" : null]
       .filter(Boolean).join(" · ");
     const genres = Array.isArray(product.genres) ? product.genres : [];
-    const purchaseAllowed = product.is_test_only === true;
     return '<article class="movie-shop-card">' +
       (poster ? '<img class="movie-shop-poster" src="' + escapeHtml(poster) + '" alt="' + escapeHtml(product.title) + ' poster" loading="lazy">' : '<div class="movie-shop-poster-placeholder" aria-hidden="true">🎬</div>') +
       '<div class="movie-shop-card-body"><div class="movie-shop-badges"><span class="movie-shop-badge">' + type + '</span>' +
-      (product.is_test_only ? '<span class="movie-shop-badge test">TEST LISTING</span>' : '') +
       (product.episode_count ? '<span class="movie-shop-badge">' + escapeHtml(product.episode_count) + ' episodes</span>' : '') +
       '</div><h3>' + escapeHtml(product.title) + '</h3>' +
       '<div class="movie-shop-meta">' + escapeHtml(detail || genres.join(" · ") || "Movie Shop selection") + '</div>' +
-      '<p class="movie-shop-synopsis">' + escapeHtml(product.synopsis || "Details coming soon.") + '</p>' +
+      '<p class="movie-shop-synopsis">' + escapeHtml(product.synopsis || "Send an enquiry for more information.") + '</p>' +
       (genres.length ? '<div class="movie-shop-meta">' + escapeHtml(genres.join(" · ")) + '</div>' : '') +
       (product.trailer_url ? '<a class="movie-shop-trailer" href="' + escapeHtml(product.trailer_url) + '" target="_blank" rel="noopener noreferrer">Watch trailer ↗</a>' : '') +
-      '<div class="movie-shop-price-row"><strong class="movie-shop-price">' + money(product.price_kes) + '</strong>' +
-      (purchaseAllowed ? '<button class="movie-shop-button" type="button" data-buy-product="' + escapeHtml(product.id) + '">Start test checkout</button>' : '<button class="movie-shop-button" type="button" disabled>Browse only</button>') +
-      '</div>' +
-      (!purchaseAllowed ? '<p class="movie-shop-meta">This title is browse-only. During testing, checkout is limited to listings marked TEST LISTING.</p>' :
-        '<p class="movie-shop-meta">Test transaction only. Test listings are not delivered or fulfilled.</p>') +
+      '<div class="movie-shop-price-row"><strong class="movie-shop-price">Ask for current price</strong>' +
+      '<button class="movie-shop-button" type="button" data-enquire-product="' + escapeHtml(product.id) + '">Send enquiry</button></div>' +
+      '<p class="movie-shop-meta">Enquiry only. Venus confirms rights and availability before any sale.</p>' +
       '</div></article>';
   }
 
   async function loadCatalog() {
     catalog.innerHTML = '<p class="movie-shop-loading">Loading the Movie Shop catalogue…</p>';
     const { data, error } = await client.from("movie_shop_products")
-      .select("id,slug,title,product_type,release_year,synopsis,genres,runtime_minutes,age_rating,poster_path,trailer_url,price_kes,episode_count,is_test_only,rights_confirmed")
+      .select("id,slug,title,product_type,release_year,synopsis,genres,runtime_minutes,age_rating,poster_path,trailer_url,episode_count")
       .eq("is_published", true).order("created_at", { ascending: false });
     if (error) {
       catalog.innerHTML = '<p class="movie-shop-empty">The catalogue could not load. Please refresh the page in a moment.</p>';
@@ -85,130 +72,75 @@
       return;
     }
     count.textContent = (data || []).length + " listing(s)";
-    catalog.innerHTML = data?.length ? data.map(renderProduct).join("") :
-      '<p class="movie-shop-empty">No titles are listed yet. Please check back soon.</p>';
+    catalog.innerHTML = data?.length ? data.map(renderProduct).join("") : '<p class="movie-shop-empty">No titles are listed yet. Please check back soon.</p>';
   }
 
-  async function startCheckout(button) {
-    const productId = button.dataset.buyProduct;
-    const { data: sessionData, error: sessionError } = await client.auth.getSession();
-    const session = sessionData?.session;
-    if (sessionError || !session) {
-      showNotice("Sign in to your Venus account before checkout. After signing in, return to Movie Shop.", "error");
-      return;
-    }
-    selectedProduct = productId;
+  async function startEnquiry(productId) {
+    selectedProduct = (await loadProducts()).find((item) => item.id === productId) || null;
+    if (!selectedProduct) { showNotice("That title is no longer available. Refresh the catalogue and try again.", "error"); return; }
     const activeDialog = ensureDialog();
-    const email = activeDialog.querySelector("#movie-customer-email");
-    const message = activeDialog.querySelector("#movie-checkout-message");
-    const whatsapp = activeDialog.querySelector("#movie-customer-whatsapp");
-    email.value = session.user?.email || "";
-    whatsapp.value = session.user?.phone || session.user?.user_metadata?.whatsapp || "";
+    const form = activeDialog.querySelector("form");
+    form.reset();
+    const message = activeDialog.querySelector("#movie-enquiry-message");
     message.textContent = "";
     activeDialog.showModal();
-    email.focus();
+    activeDialog.querySelector("#movie-customer-name").focus();
   }
 
-  async function submitCheckout(event) {
+  let productsCache = [];
+  async function loadProducts() {
+    if (productsCache.length) return productsCache;
+    const { data, error } = await client.from("movie_shop_products").select("id,title,product_type,is_published").eq("is_published", true);
+    if (error) throw error;
+    productsCache = data || [];
+    return productsCache;
+  }
+
+  async function submitEnquiry(event) {
     event.preventDefault();
     if (!selectedProduct) return;
     const form = event.currentTarget;
     const button = form.querySelector('button[type="submit"]');
-    const message = form.querySelector("#movie-checkout-message");
+    const message = form.querySelector("#movie-enquiry-message");
+    const name = String(form.elements.customer_name.value || "").trim();
     const email = String(form.elements.customer_email.value || "").trim().toLowerCase();
-    const whatsapp = String(form.elements.customer_whatsapp.value || "").replace(/[\s()-]/g, "");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-      message.textContent = "Enter a valid email address for delivery.";
-      return;
-    }
-    if (!/^[+][1-9][0-9]{7,14}$/.test(whatsapp)) {
-      message.textContent = "Enter a valid WhatsApp number in international format, such as +254712345678.";
-      return;
-    }
-    const { data: sessionData } = await client.auth.getSession();
-    const session = sessionData?.session;
-    if (!session) {
-      message.textContent = "Your Venus session has expired. Sign in again before checkout.";
-      return;
-    }
+    const phone = String(form.elements.customer_phone.value || "").trim();
+    const note = String(form.elements.message.value || "").trim();
+    if (name.length < 2 || name.length > 120) { message.textContent = "Enter your full name."; return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) { message.textContent = "Enter a valid email address."; return; }
+    const digits = phone.replace(/[^0-9]/g, "");
+    if (digits.length < 8 || digits.length > 15) { message.textContent = "Enter a valid phone number, including the country code."; return; }
     button.disabled = true;
-    button.textContent = "Preparing secure checkout…";
-    message.textContent = "Creating your order…";
+    button.textContent = "Sending…";
+    message.textContent = "Sending your enquiry to Venus…";
     try {
-      const response = await fetch(config.url + "/functions/v1/movie-shop-checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", apikey: config.publishableKey, Authorization: "Bearer " + session.access_token },
-        body: JSON.stringify({ product_id: selectedProduct, customer_email: email, customer_whatsapp: whatsapp }),
+      const { data: auth } = await client.auth.getUser();
+      const { error } = await client.from("movie_shop_enquiries").insert({
+        product_id: selectedProduct.id,
+        product_title: selectedProduct.title,
+        product_type: selectedProduct.product_type === "season" ? "season" : "movie",
+        user_id: auth.user?.id ?? null,
+        customer_name: name,
+        customer_email: email,
+        customer_phone: phone,
+        message: note || null,
+        status: "new"
       });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload.authorization_url) {
-        const messages = {
-          authentication_required: "Sign in to your Venus account before checkout.",
-          movie_shop_sales_closed: "Movie Shop purchases are not open yet. Titles are listed for browsing only.",
-          distribution_rights_not_confirmed: "Sales are paused until Venus receives the required distribution permits.",
-          payment_live_mode_required: "Real payments are not open yet. Please check back after Venus payment approval.",
-          movie_shop_payments_disabled: "Movie Shop checkout is temporarily paused. No payment was taken.",
-          test_listing_required: "Only listings marked TEST LISTING are available for checkout during testing.",
-          movie_shop_test_sales_closed: "Test checkout is currently paused. No payment was taken.",
-          paystack_test_mode_not_configured: "Venus Paystack test credentials are unavailable. No payment was taken.",
-          paystack_initialization_failed: "Paystack could not start the test checkout. No payment was taken; please try again later.",
-          invalid_customer_whatsapp: "Enter a valid WhatsApp number in international format, such as +254712345678.",
-          invalid_customer_email: "Enter a valid email address for delivery.",
-          product_not_available: "This movie is not available for purchase.",
-        };
-        throw new Error(messages[payload.error] || payload.message || "Secure checkout could not be started.");
-      }
-      window.location.assign(payload.authorization_url);
+      if (error) throw error;
+      message.textContent = "Your enquiry has been received. Venus will contact you using the details you provided.";
+      showNotice("Enquiry received. No payment has been taken.", "success");
+      window.setTimeout(() => { if (dialog?.open) dialog.close(); }, 1400);
     } catch (error) {
-      message.textContent = error?.message || "Could not start checkout. Please try again.";
+      message.textContent = error?.message || "Your enquiry could not be sent. Please try again or contact Venus.";
       button.disabled = false;
-      button.textContent = "Retry test checkout";
-    }
-  }
-
-  async function verifyReturn() {
-    const params = new URLSearchParams(window.location.search);
-    const reference = params.get("reference") || params.get("trxref");
-    if (!reference) return;
-    showNotice("Checking your payment confirmation…");
-    const { data: sessionData } = await client.auth.getSession();
-    const session = sessionData?.session;
-    if (!session) {
-      showNotice("Your payment return was received. Sign in to the same Venus account to verify this order.", "error");
-      return;
-    }
-    try {
-      const response = await fetch(config.url + "/functions/v1/movie-shop-verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", apikey: config.publishableKey, Authorization: "Bearer " + session.access_token },
-        body: JSON.stringify({ reference }),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (payload.status === "paid") {
-        const confirmation = payload.test_mode
-          ? "Test payment confirmed for " + money(payload.amount_kes) + " — " + (payload.product_title || "this listing") + ". This was a test transaction; no movie will be delivered or fulfilled."
-          : "Payment confirmed for " + money(payload.amount_kes) + " — " + (payload.product_title || "your movie") +
-            ". Delivery email: " + (payload.customer_email || "the address provided at checkout") +
-            ". Your 24-hour delivery window ends " + kenyaTime(payload.delivery_due_at) + ".";
-        showNotice(confirmation, "success");
-        const clean = new URL(window.location.href);
-        clean.searchParams.delete("reference");
-        clean.searchParams.delete("trxref");
-        window.history.replaceState({}, "", clean.pathname + clean.search + clean.hash);
-      } else if (payload.status === "pending") {
-        showNotice("Your payment has not been confirmed yet. Refresh this page shortly to check again.");
-      } else {
-        showNotice(payload.message || payload.error || "The payment could not be confirmed. Contact Venus if money was deducted.", "error");
-      }
-    } catch (error) {
-      showNotice(error?.message || "Could not verify the payment yet. Please refresh and try again.", "error");
+      button.textContent = "Send enquiry";
     }
   }
 
   document.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-buy-product]");
-    if (button) void startCheckout(button);
+    const button = event.target.closest("[data-enquire-product]");
+    if (button) void startEnquiry(button.dataset.enquireProduct);
   });
+  void loadProducts().then((rows) => { productsCache = rows; }).catch(() => {});
   void loadCatalog();
-  void verifyReturn();
 })();
