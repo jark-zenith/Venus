@@ -32,7 +32,7 @@ const EMPTY: CartItem[] = [];
 const listeners = new Set<() => void>();
 let cache: CartItem[] | null = null;
 
-type StoredCartItem = Omit<CartItem, "billingCadence"> & {
+type StoredCartItem = Omit<CartItem, "billingCadence" | "serviceIcon" | "timeline"> & {
   serviceIcon?: string;
   timeline?: Timeline | "";
 };
