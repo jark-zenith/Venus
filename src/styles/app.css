@@ -240,24 +240,16 @@
 }
 
 
-/* Venus rotating services and product showcase. */
-.venus-showcase-hero{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(circle at 12% 18%,rgba(48,105,211,.16),transparent 34%),linear-gradient(135deg,rgba(8,18,38,.04),rgba(35,86,170,.08))}
-.venus-showcase-stage{min-height:440px;border-radius:28px;padding:12px;background:linear-gradient(145deg,#091a35,#0d2a50 55%,#10213b);box-shadow:0 24px 60px rgba(5,18,42,.18)}
-.venus-showcase-card{min-height:416px;border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:22px;background:linear-gradient(145deg,rgba(255,255,255,.09),rgba(255,255,255,.025));animation:venus-showcase-in .46s cubic-bezier(.2,.8,.2,1) both}
-@keyframes venus-showcase-in{from{opacity:.35;transform:translateY(12px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
-@media(prefers-reduced-motion:reduce){.venus-showcase-card{animation:none}.venus-showcase-hero *{scroll-behavior:auto!important;transition:none!important}}
-@media(max-width:640px){.venus-showcase-stage{min-height:390px}.venus-showcase-card{min-height:366px;padding:18px}}
-
-
-/* Photo-led, continuously moving Venus hero. The two duplicated tracks loop
-   seamlessly; the active information panel advances independently. */
+/* Venus static photo hero with a single auto-advancing poster card. */
 .venus-showcase-hero {
   position: relative;
   isolation: isolate;
   overflow: hidden;
   color: #f8fbff;
   background-color: #06142a;
-  background-image: linear-gradient(100deg, rgba(3, 13, 30, .90), rgba(5, 20, 43, .80) 52%, rgba(5, 18, 38, .90)), url("https://knjiznica-trzic.splet.arnes.si/files/2024/09/Phones-1.jpg");
+  background-image:
+    linear-gradient(100deg, rgba(3, 13, 30, .84), rgba(4, 18, 39, .78) 52%, rgba(3, 13, 30, .86)),
+    url("/assets/img/j-1920.jpg");
   background-position: center;
   background-size: cover;
 }
@@ -267,90 +259,88 @@
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 12% 20%, rgba(47, 112, 235, .24), transparent 40%),
-    radial-gradient(ellipse at 82% 82%, rgba(15, 117, 190, .18), transparent 38%);
+    radial-gradient(ellipse at 12% 18%, rgba(47, 112, 235, .24), transparent 40%),
+    radial-gradient(ellipse at 86% 82%, rgba(15, 117, 190, .20), transparent 38%);
 }
 .venus-showcase-hero .text-ink { color: #f8fbff; }
-.venus-showcase-hero .text-mut { color: rgba(230, 239, 255, .72); }
-.venus-showcase-hero .venus-showcase-copy { min-width: 0; padding: clamp(8px, 2vw, 24px) 0; }
-.venus-showcase-visual {
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid rgba(255,255,255,.18);
-  border-radius: 28px;
-  padding: 18px 0 14px;
-  background: rgba(4, 15, 34, .48);
-  box-shadow: 0 28px 80px rgba(0,0,0,.32);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-.venus-showcase-visual-heading,
-.venus-showcase-visual-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 18px;
-  color: rgba(235,244,255,.72);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .16em;
-}
-.venus-showcase-marquee { display: grid; gap: 14px; margin: 18px 0; overflow: hidden; }
-.venus-showcase-lane {
+.venus-showcase-hero .text-mut { color: rgba(230, 239, 255, .74); }
+.venus-showcase-copy { min-width: 0; padding: clamp(8px, 2vw, 24px) 0; }
+.venus-poster-stage { display: grid; justify-items: center; gap: 13px; min-width: 0; }
+.venus-poster-frame { width: min(100%, 420px); perspective: 1200px; }
+.venus-poster-card {
+  position: relative;
+  isolation: isolate;
   overflow: hidden;
   width: 100%;
-  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  aspect-ratio: 4 / 5;
+  border: 1px solid rgba(255,255,255,.24);
+  border-radius: 26px;
+  background: #0a1a31;
+  box-shadow: 0 28px 85px rgba(0,0,0,.42);
+  animation: venus-poster-slide-in .95s cubic-bezier(.18,.78,.22,1) both;
 }
-.venus-showcase-track {
+.venus-poster-image { position: absolute; inset: 0; overflow: hidden; background: #0b1b34; }
+.venus-poster-image img { width: 100%; height: 100%; object-fit: cover; }
+.venus-poster-card.is-product .venus-poster-image { padding: 20px; background: linear-gradient(145deg, #f8fafc, #d8e4f3); }
+.venus-poster-card.is-product .venus-poster-image img { object-fit: contain; mix-blend-mode: multiply; }
+.venus-poster-image-fallback {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 28px;
+  color: #fff;
+  text-align: center;
+  background: radial-gradient(circle at 50% 20%, rgba(66,133,244,.42), transparent 42%), linear-gradient(145deg, #07162c, #153b6a);
+}
+.venus-poster-image-fallback span { font-size: 10px; font-weight: 800; letter-spacing: .2em; color: #a9ccff; }
+.venus-poster-image-fallback strong { max-width: 18rem; font-size: clamp(24px, 3.2vw, 36px); line-height: 1.05; }
+.venus-poster-image-fallback small { font-size: 11px; color: rgba(235,244,255,.75); }
+.venus-poster-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(2,10,24,.38), transparent 26%, rgba(2,10,24,.08) 42%, rgba(2,10,24,.94) 100%);
+}
+.venus-poster-top {
+  position: absolute;
+  top: 18px;
+  left: 20px;
+  right: 20px;
   display: flex;
-  width: max-content;
-  gap: 14px;
-  animation: venus-showcase-marquee 72s linear infinite;
-  will-change: transform;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
 }
-.venus-showcase-track-reverse { animation-name: venus-showcase-marquee-reverse; animation-duration: 84s; }
-.venus-showcase-tile {
-  width: clamp(132px, 16vw, 188px);
-  flex: 0 0 auto;
-  overflow: hidden;
-  border: 1px solid rgba(255,255,255,.16);
-  border-radius: 17px;
-  background: rgba(255,255,255,.09);
-  box-shadow: 0 12px 28px rgba(0,0,0,.20);
+.venus-poster-brand { font-size: 9px; font-weight: 850; letter-spacing: .17em; }
+.venus-poster-brand b { color: #8fc0ff; }
+.venus-poster-index { font-size: 10px; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.75); }
+.venus-poster-content { position: absolute; right: 0; bottom: 0; left: 0; padding: clamp(20px, 3vw, 28px); color: #fff; }
+.venus-poster-kicker { display: inline-block; margin-bottom: 10px; color: #9dc7ff; font-size: 9px; font-weight: 850; letter-spacing: .18em; }
+.venus-poster-content h2 { max-width: 17ch; margin: 0; color: #fff; font-size: clamp(25px, 3.2vw, 38px); font-weight: 850; line-height: 1.02; letter-spacing: -.035em; }
+.venus-poster-content p { margin-top: 9px; color: rgba(241,247,255,.8); font-size: 12px; font-weight: 600; }
+.venus-poster-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 20px; border-top: 1px solid rgba(255,255,255,.24); padding-top: 11px; color: rgba(238,246,255,.76); font-size: 8px; font-weight: 800; letter-spacing: .12em; }
+.venus-poster-progress { width: min(100%, 420px); height: 3px; overflow: hidden; border-radius: 99px; background: rgba(255,255,255,.24); }
+.venus-poster-progress-fill { display: block; width: 100%; height: 100%; transform: scaleX(0); transform-origin: left; background: #83b9ff; animation: venus-poster-progress 7.2s linear both; }
+.venus-poster-caption { display: flex; justify-content: space-between; gap: 14px; width: min(100%, 420px); color: rgba(232,242,255,.64); font-size: 8px; font-weight: 800; letter-spacing: .15em; }
+.venus-showcase-detail { animation: venus-showcase-detail-in .65s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes venus-poster-slide-in {
+  from { opacity: 0; transform: translateX(34px) rotateY(-4deg) scale(.985); }
+  to { opacity: 1; transform: translateX(0) rotateY(0) scale(1); }
 }
-.venus-showcase-tile-image { position: relative; height: clamp(112px, 13vw, 148px); overflow: hidden; background: rgba(255,255,255,.08); }
-.venus-showcase-tile-image img { width: 100%; height: 100%; object-fit: cover; transition: transform .7s ease; }
-.venus-showcase-tile-image span {
-  position: absolute; bottom: 8px; left: 8px;
-  border: 1px solid rgba(255,255,255,.26); border-radius: 999px;
-  padding: 4px 7px; color: #fff; background: rgba(3,12,26,.66);
-  font-size: 8px; font-weight: 800; letter-spacing: .12em;
-}
-.venus-showcase-tile p {
-  min-height: 48px; padding: 10px 11px; color: #f5f8ff;
-  font-size: 11px; font-weight: 650; line-height: 1.35;
-}
-.venus-showcase-visual-foot { justify-content: flex-start; flex-wrap: wrap; padding-top: 2px; font-size: 9px; letter-spacing: .08em; }
-.venus-showcase-visual-foot span + span::before { content: "•"; margin-right: 10px; color: #75b7ff; }
-.venus-showcase-detail { animation: venus-showcase-detail-in .55s cubic-bezier(.2,.8,.2,1) both; }
-@keyframes venus-showcase-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-@keyframes venus-showcase-marquee-reverse { from { transform: translateX(-50%); } to { transform: translateX(0); } }
+@keyframes venus-poster-progress { to { transform: scaleX(1); } }
 @keyframes venus-showcase-detail-in { from { opacity: .25; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-@media (hover: hover) {
-  .venus-showcase-tile:hover img { transform: scale(1.06); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .venus-showcase-track, .venus-showcase-detail, .venus-showcase-tile-image img { animation: none !important; transition: none !important; }
-  .venus-showcase-track { transform: none !important; }
+  .venus-poster-card, .venus-poster-progress-fill, .venus-showcase-detail { animation: none !important; }
 }
 @media (max-width: 639px) {
-  .venus-showcase-visual { border-radius: 22px; padding-top: 14px; }
-  .venus-showcase-track { gap: 10px; animation-duration: 56s; }
-  .venus-showcase-track-reverse { animation-duration: 64s; }
-  .venus-showcase-tile { width: 136px; }
-  .venus-showcase-tile-image { height: 112px; }
-  .venus-showcase-visual-heading { font-size: 8px; letter-spacing: .12em; }
-  .venus-showcase-visual-foot { font-size: 8px; }
+  .venus-poster-frame { width: min(100%, 360px); }
+  .venus-poster-card { border-radius: 22px; }
+  .venus-poster-top { top: 15px; left: 16px; right: 16px; }
+  .venus-poster-content { padding: 20px; }
+  .venus-poster-content h2 { font-size: clamp(24px, 8vw, 32px); }
+  .venus-poster-footer { font-size: 7px; }
 }
