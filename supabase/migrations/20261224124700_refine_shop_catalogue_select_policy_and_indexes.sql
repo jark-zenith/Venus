@@ -1,6 +1,24 @@
 -- Refine Shop product read policies and index enquiry foreign keys.
 begin;
 
+-- Explicitly remove inherited/default API-role grants, then grant only the
+-- operations required by the public catalogue and manual enquiry workflows.
+revoke all on table public.shop_products from public, anon, authenticated, service_role;
+revoke all on table public.shop_product_price_sources from public, anon, authenticated, service_role;
+revoke all on table public.shop_product_enquiries from public, anon, authenticated, service_role;
+revoke all on table public.movie_shop_enquiries from public, anon, authenticated, service_role;
+
+grant select on table public.shop_products to anon;
+grant select on table public.shop_products to authenticated;
+grant insert, update, delete on table public.shop_products to authenticated;
+grant select, insert, update, delete on table public.shop_product_price_sources to authenticated;
+grant insert on table public.shop_product_enquiries to anon;
+grant insert on table public.shop_product_enquiries to authenticated;
+grant select, update on table public.shop_product_enquiries to authenticated;
+grant insert on table public.movie_shop_enquiries to anon;
+grant insert on table public.movie_shop_enquiries to authenticated;
+grant select, update on table public.movie_shop_enquiries to authenticated;
+
 drop policy if exists "Public read published shop products" on public.shop_products;
 drop policy if exists "Admins manage shop products" on public.shop_products;
 
