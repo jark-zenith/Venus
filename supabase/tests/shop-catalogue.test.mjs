@@ -20,7 +20,7 @@ describe("Venus Shop catalogue and manual enquiries", () => {
     customer = await createUser(db, { email: "shop-customer@example.com", first: "Shop", last: "Customer" });
     movieProductId = (await db.query(
       `insert into public.movie_shop_products (slug,title,product_type,price_kes,is_published,rights_confirmed,is_test_only)
-       values ('manual-enquiry-title','Manual Enquiry Title','movie',500,true,false,false) returning id`,
+       values ('manual-enquiry-title','Manual Enquiry Title','movie',500,true,true,false) returning id`,
     )).rows[0].id;
   });
 
