@@ -31,8 +31,8 @@
     "path": "/shop",
     "area": "store",
     "index": true,
-    "title": "Shop | Venus",
-    "description": "Order Venus digital services online and browse the Venus Movie Shop catalogue."
+    "title": "Electronics and technology shop | Venus",
+    "description": "Browse Venus electronics and technology products, review product details and request a quotation. Delivery is quoted separately."
   },
   {
     "path": "/cart",
