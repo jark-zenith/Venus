@@ -33,16 +33,25 @@ const BILLING_OPTIONS: ReadonlyArray<{ value: BillingFilter; label: string }> = 
 
 function ServiceCard({ service, inBasket }: { service: Service; inBasket: boolean }) {
   const from = startingPrice(service);
+  const [imageFailed, setImageFailed] = useState(false);
   return (
     <Card className="flex h-full flex-col overflow-hidden p-0 transition-all duration-300 hover:-translate-y-1 hover:border-acc/40 hover:shadow-lg">
       <div className="relative aspect-[16/9] overflow-hidden bg-card">
-        <img
-          src={serviceShowcaseImage(service)}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
-        />
+        {!imageFailed ? (
+          <img
+            src={serviceShowcaseImage(service)}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={() => setImageFailed(true)}
+            className="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
+          />
+        ) : (
+          <div className="grid h-full place-content-center gap-2 bg-gradient-to-br from-slate-900 to-blue-950 px-6 text-center text-white">
+            <span className="text-3xl" aria-hidden="true">{service.icon}</span>
+            <span className="text-sm font-semibold">{service.title}</span>
+          </div>
+        )}
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-transparent" />
         <span className="absolute bottom-3 left-4 text-xs font-semibold uppercase tracking-[0.14em] text-white">
           {service.category || "Venus digital service"}
@@ -65,7 +74,7 @@ function ServiceCard({ service, inBasket }: { service: Service; inBasket: boolea
         <p className="mt-2 flex-1 text-sm leading-relaxed text-mut">{service.description}</p>
         {service.packages.length > 0 ? (
           <p className="mt-4 text-xs text-mut">
-            <span className="font-semibold text-ink">{service.packages.length === 1 ? "1 package" : `${service.packages.length} packages`}:</span>{" "}
+            <span className="font-semibold text-ink">{service.packages.length === 1 ? "1 package" : service.packages.length + " packages"}:</span>{" "}
             {service.packages.map((pkg) => pkg.name).join(" · ")}
           </p>
         ) : null}
