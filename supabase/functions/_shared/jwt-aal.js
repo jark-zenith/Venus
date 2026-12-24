@@ -1,7 +1,7 @@
 // Read the assurance-level claim from the bearer JWT after the caller has
 // authenticated that same token with Supabase Auth getUser(). This helper is
 // not a signature verifier and must never be used before getUser() succeeds.
-export function hasAal2(req: Request): boolean {
+export function hasAal2(req) {
   const authorization = req.headers.get("authorization") ?? "";
   const match = /^Bearer\s+([^\s]+)$/i.exec(authorization);
   if (!match) return false;
