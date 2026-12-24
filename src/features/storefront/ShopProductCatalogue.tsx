@@ -28,7 +28,7 @@ function ProductCard({ product, onEnquire }: { product: ShopProduct; onEnquire: 
         <div className="mt-5 border-t border-line pt-4">
           <p className="text-xs text-mut">{product.priceKes === null ? "Pricing" : "Venus price"}</p>
           <p className="mt-1 text-lg font-semibold text-ink">{product.priceKes === null ? "Request current price" : formatKES(product.priceKes)}</p>
-          <p className="mt-1 text-xs text-mut">Delivery quoted separately · availability confirmed before ordering</p>
+          <p className="mt-1 text-xs text-mut">Delivery quoted separately.</p><p className="mt-1 text-xs text-mut">{product.availabilityNote}</p>
           <Button className="mt-4 w-full" size="sm" onClick={() => onEnquire(product)}>Request a quotation <IconArrowRight size={16} /></Button>
         </div>
       </div>

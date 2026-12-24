@@ -105,7 +105,7 @@ export function ShowcaseHero({ services, products }: { services: Service[]; prod
         <div className="min-w-0 py-2">
           <Eyebrow>Venus Digital Solutions · Kenya</Eyebrow>
           <h1 className="mt-4 max-w-xl text-3xl font-bold tracking-tight text-ink sm:text-4xl lg:text-[46px] lg:leading-[1.08]">Digital services and technology products, in one place.</h1>
-          <p className="mt-5 max-w-xl text-base leading-relaxed text-mut sm:text-lg">From websites, apps and AI automation to laptops, phones, computers and everyday electronics, explore what Venus can deliver. Send a quotation request and our team will follow up with you directly.</p>
+          <p className="mt-5 max-w-xl text-base leading-relaxed text-mut sm:text-lg">{active?.description || "From websites, apps and AI automation to laptops, phones, computers and everyday electronics, explore what Venus can deliver. Send a quotation request and our team will follow up with you directly."}</p>
           <div className="mt-7 flex flex-wrap gap-3">
             <ButtonLink to={active?.kind === "service" ? active.href : "/pages/digital-solutions#quote"}>Request a quotation<IconArrowRight size={18} /></ButtonLink>
             <ButtonLink to="/shop#electronics" variant="secondary">Browse products</ButtonLink>

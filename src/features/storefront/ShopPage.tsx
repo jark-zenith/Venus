@@ -33,9 +33,8 @@ function movieMeta(listing: MovieListing): string {
 }
 
 /**
- * A read-only Movie Shop card. It deliberately has no purchase control: the
- * /movie-shop page is the only place a purchase can start, and it keeps the
- * rights-confirmation and server-side payment checks.
+ * A read-only Movie Shop preview. Customers use the /movie-shop page to send
+ * an enquiry; no checkout or payment is initiated from this preview.
  */
 function MovieCard({ listing }: { listing: MovieListing }) {
   const meta = movieMeta(listing);

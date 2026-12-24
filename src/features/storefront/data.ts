@@ -155,9 +155,9 @@ export async function fetchOwnCompanyName(userId: string): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
-// Movie Shop preview (read-only). Published listings are public under the
-// existing "Public read published movie shop products" policy. Purchases stay
-// on the /movie-shop page, which keeps its rights and payment safeguards.
+// Movie Shop preview (read-only). Published titles are shown here as enquiry
+// opportunities; the /movie-shop page captures customer contact details and
+// does not start checkout or take payment.
 // ---------------------------------------------------------------------------
 
 export interface MovieListing {
