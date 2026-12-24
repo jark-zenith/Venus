@@ -114,7 +114,7 @@ export function ShowcaseHero({ services, products }: { services: Service[]; prod
           </div>
         </div>
 
-        <div className="venus-showcase-copy" aria-live="polite">
+        <div className="venus-showcase-copy">
           <Eyebrow>Venus Digital Solutions · Kenya</Eyebrow>
           <h1 className="mt-4 max-w-xl text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-[46px] lg:leading-[1.08]">
             Technology, creativity and digital growth—together.
