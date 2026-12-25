@@ -69,13 +69,9 @@ export function ShowcaseHero({ services, products, featuredMovie }: {
   }, []);
   useEffect(() => {
     if (paused || interacting || reducedMotion || items.length < 2) return;
-    const timer = window.setInterval(() => setIndex((current) => (current + 1) % items.length), 7600);
+    const timer = window.setInterval(() => setIndex((current) => (current + 1) % items.length), 5000);
     return () => window.clearInterval(timer);
   }, [items.length, paused, interacting, reducedMotion]);
-
-  const move = (direction: -1 | 1) => {
-    if (items.length > 1) setIndex((current) => (current + direction + items.length) % items.length);
-  };
 
   return (
     <section className="venus-showcase-hero" aria-label="Venus services, products and experiences"
@@ -97,11 +93,8 @@ export function ShowcaseHero({ services, products, featuredMovie }: {
               </div>
             </article> : <article className="venus-poster-card"><div className="venus-poster-image"><img src="/assets/img/i-1920.jpg" alt="" /></div><div className="venus-poster-scrim" aria-hidden="true" /><div className="venus-poster-content"><span className="venus-poster-kicker">VENUS DIGITAL SOLUTIONS</span><h2>Technology that moves you forward.</h2></div></article>}
           </div>
-          <div className="venus-poster-progress" aria-hidden="true"><span key={active?.id ?? "empty"} className="venus-poster-progress-fill" /></div>
           <div className="venus-poster-caption"><span>THE VENUS COLLECTION</span><span>{items.length} SHOWCASES</span></div>
-          <div className="venus-poster-controls" aria-label="Poster controls">
-            <button type="button" onClick={() => move(-1)} aria-label="Previous poster">←</button>
-            <button type="button" onClick={() => move(1)} aria-label="Next poster">→</button>
+          <div className="venus-poster-controls" aria-label="Slideshow controls">
             <button type="button" onClick={() => setPaused((value) => !value)} aria-pressed={paused}>{paused ? "Play" : "Pause"}</button>
           </div>
         </div>
