@@ -294,7 +294,7 @@ function DashboardSwitcher({ access }: { access: AccessContext }) {
  * mandatory and database RLS/RPC permissions remain authoritative.
  */
 export default function AdminLayout({ children }: { children: ReactNode }) {
-  const { access, can, isStaff, user, profile, signOut } = useAuth();
+  const { access, can, isStaff, user, profile, signOut, refresh } = useAuth();
   const { pathname } = useRouter();
   const [verifiedUserId, setVerifiedUserId] = useState<string | null>(null);
 
@@ -304,7 +304,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     if (currentError || current.user?.id !== userId) throw new Error("Your admin identity changed. Sign in again.");
     const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
     if (assuranceError || assurance.currentLevel !== "aal2") throw new Error("Authenticator verification is required before opening admin.");
-    await import("@/lib/auth").then(({ useAuth: _unused }) => _unused); // no-op removed by bundler
+    await refresh();
     setVerifiedUserId(userId);
   };
 
