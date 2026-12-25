@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AppShell, type ShellNavSection } from "@/components/layout/AppShell";
 import { Logo } from "@/components/layout/Logo";
 import { Alert, Button, ButtonLink, Card, Field, IconExternal, IconLogout, IconShield, Input } from "@/components/ui";
@@ -19,7 +19,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
-  const [googleCheckedFor, setGoogleCheckedFor] = useState<string | null>(null);
+  const googleCheckStartedFor = useRef<string | null>(null);
   const [resetting, setResetting] = useState(false);
   const [pendingUserId, setPendingUserId] = useState<string | null>(null);
 
@@ -27,14 +27,13 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   // database's owner mapping is authoritative; Google sign-in alone grants
   // no staff or admin permissions. MFA is still required after this check.
   useEffect(() => {
-    if (!user || pendingUserId || googleCheckedFor === user.id) return;
+    if (!user || pendingUserId || googleCheckStartedFor.current === user.id) return;
     const hasGoogleIdentity =
       user.app_metadata?.provider === "google" ||
       user.identities?.some((identity) => identity.provider === "google") === true;
     if (!hasGoogleIdentity) return;
 
-    setGoogleCheckedFor(user.id);
-    let active = true;
+    // Keep the in-flight guard in a ref. Updating state here caused the effect\n    // to clean up its own async work; Strict Mode could then leave the button\n    // permanently busy after the OAuth callback.\n    googleCheckStartedFor.current = user.id;
     const verifyGoogleOwner = async () => {
       setGoogleBusy(true);
       setError(null);
@@ -47,17 +46,15 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
           await client.auth.signOut({ scope: "local" });
           throw new Error("This Google account is not linked to the Venus owner account. Sign in with the registered owner Google account or use your staff credentials.");
         }
-        if (active) setPendingUserId(user.id);
+        setPendingUserId(user.id);
       } catch (failure) {
-        if (!active) return;
         setError(failure instanceof Error ? failure.message : "Google owner verification failed. Use your admin email and password instead.");
       } finally {
-        if (active) setGoogleBusy(false);
+        setGoogleBusy(false);
       }
     };
     void verifyGoogleOwner();
-    return () => { active = false; };
-  }, [user, pendingUserId, googleCheckedFor]);
+  }, [user, pendingUserId]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
