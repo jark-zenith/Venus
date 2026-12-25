@@ -55,6 +55,7 @@ export const pages: Record<string, LazyExoticComponent<ComponentType>> = {
   "/admin/saas/team": lazy(() => import("@/features/admin/saas/TeamPage")),
   "/admin/saas/settings": lazy(() => import("@/features/admin/saas/SettingsPage")),
   "/admin/saas/catalogue": lazy(() => import("@/features/admin/saas/CataloguePage")),
+  "/admin/saas/products": lazy(() => import("@/features/admin/saas/ProductsPage")),
   "/admin/saas/clients": lazy(() => import("@/features/admin/saas/ClientWorkPage")),
   "/admin/saas/commerce": lazy(() => import("@/features/admin/saas/CommercePage")),
   "/admin/saas/meetings": lazy(() => import("@/features/admin/saas/MeetingsPage")),

@@ -14,14 +14,17 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [pendingUserId, setPendingUserId] = useState<string | null>(null);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || resetting) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       const client = await getSupabase();
       // Supabase Auth verifies the password and replaces the current browser
@@ -51,6 +54,30 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
     }
   };
 
+  const sendPasswordReset = async () => {
+    if (busy || resetting) return;
+    if (!email.trim()) {
+      setError("Enter the email address for your Venus owner account first.");
+      return;
+    }
+    setResetting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const client = await getSupabase();
+      const { error: resetError } = await client.auth.resetPasswordForEmail(email.trim(), {
+        // The existing homepage recovery handler opens the secure new-password form.
+        redirectTo: window.location.origin + "/",
+      });
+      if (resetError) throw resetError;
+      setNotice("If that email belongs to a Venus account, a password reset link has been sent. Open it to choose a new password, then return here.");
+    } catch {
+      setError("The password reset could not be started. Check the email address and try again.");
+    } finally {
+      setResetting(false);
+    }
+  };
+
   if (pendingUserId) return <AdminMfaChallenge userId={pendingUserId} onVerified={onVerified} />;
 
   return (
@@ -65,13 +92,10 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
           Enter the email and password for your Venus owner or staff account. This check is required whenever you enter the admin area.
           If you are signed in with a customer account, Venus will switch to the staff account after successful verification.
         </p>
-        {error ? (
-          <Alert tone="danger" className="mt-4">
-            {error}
-          </Alert>
-        ) : null}
+        {error ? <Alert tone="danger" className="mt-4">{error}</Alert> : null}
+        {notice ? <Alert tone="success" className="mt-4">{notice}</Alert> : null}
         <form onSubmit={submit} className="mt-6 grid gap-4" noValidate>
-          <Field label="Staff account email">
+          <Field label="Admin email (username)">
             {({ id, describedBy }) => (
               <Input
                 id={id}
@@ -82,12 +106,13 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
                 autoCorrect="off"
                 spellCheck={false}
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) => { setEmail(event.target.value); setNotice(null); }}
                 aria-describedby={describedBy}
                 required
               />
             )}
           </Field>
+          <p className="-mt-2 text-xs text-mut">Your registered Venus owner email is the admin username. Use the password attached to that account.</p>
           <Field label="Password">
             {({ id, describedBy }) => (
               <Input
@@ -101,8 +126,11 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
               />
             )}
           </Field>
-          <Button type="submit" size="lg" loading={busy} disabled={!email.trim() || !password}>
+          <Button type="submit" size="lg" loading={busy} disabled={!email.trim() || !password || resetting}>
             Verify and open admin
+          </Button>
+          <Button type="button" variant="ghost" size="sm" loading={resetting} disabled={!email.trim() || busy} onClick={() => void sendPasswordReset()}>
+            Forgot password? Send a reset link
           </Button>
           <ButtonLink to="/" variant="ghost" className="justify-self-center">
             Back to Venus

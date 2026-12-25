@@ -1,58 +1,366 @@
 [
-  { "path": "/", "area": "store", "index": true, "title": "Venus Digital Solutions | Digital services, commerce and meetings", "description": "Explore Venus Digital Solutions services, packages, digital products and paid meeting hosting." },
-  { "path": "/services", "area": "store", "index": true, "title": "Digital services and packages | Venus", "description": "Compare Venus Digital Solutions services and Core, Growth and Advanced packages in KES, then submit your requirements for an approved quotation." },
-  { "path": "/services/detail", "area": "store", "index": false, "title": "Service packages | Venus", "description": "Package options, indicative KES prices and the Venus ordering process for this service." },
-  { "path": "/services/compare", "area": "store", "index": true, "title": "Compare service packages | Venus", "description": "Side-by-side indicative prices for every Venus service package, with monthly services clearly marked." },
-  { "path": "/shop", "area": "store", "index": true, "title": "Shop | Venus", "description": "Order Venus digital services online and browse the Venus Movie Shop catalogue." },
-  { "path": "/cart", "area": "store", "index": false, "title": "Your request basket | Venus", "description": "Review the services you selected before submitting your requirements to Venus." },
-  { "path": "/checkout", "area": "store", "index": false, "title": "Submit your order | Venus", "description": "Submit your service requirements to Venus for review and an approved quotation." },
-  { "path": "/checkout/confirmation", "area": "store", "index": false, "title": "Order received | Venus", "description": "Your Venus order has been received." },
-  { "path": "/host-meeting", "area": "store", "index": false, "title": "Host a meeting | Venus", "description": "Step into the Venus Tower in Nairobi and host a meeting in a real 3D room, with a private invite code and a host key." },
-  { "path": "/host-meeting/new", "area": "store", "index": false, "title": "Create a meeting | Venus", "description": "Set up a Venus meeting room: title, capacity, password and host key." },
-  { "path": "/host-meeting/join", "area": "store", "index": false, "title": "Join a meeting | Venus", "description": "Join a Venus meeting with its invite code and password." },
-  { "path": "/host-meeting/meeting", "area": "store", "index": false, "title": "Meeting | Venus", "description": "The live Venus meeting room." },
-
-  { "path": "/login", "area": "auth", "index": false, "title": "Sign in | Venus", "description": "Sign in to your Venus account." },
-  { "path": "/signup", "area": "auth", "index": false, "title": "Create your Venus account", "description": "Create a Venus client account or apply to join the Venus team." },
-
-  { "path": "/workspace", "area": "workspace", "index": false, "title": "Workspace | Venus", "description": "Your Venus workspace." },
-  { "path": "/workspace/orders", "area": "workspace", "index": false, "title": "My orders | Venus", "description": "Orders you submitted to Venus." },
-  { "path": "/workspace/requests", "area": "workspace", "index": false, "title": "My service requests | Venus", "description": "Service requests and their review status." },
-  { "path": "/workspace/quotations", "area": "workspace", "index": false, "title": "My quotations | Venus", "description": "Approved quotations and payment milestones." },
-  { "path": "/workspace/payments", "area": "workspace", "index": false, "title": "Payments | Venus", "description": "Payment history and status." },
-  { "path": "/workspace/receipts", "area": "workspace", "index": false, "title": "Receipts | Venus", "description": "Receipts for verified payments." },
-  { "path": "/workspace/receipt", "area": "workspace", "index": false, "title": "Receipt | Venus", "description": "Payment receipt." },
-  { "path": "/workspace/projects", "area": "workspace", "index": false, "title": "Project progress | Venus", "description": "Progress on your Venus projects." },
-  { "path": "/workspace/notifications", "area": "workspace", "index": false, "title": "Notifications | Venus", "description": "Your Venus notifications." },
-  { "path": "/workspace/support", "area": "workspace", "index": false, "title": "Support | Venus", "description": "Contact Venus support." },
-  { "path": "/workspace/profile", "area": "workspace", "index": false, "title": "Profile | Venus", "description": "Your Venus profile." },
-  { "path": "/workspace/settings", "area": "workspace", "index": false, "title": "Account settings | Venus", "description": "Manage your Venus account." },
-  { "path": "/workspace/verification", "area": "workspace", "index": false, "title": "Verification | Venus", "description": "Freelancer profile verification." },
-  { "path": "/workspace/jobs", "area": "workspace", "index": false, "title": "Jobs | Venus", "description": "Open jobs on Venus." },
-  { "path": "/workspace/proposals", "area": "workspace", "index": false, "title": "Proposals | Venus", "description": "Your proposals." },
-  { "path": "/workspace/contracts", "area": "workspace", "index": false, "title": "Contracts | Venus", "description": "Your contracts and payment status." },
-  { "path": "/workspace/assigned", "area": "workspace", "index": false, "title": "Assigned projects | Venus", "description": "Projects you are assigned to." },
-  { "path": "/workspace/tasks", "area": "workspace", "index": false, "title": "My tasks | Venus", "description": "Tasks assigned to you." },
-
-  { "path": "/admin/analytics", "area": "admin", "index": false, "title": "Business analytics | Venus admin", "description": "Venus business analytics dashboard." },
-  { "path": "/admin/analytics/insights", "area": "admin", "index": false, "title": "Analytics | Venus admin", "description": "Funnel and service performance." },
-  { "path": "/admin/analytics/reports", "area": "admin", "index": false, "title": "Reports | Venus admin", "description": "Downloadable business reports." },
-  { "path": "/admin/analytics/users", "area": "admin", "index": false, "title": "Users | Venus admin", "description": "Venus user directory." },
-  { "path": "/admin/analytics/integrations", "area": "admin", "index": false, "title": "Integrations | Venus admin", "description": "Payment and platform integration status." },
-
-  { "path": "/admin/saas", "area": "admin", "index": false, "title": "SaaS workspace | Venus admin", "description": "Operational overview." },
-  { "path": "/admin/saas/projects", "area": "admin", "index": false, "title": "Projects | Venus admin", "description": "Project portfolio." },
-  { "path": "/admin/saas/team", "area": "admin", "index": false, "title": "Team and access | Venus admin", "description": "Staff permissions." },
-  { "path": "/admin/saas/settings", "area": "admin", "index": false, "title": "Workspace settings | Venus admin", "description": "Storefront and support settings." },
-  { "path": "/admin/saas/catalogue", "area": "admin", "index": false, "title": "Service catalogue | Venus admin", "description": "Service catalogue pricing and visibility." },
-  { "path": "/admin/saas/clients", "area": "admin", "index": false, "title": "Client work | Venus admin", "description": "Customer orders and service requests." },
-  { "path": "/admin/saas/meetings", "area": "admin", "index": false, "title": "Virtual meetings | Venus admin", "description": "Host Meeting rooms, attendees and payments." },
-  { "path": "/admin/saas/commerce", "area": "admin", "index": false, "title": "Commerce operations | Venus admin", "description": "Payments, deliveries and refunds." },
-
-  { "path": "/admin/pm", "area": "admin", "index": false, "title": "Projects | Venus project management", "description": "Projects." },
-  { "path": "/admin/pm/project", "area": "admin", "index": false, "title": "Project | Venus project management", "description": "Project details." },
-  { "path": "/admin/pm/tasks", "area": "admin", "index": false, "title": "Tasks | Venus project management", "description": "Tasks across projects." },
-  { "path": "/admin/pm/team", "area": "admin", "index": false, "title": "Team | Venus project management", "description": "Team workload." },
-  { "path": "/admin/pm/calendar", "area": "admin", "index": false, "title": "Calendar | Venus project management", "description": "Project and task calendar." },
-  { "path": "/admin/pm/reports", "area": "admin", "index": false, "title": "Reports | Venus project management", "description": "Project reports." }
+  {
+    "path": "/",
+    "area": "store",
+    "index": true,
+    "title": "Venus Digital Solutions | Digital services, commerce and meetings",
+    "description": "Explore Venus Digital Solutions services, packages, digital products and paid meeting hosting."
+  },
+  {
+    "path": "/services",
+    "area": "store",
+    "index": true,
+    "title": "Digital services and packages | Venus",
+    "description": "Compare Venus Digital Solutions services and Core, Growth and Advanced packages in KES, then submit your requirements for an approved quotation."
+  },
+  {
+    "path": "/services/detail",
+    "area": "store",
+    "index": false,
+    "title": "Service packages | Venus",
+    "description": "Package options, indicative KES prices and the Venus ordering process for this service."
+  },
+  {
+    "path": "/services/compare",
+    "area": "store",
+    "index": true,
+    "title": "Compare service packages | Venus",
+    "description": "Side-by-side indicative prices for every Venus service package, with monthly services clearly marked."
+  },
+  {
+    "path": "/shop",
+    "area": "store",
+    "index": true,
+    "title": "Electronics and technology shop | Venus",
+    "description": "Browse Venus electronics and technology products, review product details and request a quotation. Delivery is quoted separately."
+  },
+  {
+    "path": "/cart",
+    "area": "store",
+    "index": false,
+    "title": "Your request basket | Venus",
+    "description": "Review the services you selected before submitting your requirements to Venus."
+  },
+  {
+    "path": "/checkout",
+    "area": "store",
+    "index": false,
+    "title": "Submit your order | Venus",
+    "description": "Submit your service requirements to Venus for review and an approved quotation."
+  },
+  {
+    "path": "/checkout/confirmation",
+    "area": "store",
+    "index": false,
+    "title": "Order received | Venus",
+    "description": "Your Venus order has been received."
+  },
+  {
+    "path": "/host-meeting",
+    "area": "store",
+    "index": false,
+    "title": "Host a meeting | Venus",
+    "description": "Step into the Venus Tower in Nairobi and host a meeting in a real 3D room, with a private invite code and a host key."
+  },
+  {
+    "path": "/host-meeting/new",
+    "area": "store",
+    "index": false,
+    "title": "Create a meeting | Venus",
+    "description": "Set up a Venus meeting room: title, capacity, password and host key."
+  },
+  {
+    "path": "/host-meeting/join",
+    "area": "store",
+    "index": false,
+    "title": "Join a meeting | Venus",
+    "description": "Join a Venus meeting with its invite code and password."
+  },
+  {
+    "path": "/host-meeting/meeting",
+    "area": "store",
+    "index": false,
+    "title": "Meeting | Venus",
+    "description": "The live Venus meeting room."
+  },
+  {
+    "path": "/login",
+    "area": "auth",
+    "index": false,
+    "title": "Sign in | Venus",
+    "description": "Sign in to your Venus account."
+  },
+  {
+    "path": "/signup",
+    "area": "auth",
+    "index": false,
+    "title": "Create your Venus account",
+    "description": "Create a Venus client account or apply to join the Venus team."
+  },
+  {
+    "path": "/workspace",
+    "area": "workspace",
+    "index": false,
+    "title": "Workspace | Venus",
+    "description": "Your Venus workspace."
+  },
+  {
+    "path": "/workspace/orders",
+    "area": "workspace",
+    "index": false,
+    "title": "My orders | Venus",
+    "description": "Orders you submitted to Venus."
+  },
+  {
+    "path": "/workspace/requests",
+    "area": "workspace",
+    "index": false,
+    "title": "My service requests | Venus",
+    "description": "Service requests and their review status."
+  },
+  {
+    "path": "/workspace/quotations",
+    "area": "workspace",
+    "index": false,
+    "title": "My quotations | Venus",
+    "description": "Approved quotations and payment milestones."
+  },
+  {
+    "path": "/workspace/payments",
+    "area": "workspace",
+    "index": false,
+    "title": "Payments | Venus",
+    "description": "Payment history and status."
+  },
+  {
+    "path": "/workspace/receipts",
+    "area": "workspace",
+    "index": false,
+    "title": "Receipts | Venus",
+    "description": "Receipts for verified payments."
+  },
+  {
+    "path": "/workspace/receipt",
+    "area": "workspace",
+    "index": false,
+    "title": "Receipt | Venus",
+    "description": "Payment receipt."
+  },
+  {
+    "path": "/workspace/projects",
+    "area": "workspace",
+    "index": false,
+    "title": "Project progress | Venus",
+    "description": "Progress on your Venus projects."
+  },
+  {
+    "path": "/workspace/notifications",
+    "area": "workspace",
+    "index": false,
+    "title": "Notifications | Venus",
+    "description": "Your Venus notifications."
+  },
+  {
+    "path": "/workspace/support",
+    "area": "workspace",
+    "index": false,
+    "title": "Support | Venus",
+    "description": "Contact Venus support."
+  },
+  {
+    "path": "/workspace/profile",
+    "area": "workspace",
+    "index": false,
+    "title": "Profile | Venus",
+    "description": "Your Venus profile."
+  },
+  {
+    "path": "/workspace/settings",
+    "area": "workspace",
+    "index": false,
+    "title": "Account settings | Venus",
+    "description": "Manage your Venus account."
+  },
+  {
+    "path": "/workspace/verification",
+    "area": "workspace",
+    "index": false,
+    "title": "Verification | Venus",
+    "description": "Freelancer profile verification."
+  },
+  {
+    "path": "/workspace/jobs",
+    "area": "workspace",
+    "index": false,
+    "title": "Jobs | Venus",
+    "description": "Open jobs on Venus."
+  },
+  {
+    "path": "/workspace/proposals",
+    "area": "workspace",
+    "index": false,
+    "title": "Proposals | Venus",
+    "description": "Your proposals."
+  },
+  {
+    "path": "/workspace/contracts",
+    "area": "workspace",
+    "index": false,
+    "title": "Contracts | Venus",
+    "description": "Your contracts and payment status."
+  },
+  {
+    "path": "/workspace/assigned",
+    "area": "workspace",
+    "index": false,
+    "title": "Assigned projects | Venus",
+    "description": "Projects you are assigned to."
+  },
+  {
+    "path": "/workspace/tasks",
+    "area": "workspace",
+    "index": false,
+    "title": "My tasks | Venus",
+    "description": "Tasks assigned to you."
+  },
+  {
+    "path": "/admin/analytics",
+    "area": "admin",
+    "index": false,
+    "title": "Business analytics | Venus admin",
+    "description": "Venus business analytics dashboard."
+  },
+  {
+    "path": "/admin/analytics/insights",
+    "area": "admin",
+    "index": false,
+    "title": "Analytics | Venus admin",
+    "description": "Funnel and service performance."
+  },
+  {
+    "path": "/admin/analytics/reports",
+    "area": "admin",
+    "index": false,
+    "title": "Reports | Venus admin",
+    "description": "Downloadable business reports."
+  },
+  {
+    "path": "/admin/analytics/users",
+    "area": "admin",
+    "index": false,
+    "title": "Users | Venus admin",
+    "description": "Venus user directory."
+  },
+  {
+    "path": "/admin/analytics/integrations",
+    "area": "admin",
+    "index": false,
+    "title": "Integrations | Venus admin",
+    "description": "Payment and platform integration status."
+  },
+  {
+    "path": "/admin/saas",
+    "area": "admin",
+    "index": false,
+    "title": "SaaS workspace | Venus admin",
+    "description": "Operational overview."
+  },
+  {
+    "path": "/admin/saas/projects",
+    "area": "admin",
+    "index": false,
+    "title": "Projects | Venus admin",
+    "description": "Project portfolio."
+  },
+  {
+    "path": "/admin/saas/team",
+    "area": "admin",
+    "index": false,
+    "title": "Team and access | Venus admin",
+    "description": "Staff permissions."
+  },
+  {
+    "path": "/admin/saas/settings",
+    "area": "admin",
+    "index": false,
+    "title": "Workspace settings | Venus admin",
+    "description": "Storefront and support settings."
+  },
+  {
+    "path": "/admin/saas/catalogue",
+    "area": "admin",
+    "index": false,
+    "title": "Service catalogue | Venus admin",
+    "description": "Service catalogue pricing and visibility."
+  },
+  {
+    "path": "/admin/saas/products",
+    "area": "admin",
+    "index": false,
+    "title": "Shop products | Venus admin",
+    "description": "Manage electronics product images, visibility and source-backed KES pricing."
+  },
+  {
+    "path": "/admin/saas/clients",
+    "area": "admin",
+    "index": false,
+    "title": "Client work | Venus admin",
+    "description": "Customer orders and service requests."
+  },
+  {
+    "path": "/admin/saas/meetings",
+    "area": "admin",
+    "index": false,
+    "title": "Virtual meetings | Venus admin",
+    "description": "Host Meeting rooms, attendees and payments."
+  },
+  {
+    "path": "/admin/saas/commerce",
+    "area": "admin",
+    "index": false,
+    "title": "Commerce operations | Venus admin",
+    "description": "Payments, deliveries and refunds."
+  },
+  {
+    "path": "/admin/pm",
+    "area": "admin",
+    "index": false,
+    "title": "Projects | Venus project management",
+    "description": "Projects."
+  },
+  {
+    "path": "/admin/pm/project",
+    "area": "admin",
+    "index": false,
+    "title": "Project | Venus project management",
+    "description": "Project details."
+  },
+  {
+    "path": "/admin/pm/tasks",
+    "area": "admin",
+    "index": false,
+    "title": "Tasks | Venus project management",
+    "description": "Tasks across projects."
+  },
+  {
+    "path": "/admin/pm/team",
+    "area": "admin",
+    "index": false,
+    "title": "Team | Venus project management",
+    "description": "Team workload."
+  },
+  {
+    "path": "/admin/pm/calendar",
+    "area": "admin",
+    "index": false,
+    "title": "Calendar | Venus project management",
+    "description": "Project and task calendar."
+  },
+  {
+    "path": "/admin/pm/reports",
+    "area": "admin",
+    "index": false,
+    "title": "Reports | Venus project management",
+    "description": "Project reports."
+  }
 ]

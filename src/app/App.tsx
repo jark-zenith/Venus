@@ -102,12 +102,12 @@ function RouteView() {
     );
   }
   if (route.area === "admin") {
+    // AdminLayout owns its own password + MFA gate. Do not redirect signed-out
+    // operators to the generic customer login page before showing that gate.
     return (
-      <RequireAuth>
-        <Suspense fallback={<PageFallback />}>
-          <AdminLayout>{content}</AdminLayout>
-        </Suspense>
-      </RequireAuth>
+      <Suspense fallback={<PageFallback />}>
+        <AdminLayout>{content}</AdminLayout>
+      </Suspense>
     );
   }
   if (["/host-meeting/new", "/host-meeting/join", "/host-meeting/meeting"].includes(route.path)) {

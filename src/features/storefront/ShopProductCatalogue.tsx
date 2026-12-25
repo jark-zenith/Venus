@@ -15,10 +15,19 @@ function conditionLabel(condition: ShopProduct["condition"]) {
 }
 
 function ProductCard({ product, onEnquire }: { product: ShopProduct; onEnquire: (product: ShopProduct) => void }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const showImage = Boolean(product.imageUrl && !imageFailed);
   return (
     <Card className="flex h-full flex-col overflow-hidden">
-      {product.imageUrl ? <img src={product.imageUrl} alt={product.title} loading="lazy" decoding="async" className="aspect-[4/3] w-full bg-card object-contain p-4" /> :
-        <div className="grid aspect-[4/3] w-full place-items-center bg-card text-5xl text-mut" aria-hidden="true">✦</div>}
+      {showImage ? (
+        <img src={product.imageUrl ?? undefined} alt={product.title} loading="lazy" decoding="async" onError={() => setImageFailed(true)} className="aspect-[4/3] w-full bg-card object-contain p-4" />
+      ) : (
+        <div className="grid aspect-[4/3] w-full place-content-center gap-2 bg-gradient-to-br from-slate-900 to-blue-950 px-5 text-center text-white">
+          <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-blue-200">{product.category}</span>
+          <span className="text-sm font-semibold leading-snug">{product.title}</span>
+          <span className="text-[10px] text-blue-100/70">Product image pending</span>
+        </div>
+      )}
       <div className="flex flex-1 flex-col p-5">
         <div className="flex flex-wrap items-center gap-2"><Badge>{product.category}</Badge><span className="text-xs text-mut">{conditionLabel(product.condition)}</span></div>
         <h3 className="mt-3 text-base font-semibold leading-snug text-ink">{product.title}</h3>
