@@ -18,8 +18,7 @@ import {
 } from "@/components/ui";
 import { useCart } from "@/lib/cart";
 import { startingPrice, type Service } from "@/lib/catalog";
-import { categoriesOf, groupByCategory, matchesSearch, serviceHref, serviceShowcaseImage, useCatalogue, useShopProducts } from "./data";
-import { ShowcaseHero } from "./ShowcaseHero";
+import { categoriesOf, groupByCategory, matchesSearch, serviceHref, serviceShowcaseImage, useCatalogue } from "./data";
 
 type BillingFilter = "all" | "one_time" | "monthly";
 
@@ -103,7 +102,6 @@ function CatalogueSkeleton() {
 export default function ServicesPage() {
   const { params } = useRouter();
   const { data: services, error, loading, reload } = useCatalogue();
-  const { data: products } = useShopProducts();
   const basket = useCart();
   const [query, setQuery] = useState(() => params.get("q") ?? "");
   const [category, setCategory] = useState(() => params.get("category") ?? "all");
@@ -137,8 +135,6 @@ export default function ServicesPage() {
 
   return (
     <>
-      <ShowcaseHero services={services ?? []} products={products ?? []} />
-
       <Container className="py-10 sm:py-12">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
