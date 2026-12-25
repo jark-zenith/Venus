@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { AppShell, type ShellNavSection } from "@/components/layout/AppShell";
 import { Logo } from "@/components/layout/Logo";
 import { Alert, Button, ButtonLink, Card, Field, IconExternal, IconLogout, IconShield, Input } from "@/components/ui";
@@ -9,26 +9,64 @@ import { legacyConsoleUrl } from "@/lib/admin-api";
 import { cn } from "@/lib/utils";
 import AdminMfaChallenge from "./AdminMfaChallenge";
 import { DASHBOARDS, dashboardForPath, dashboardHome, visibleItems, type AccessContext } from "./nav";
+import { GoogleMark, OrDivider } from "@/features/auth/shared";
 
 function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Promise<void> }) {
+  const { user } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleCheckedFor, setGoogleCheckedFor] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
   const [pendingUserId, setPendingUserId] = useState<string | null>(null);
 
+  // Google OAuth is accepted only for the existing owner identity. The
+  // database's owner mapping is authoritative; Google sign-in alone grants
+  // no staff or admin permissions. MFA is still required after this check.
+  useEffect(() => {
+    if (!user || pendingUserId || googleCheckedFor === user.id) return;
+    const hasGoogleIdentity =
+      user.app_metadata?.provider === "google" ||
+      user.identities?.some((identity) => identity.provider === "google") === true;
+    if (!hasGoogleIdentity) return;
+
+    setGoogleCheckedFor(user.id);
+    let active = true;
+    const verifyGoogleOwner = async () => {
+      setGoogleBusy(true);
+      setError(null);
+      try {
+        const client = await getSupabase();
+        const { data, error: accessError } = await client.rpc("my_staff_access");
+        if (accessError) throw accessError;
+        const access = data as { is_owner?: unknown } | null;
+        if (access?.is_owner !== true) {
+          await client.auth.signOut({ scope: "local" });
+          throw new Error("This Google account is not linked to the Venus owner account. Sign in with the registered owner Google account or use your staff credentials.");
+        }
+        if (active) setPendingUserId(user.id);
+      } catch (failure) {
+        if (!active) return;
+        setError(failure instanceof Error ? failure.message : "Google owner verification failed. Use your admin email and password instead.");
+      } finally {
+        if (active) setGoogleBusy(false);
+      }
+    };
+    void verifyGoogleOwner();
+    return () => { active = false; };
+  }, [user, pendingUserId, googleCheckedFor]);
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || resetting) return;
+    if (busy || resetting || googleBusy) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       const client = await getSupabase();
-      // Supabase Auth verifies the password and replaces the current browser
-      // session if the operator is switching from a customer account.
       const { data, error: authError } = await client.auth.signInWithPassword({
         email: email.trim(),
         password,
@@ -54,8 +92,27 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
     }
   };
 
+  const continueWithGoogle = async () => {
+    if (busy || resetting || googleBusy) return;
+    setGoogleBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const client = await getSupabase();
+      const redirectTo = window.location.origin + window.location.pathname + window.location.search;
+      const { error: oauthError } = await client.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo, queryParams: { prompt: "select_account" } },
+      });
+      if (oauthError) throw oauthError;
+    } catch {
+      setError("Google sign-in could not be started. Check your connection and try again, or use your email and password.");
+      setGoogleBusy(false);
+    }
+  };
+
   const sendPasswordReset = async () => {
-    if (busy || resetting) return;
+    if (busy || resetting || googleBusy) return;
     if (!email.trim()) {
       setError("Enter the email address for your Venus owner account first.");
       return;
@@ -66,7 +123,6 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
     try {
       const client = await getSupabase();
       const { error: resetError } = await client.auth.resetPasswordForEmail(email.trim(), {
-        // The existing homepage recovery handler opens the secure new-password form.
         redirectTo: window.location.origin + "/",
       });
       if (resetError) throw resetError;
@@ -89,8 +145,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
         </div>
         <h1 className="mt-4 text-2xl font-bold tracking-tight text-ink">Verify your Venus admin account</h1>
         <p className="mt-2 text-[15px] leading-relaxed text-mut">
-          Enter the email and password for your Venus owner or staff account. This check is required whenever you enter the admin area.
-          If you are signed in with a customer account, Venus will switch to the staff account after successful verification.
+          Enter the email and password for your Venus owner or staff account. You can also continue with the Google account already linked to the Venus owner identity. Multi-factor authentication remains required.
         </p>
         {error ? <Alert tone="danger" className="mt-4">{error}</Alert> : null}
         {notice ? <Alert tone="success" className="mt-4">{notice}</Alert> : null}
@@ -126,16 +181,22 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
               />
             )}
           </Field>
-          <Button type="submit" size="lg" loading={busy} disabled={!email.trim() || !password || resetting}>
+          <Button type="submit" size="lg" loading={busy} disabled={!email.trim() || !password || resetting || googleBusy}>
             Verify and open admin
           </Button>
-          <Button type="button" variant="ghost" size="sm" loading={resetting} disabled={!email.trim() || busy} onClick={() => void sendPasswordReset()}>
+          <Button type="button" variant="ghost" size="sm" loading={resetting} disabled={!email.trim() || busy || googleBusy} onClick={() => void sendPasswordReset()}>
             Forgot password? Send a reset link
           </Button>
-          <ButtonLink to="/" variant="ghost" className="justify-self-center">
-            Back to Venus
-          </ButtonLink>
         </form>
+        <OrDivider />
+        <Button type="button" variant="secondary" size="lg" className="w-full" loading={googleBusy} disabled={busy || resetting} onClick={() => void continueWithGoogle()}>
+          {!googleBusy ? <GoogleMark /> : null}
+          Continue with Google
+        </Button>
+        <p className="mt-3 text-center text-xs leading-relaxed text-mut">Use the Google account already linked to the Venus owner email. Admin access still requires authenticator verification.</p>
+        <ButtonLink to="/" variant="ghost" className="mt-4 w-full justify-center">
+          Back to Venus
+        </ButtonLink>
       </Card>
     </div>
   );
@@ -228,9 +289,9 @@ function DashboardSwitcher({ access }: { access: AccessContext }) {
 }
 
 /**
- * Shell for the admin dashboards. A fresh password check is required every
- * time this layout is entered; database RLS and RPC permissions remain the
- * authoritative access controls behind the UI.
+ * Shell for the admin dashboards. A fresh password or linked-owner Google
+ * verification is required every time this layout is entered; MFA remains
+ * mandatory and database RLS/RPC permissions remain authoritative.
  */
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const { access, can, isStaff, user, profile, signOut, refresh } = useAuth();
@@ -238,13 +299,15 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const [verifiedUserId, setVerifiedUserId] = useState<string | null>(null);
 
   const verifyAccount = async (userId: string) => {
+    const client = await getSupabase();
+    const { data: current, error: currentError } = await client.auth.getUser();
+    if (currentError || current.user?.id !== userId) throw new Error("Your admin identity changed. Sign in again.");
+    const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (assuranceError || assurance.currentLevel !== "aal2") throw new Error("Authenticator verification is required before opening admin.");
     await refresh();
     setVerifiedUserId(userId);
   };
 
-  // The component-local proof is deliberately not stored in localStorage or
-  // sessionStorage. Refreshing or re-entering the admin area requires a new
-  // password check. Database authorization is still enforced independently.
   if (!user || verifiedUserId !== user.id) {
     return <AdminPasswordGate key={user?.id ?? "signed-out"} onVerified={verifyAccount} />;
   }
