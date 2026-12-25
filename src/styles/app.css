@@ -344,3 +344,10 @@
   .venus-poster-content h2 { font-size: clamp(24px, 8vw, 32px); }
   .venus-poster-footer { font-size: 7px; }
 }
+
+
+/* Homepage poster carousel controls. */
+.venus-poster-controls { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.venus-poster-controls button { min-width: 38px; min-height: 36px; padding: 7px 12px; border: 1px solid rgba(255,255,255,.28); border-radius: 999px; color: #fff; background: rgba(5,18,39,.38); font-size: 11px; font-weight: 750; transition: background .2s ease, border-color .2s ease; }
+.venus-poster-controls button:hover { border-color: #8fc0ff; background: rgba(47,112,235,.28); }
+@media (prefers-reduced-motion: reduce) { .venus-poster-controls button { transition: none; } }
