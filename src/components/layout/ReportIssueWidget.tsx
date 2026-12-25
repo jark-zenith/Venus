@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "@/app/router";
 import { Alert, Button, Dialog, Field, IconAlert, Input, Select, Textarea } from "@/components/ui";
 import { getSupabase } from "@/lib/supabase";
 import { buildIssueReportPayload, ISSUE_CATEGORIES, type IssueCategory } from "./reportIssue";
@@ -9,6 +10,8 @@ import { buildIssueReportPayload, ISSUE_CATEGORIES, type IssueCategory } from ".
  * notification trigger; no new public database write path is introduced.
  */
 export function ReportIssueWidget({ position = "right" }: { position?: "left" | "right" }) {
+  const { pathname } = useRouter();
+  const isHostMeetingPage = pathname === "/host-meeting" || pathname.startsWith("/host-meeting/");
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -108,7 +111,7 @@ export function ReportIssueWidget({ position = "right" }: { position?: "left" | 
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className={`fixed bottom-[calc(20px+env(safe-area-inset-bottom))] ${position === "left" ? "left-5" : "right-5"} z-[80] max-w-[calc(100vw-40px)] shadow-xl`}
+        className={`fixed z-20 max-w-[calc(100vw-40px)] shadow-xl ${isHostMeetingPage ? "left-4 right-auto top-[calc(68px+16px+env(safe-area-inset-top))] bottom-auto" : `bottom-[calc(20px+env(safe-area-inset-bottom))] ${position === "left" ? "left-5" : "right-5"}`}`}
       >
         <IconAlert size={17} />
         Report an issue
