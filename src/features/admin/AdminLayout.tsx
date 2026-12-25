@@ -7,7 +7,6 @@ import { displayName, useAuth } from "@/lib/auth";
 import { getSupabase } from "@/lib/supabase";
 import { legacyConsoleUrl } from "@/lib/admin-api";
 import { cn } from "@/lib/utils";
-import AdminMfaChallenge from "./AdminMfaChallenge";
 import { DASHBOARDS, dashboardForPath, dashboardHome, visibleItems, type AccessContext } from "./nav";
 import { GoogleMark, OrDivider } from "@/features/auth/shared";
 
@@ -21,13 +20,12 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   const [googleBusy, setGoogleBusy] = useState(false);
   const googleCheckStartedFor = useRef<string | null>(null);
   const [resetting, setResetting] = useState(false);
-  const [pendingUserId, setPendingUserId] = useState<string | null>(null);
 
   // Google OAuth is accepted only for the existing owner identity. The
-  // database's owner mapping is authoritative; Google sign-in alone grants
-  // no staff or admin permissions. MFA is still required after this check.
+  // The database owner mapping is authoritative; Google sign-in alone grants
+  // no admin permissions. The normal staff authorization check remains active.
   useEffect(() => {
-    if (!user || pendingUserId || googleCheckStartedFor.current === user.id) return;
+    if (!user || googleCheckStartedFor.current === user.id) return;
     const hasGoogleIdentity =
       user.app_metadata?.provider === "google" ||
       user.identities?.some((identity) => identity.provider === "google") === true;
@@ -46,7 +44,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
           await client.auth.signOut({ scope: "local" });
           throw new Error("This Google account is not linked to the Venus owner account. Sign in with the registered owner Google account or use your staff credentials.");
         }
-        setPendingUserId(user.id);
+        await onVerified(user.id);
       } catch (failure) {
         setError(failure instanceof Error ? failure.message : "Google owner verification failed. Use your admin email and password instead.");
       } finally {
@@ -54,7 +52,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
       }
     };
     void verifyGoogleOwner();
-  }, [user, pendingUserId]);
+  }, [user, onVerified]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -71,16 +69,10 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
       if (authError || !data.user || !data.session) {
         throw new Error("The account email or password could not be verified.");
       }
-      const { data: staffAccess, error: accessError } = await client.rpc("my_staff_access");
+      const { error: accessError } = await client.rpc("my_staff_access");
       if (accessError) throw accessError;
-      const access = staffAccess as { is_owner?: unknown; permissions?: unknown } | null;
-      const hasStaffAccess = access?.is_owner === true || (Array.isArray(access?.permissions) && access.permissions.length > 0);
       setPassword("");
-      if (!hasStaffAccess) {
-        await onVerified(data.user.id);
-        return;
-      }
-      setPendingUserId(data.user.id);
+      await onVerified(data.user.id);
     } catch {
       setError("We could not verify those credentials. Check the staff account email and password, then try again.");
       setPassword("");
@@ -131,8 +123,6 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
     }
   };
 
-  if (pendingUserId) return <AdminMfaChallenge userId={pendingUserId} onVerified={onVerified} />;
-
   return (
     <div className="grid min-h-screen place-items-center bg-bg px-4 py-10">
       <Card className="w-full max-w-lg p-6 sm:p-8">
@@ -140,9 +130,9 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
         <div className="mt-6 grid size-12 place-items-center rounded-full bg-card text-mut">
           <IconShield size={22} />
         </div>
-        <h1 className="mt-4 text-2xl font-bold tracking-tight text-ink">Verify your Venus admin account</h1>
+        <h1 className="mt-4 text-2xl font-bold tracking-tight text-ink">Sign in to Venus Admin</h1>
         <p className="mt-2 text-[15px] leading-relaxed text-mut">
-          Enter the email and password for your Venus owner or staff account. You can also continue with the Google account already linked to the Venus owner identity. Multi-factor authentication remains required.
+          Sign in with your registered Venus admin email and password, or continue with the Google account already linked to the owner identity. Access is still restricted to authorized Venus owners and staff.
         </p>
         {error ? <Alert tone="danger" className="mt-4">{error}</Alert> : null}
         {notice ? <Alert tone="success" className="mt-4">{notice}</Alert> : null}
@@ -190,7 +180,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
           {!googleBusy ? <GoogleMark /> : null}
           Continue with Google
         </Button>
-        <p className="mt-3 text-center text-xs leading-relaxed text-mut">Use the Google account already linked to the Venus owner email. Admin access still requires authenticator verification.</p>
+        <p className="mt-3 text-center text-xs leading-relaxed text-mut">Use the Google account already linked to the Venus owner email.</p>
         <ButtonLink to="/" variant="ghost" className="mt-4 w-full justify-center">
           Back to Venus
         </ButtonLink>
@@ -287,8 +277,8 @@ function DashboardSwitcher({ access }: { access: AccessContext }) {
 
 /**
  * Shell for the admin dashboards. A fresh password or linked-owner Google
- * verification is required every time this layout is entered; MFA remains
- * mandatory and database RLS/RPC permissions remain authoritative.
+ * sign-in is required every time this layout is entered. Database RLS/RPC
+ * permissions remain authoritative.
  */
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const { access, can, isStaff, user, profile, signOut, refresh } = useAuth();
@@ -299,8 +289,6 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     const client = await getSupabase();
     const { data: current, error: currentError } = await client.auth.getUser();
     if (currentError || current.user?.id !== userId) throw new Error("Your admin identity changed. Sign in again.");
-    const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (assuranceError || assurance.currentLevel !== "aal2") throw new Error("Authenticator verification is required before opening admin.");
     await refresh();
     setVerifiedUserId(userId);
   };
