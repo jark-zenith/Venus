@@ -22,8 +22,11 @@ services:
         name: Referrer-Policy
         value: strict-origin-when-cross-origin
       - path: /*
+        name: X-Permitted-Cross-Domain-Policies
+        value: none
+      - path: /*
         name: Permissions-Policy
-        value: "camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()"
+        value: "camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=(), tools=(self)"
       - path: /*
         name: Cross-Origin-Opener-Policy
         value: same-origin-allow-popups
@@ -40,6 +43,66 @@ services:
         name: X-Robots-Tag
         value: "noindex, nofollow"
       - path: /workspace/*
+        name: Cache-Control
+        value: no-store
+      - path: /admin
+        name: X-Robots-Tag
+        value: "noindex, nofollow"
+      - path: /admin
+        name: Cache-Control
+        value: no-store
+      - path: /workspace
+        name: X-Robots-Tag
+        value: "noindex, nofollow"
+      - path: /workspace
+        name: Cache-Control
+        value: no-store
+      - path: /account/*
+        name: X-Robots-Tag
+        value: "noindex, nofollow"
+      - path: /account/*
+        name: Cache-Control
+        value: no-store
+      - path: /checkout/*
+        name: X-Robots-Tag
+        value: "noindex, nofollow"
+      - path: /checkout/*
+        name: Cache-Control
+        value: no-store
+      - path: /cart
+        name: X-Robots-Tag
+        value: "noindex, nofollow"
+      - path: /cart
+        name: Cache-Control
+        value: no-store
+      - path: /verify
+        name: X-Robots-Tag
+        value: "noindex, nofollow"
+      - path: /verify
+        name: Cache-Control
+        value: no-store
+      - path: /login
+        name: X-Robots-Tag
+        value: "noindex, nofollow"
+      - path: /signup
+        name: X-Robots-Tag
+        value: "noindex, nofollow"
+      - path: /host-meeting/new
+        name: X-Robots-Tag
+        value: "noindex, nofollow"
+      - path: /host-meeting/new
+        name: Cache-Control
+        value: no-store
+      - path: /host-meeting/join
+        name: X-Robots-Tag
+        value: "noindex, nofollow"
+      - path: /host-meeting/join
+        name: Cache-Control
+        value: no-store
+      - path: /host-meeting/meeting
+        name: X-Robots-Tag
+        value: "noindex, nofollow"
+      - path: /host-meeting/meeting
         name: Cache-Control
         value: no-store
       - path: /assets/*

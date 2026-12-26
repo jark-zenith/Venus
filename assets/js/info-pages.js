@@ -1,7 +1,10 @@
 (() => {
 "use strict";
 const infoPagesScript=document.currentScript;
-if(infoPagesScript?.src){
+const currentPath=window.location.pathname.replace(/\/+$/,"")||"/";
+const privatePaths=["/admin","/account","/verify","/workspace","/checkout","/cart","/login","/signup","/host-meeting/new","/host-meeting/join","/host-meeting/meeting"];
+const isPublicInfoPage=!privatePaths.some(path=>currentPath===path||currentPath.startsWith(path+"/"));
+if(infoPagesScript?.src&&isPublicInfoPage&&!document.querySelector('script[src*="webmcp.js"]')){
   const webmcpScript=document.createElement("script");
   webmcpScript.src=new URL("./webmcp.js",infoPagesScript.src).href;
   webmcpScript.async=true;

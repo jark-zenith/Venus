@@ -19,7 +19,7 @@ async function init(){
     sb.from('profiles').select('account_type').eq('id',uid).maybeSingle(),
     sb.from('account_status').select('verification_status,review_note').eq('user_id',uid).maybeSingle(),
     sb.from('freelancer_applications').select('*').eq('user_id',uid).maybeSingle(),
-    sb.from('consents').select('id').eq('user_id',uid).eq('doc','freelancer_agreement').limit(1)]);
+    sb.from('consents').select('id').eq('user_id',uid).eq('doc','freelancer_agreement').eq('version',VERSION).limit(1)]);
   if(p.error||s.error||a.error||c.error){msg('Something went wrong loading your verification. Please refresh the page.','error');show('v-notfl');return}
   if(p.data?.account_type!=='freelancer'){show('v-notfl');return}
   app=a.data;hasConsent=(c.data||[]).length>0;fill();

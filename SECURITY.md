@@ -1,16 +1,27 @@
 # Security policy
 
 ## Reporting a vulnerability
-Email **[security email]** with steps to reproduce. Please do not open a public issue. We aim to acknowledge within 3 working days. Do not access other users' data, run denial-of-service tests, or test payment flows with real money.
+
+Use the Venus [Contact page](https://venuswork.co.ke/pages/contact) to report a vulnerability privately. Please do not open a public issue. We aim to acknowledge within 3 working days. Do not access other users' data, run denial-of-service tests, or test payment flows with real money.
 
 ## Controls in place
-- **Row Level Security on every table.** Users can only read and write their own records. `anon` can only read open jobs.
-- **Least-privilege grants.** Column-level `GRANT`s limit what each role can change (e.g. users cannot edit `account_type`, `status` fields owned by admins, or payments).
-- **Admin access** is a separate `admin_users` table checked server-side by RLS (`private.is_admin()`); the admin UI check is cosmetic. Admin actions on contracts and account status are written to `audit_log`.
-- **Payments** are created and updated only by Edge Functions using the service role. Amounts come from the database, callbacks need a secret token, are idempotent and verify the amount. Full phone numbers and PINs are never stored.
-- **Secrets** (service role key, Daraja keys, callback token) live in Supabase secrets, never in the repo or browser. The browser only has the publishable key.
-- **Web hardening:** Content-Security-Policy, HSTS, `nosniff`, referrer and permissions policies (`_headers`, `vercel.json`), SRI on the Supabase script, `noindex` on `/admin/`.
-- **Consent log:** acceptance of Terms/Privacy is stored in `consents`.
 
-## Known gaps / to do before launch
-See `docs/LAUNCH_CHECKLIST.md` (leaked-password protection, MFA for admins, rate limits, backups, monitoring).
+- **Database access:** RLS is enabled across application tables. Anonymous access is limited to deliberately public resources such as active service catalogue rows and approved public form submissions. Private operational tables such as payment callbacks and Ivy action requests have no client-facing RLS policies and remain backend-only.
+- **Least privilege:** column-level grants limit which fields a signed-in user can change. Clients cannot promote themselves to staff or change an established account type.
+- **Admin authorization:** Venus owners are identified only by the explicit `admin_users` mapping. The owner uses email/password, linked Google or passkey sign-in as requested. Non-owner staff permissions require AAL2, an explicit permission grant and an active account. Admin RPCs check authorization server-side; hiding a dashboard link is not the security boundary.
+- **Privileged RPCs:** authenticated users cannot execute anonymous admin actions. Public-schema `SECURITY DEFINER` RPCs are callable by `authenticated` only where the client needs them, and enforce owner, staff-permission or caller-ownership checks inside the function. Supabase's generic SECURITY DEFINER linter warning is not, by itself, evidence of an authorization bypass; function bodies and grants must be reviewed together.
+- **Payments:** payment records are created and updated by Edge Functions using the service role. Amounts come from the database, callbacks are authenticated and idempotent, and payment status is verified server-side. Full phone numbers and PINs are never stored.
+- **Secrets:** service-role keys, payment provider secrets and callback tokens belong in Supabase secrets, never in the browser or repository. The browser only receives the publishable key.
+- **Web hardening:** CSP, HSTS, `nosniff`, frame protection, referrer and permissions policies are configured in `_headers`, `render.yaml` and `vercel.json`; the Supabase browser SDK is loaded with SRI.
+- **AI discovery boundary:** WebMCP and `llms.txt` expose public company and service information only. The private team directory, customer records, payment data, admin operations and credentials are not exposed to AI-facing tools.
+- **Crawler policy:** public service pages are available to search/retrieval crawlers; private routes are disallowed and several model-training crawlers are disallowed in `robots.txt`. Crawler directives are preferences, not access controls. Authentication, RLS and server-side authorization remain the real boundary.
+- **Consent:** Terms, Privacy and the current Freelancer Agreement version are recorded in `consents`. Freelancer work remains blocked until the current agreement and identity-verification requirements are satisfied.
+
+## Remaining security work
+
+- Enable Supabase leaked-password protection. It is currently disabled.
+- Configure CAPTCHA/bot protection for authentication and public forms. Supabase CAPTCHA is currently disabled.
+- Review Cloudflare WAF, rate limiting and bot rules directly in the Cloudflare account; no Cloudflare management connection was available during this audit.
+- Decide whether to make the GitHub source repository private. It is currently public; changing visibility is a separate owner decision.
+- Review backup/restore and incident-response procedures.
+- Apply the prepared owner-access/team-directory migration only after code and migration tests pass and the production database change is approved.

@@ -193,6 +193,92 @@ export function revokeStaffPermission(userId: string, permission: Permission): P
   return adminRpc<boolean>("admin_revoke_staff_permission", { p_user_id: userId, p_permission: permission });
 }
 
+// Venus owner-only team applications and private team directory.
+export interface VenusTeamApplication {
+  user_id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  status: "pending" | "approved" | "rejected";
+  applicant_kind: "human" | "ai_agent";
+  submitted_at: string;
+  reviewed_at: string | null;
+  email_confirmed: boolean;
+  account_type: "client" | "freelancer" | null;
+  verification_status: string | null;
+  is_suspended: boolean;
+  has_freelancer_profile: boolean;
+  has_freelancer_application: boolean;
+  agreement_accepted: boolean;
+}
+
+export interface VenusTeamMember {
+  user_id: string;
+  email: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  account_type: "client" | "freelancer" | null;
+  role_title: string;
+  engagement_type: "freelancer" | "employee" | "contractor" | "advisor";
+  headline: string | null;
+  bio: string | null;
+  location: string | null;
+  skills: string[];
+  portfolio_url: string | null;
+  profile_image_url: string | null;
+  is_active: boolean;
+  verification_status: string | null;
+  is_suspended: boolean;
+  agreement_accepted: boolean;
+  application_status: "pending" | "approved" | "rejected" | null;
+  updated_at: string;
+}
+
+export interface VenusTeamSnapshot {
+  applications: VenusTeamApplication[];
+  members: VenusTeamMember[];
+}
+
+export function listVenusTeam(): Promise<VenusTeamSnapshot> {
+  return adminObjectRpc<VenusTeamSnapshot>("admin_list_venus_team");
+}
+
+export function reviewVenusTeamApplication(userId: string, status: "approved" | "rejected", note = ""): Promise<unknown> {
+  return adminRpc("admin_review_venus_team_application", { p_user_id: userId, p_status: status, p_note: note.trim() || null });
+}
+
+export function activateVenusFreelancer(userId: string): Promise<unknown> {
+  return adminRpc("admin_activate_venus_freelancer", { p_user_id: userId });
+}
+
+export interface SaveVenusTeamMemberInput {
+  email: string;
+  role_title: string;
+  engagement_type: VenusTeamMember["engagement_type"];
+  headline: string;
+  bio: string;
+  location: string;
+  skills: string[];
+  portfolio_url: string;
+  profile_image_url: string;
+  is_active: boolean;
+}
+
+export function saveVenusTeamMember(member: SaveVenusTeamMemberInput): Promise<unknown> {
+  return adminRpc("admin_save_venus_team_member", {
+    p_email: member.email.trim(),
+    p_role_title: member.role_title.trim(),
+    p_engagement_type: member.engagement_type,
+    p_headline: member.headline.trim() || null,
+    p_bio: member.bio.trim() || null,
+    p_location: member.location.trim() || null,
+    p_skills: member.skills.map((skill) => skill.trim()).filter(Boolean),
+    p_portfolio_url: member.portfolio_url.trim() || null,
+    p_profile_image_url: member.profile_image_url.trim() || null,
+    p_is_active: member.is_active,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Workspace settings and catalogue
 // ---------------------------------------------------------------------------
