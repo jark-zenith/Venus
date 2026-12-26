@@ -187,7 +187,7 @@ describe("Venus database migrations and access rules", () => {
       const visible = await rpc(db, staff, "select id from public.quote_requests where id = $1", [requestId]);
       assert.equal(visible.length, 0);
       const access = (await rpc(db, staff, "select public.my_staff_access() as a"))[0].a;
-      assert.deepEqual(access, { is_owner: false, permissions: [] });
+      assert.deepEqual(access, { is_owner: false, permissions: [], requires_mfa: false });
     });
 
     it("only owners can grant, and grants are audited", async () => {

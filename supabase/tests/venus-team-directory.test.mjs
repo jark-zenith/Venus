@@ -75,10 +75,10 @@ describe("Venus team directory migration", () => {
   });
 
   it("refuses pending applications, unconfirmed email and conversion of an existing client", async () => {
+    await db.query("insert into public.venus_team_applications(user_id,first_name,last_name,email,status) values($1,'Client','Account','customer@example.com','approved')",[customer]);
     await as(db,owner,"aal1",async()=>{
       await assert.rejects(db.query("select public.admin_activate_venus_freelancer($1)",[pendingApplicant]),/Approve the Venus team application/);
       await assert.rejects(db.query("select public.admin_activate_venus_freelancer($1)",[unconfirmedApplicant]),/confirm their email/);
-      await db.query("insert into public.venus_team_applications(user_id,first_name,last_name,email,status) values($1,'Client','Account','customer@example.com','approved')",[customer]);
       await assert.rejects(db.query("select public.admin_activate_venus_freelancer($1)",[customer]),/different Venus account type/);
     });
     assert.equal((await db.query("select account_type from public.profiles where id=$1",[customer])).rows[0].account_type,"client");
