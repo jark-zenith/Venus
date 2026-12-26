@@ -34,14 +34,14 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);\n  const [passkeyBusy, setPasskeyBusy] = useState(false);
-  const googleCheckStartedFor = useRef<string | null>(null);
+  const googleCheckStartedFor = useRef<string | null>(null);\n  const passkeySignInInProgress = useRef(false);
   const [resetting, setResetting] = useState(false);
 
   // Google OAuth is accepted only for the existing owner identity. The
   // The database owner mapping is authoritative; Google sign-in alone grants
   // no admin permissions. The normal staff authorization check remains active.
   useEffect(() => {
-    if (!user || googleCheckStartedFor.current === user.id) return;
+    if (!user || passkeySignInInProgress.current || googleCheckStartedFor.current === user.id) return;
     const hasGoogleIdentity =
       user.app_metadata?.provider === "google" ||
       user.identities?.some((identity) => identity.provider === "google") === true;
@@ -98,7 +98,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   };
 
   const continueWithGoogle = async () => {
-    if (busy || resetting || googleBusy) return;
+    if (busy || resetting || googleBusy || passkeyBusy) return;
     setGoogleBusy(true);
     setError(null);
     setNotice(null);
@@ -220,8 +220,12 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
             Forgot password? Send a reset link
           </Button>
         </form>
+        <Button type="button" variant="secondary" size="lg" className="mt-5 w-full" loading={passkeyBusy} disabled={busy || resetting || googleBusy} onClick={() => void continueWithPasskey()}>
+          Continue with a passkey
+        </Button>
+        <p className="mt-2 text-center text-xs leading-relaxed text-mut">Use your fingerprint, face recognition, device PIN, or security key.</p>
         <OrDivider />
-        <Button type="button" variant="secondary" size="lg" className="w-full" loading={googleBusy} disabled={busy || resetting} onClick={() => void continueWithGoogle()}>
+        <Button type="button" variant="secondary" size="lg" className="w-full" loading={googleBusy} disabled={busy || resetting || passkeyBusy} onClick={() => void continueWithGoogle()}>
           {!googleBusy ? <GoogleMark /> : null}
           Continue with Google
         </Button>
@@ -403,6 +407,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       sidebarTop={<DashboardSwitcher access={context} />}
       sidebarBottom={
         <div className="grid gap-2">
+          {access.isOwner ? <OwnerPasskeyManager /> : null}
           <div className="min-w-0 px-2">
             <p className="truncate text-sm font-semibold text-ink">{name}</p>
             <p className="truncate text-xs text-mut">{access.isOwner ? "Owner" : `Staff · ${access.permissions.length} permission${access.permissions.length === 1 ? "" : "s"}`}</p>
