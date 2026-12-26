@@ -60,6 +60,23 @@ export const pages: Record<string, LazyExoticComponent<ComponentType>> = {
   "/admin/saas/commerce": lazy(() => import("@/features/admin/saas/CommercePage")),
   "/admin/saas/meetings": lazy(() => import("@/features/admin/saas/MeetingsPage")),
 
+  // Venus Operations modules (dedicated React routes)
+  "/admin/saas/contracts": lazy(() => import("@/features/admin/saas/OperationsPages")),
+  "/admin/saas/jobs": lazy(() => import("@/features/admin/saas/OperationsPages")),
+  "/admin/saas/freelancers": lazy(() => import("@/features/admin/saas/OperationsPages")),
+  "/admin/saas/clients": lazy(() => import("@/features/admin/saas/OperationsPages")),
+  "/admin/saas/movie-shop": lazy(() => import("@/features/admin/saas/OperationsPages")),
+  "/admin/saas/messages": lazy(() => import("@/features/admin/saas/OperationsPages")),
+  "/admin/saas/verifications": lazy(() => import("@/features/admin/saas/OperationsPages")),
+  "/admin/saas/careers": lazy(() => import("@/features/admin/saas/OperationsPages")),
+  "/admin/saas/notifications": lazy(() => import("@/features/admin/saas/OperationsPages")),
+  "/admin/saas/profile": lazy(() => import("@/features/admin/saas/OperationsPages")),
+  "/admin/saas/quote-requests": lazy(() => import("@/features/admin/saas/ClientWorkPage")),
+  "/admin/saas/quote-payments": lazy(() => import("@/features/admin/saas/CommerceModulePage").then((module) => ({ default: module.QuotePaymentsPage }))),
+  "/admin/saas/sales": lazy(() => import("@/features/admin/saas/CommerceModulePage").then((module) => ({ default: module.SalesPage }))),
+  "/admin/saas/movie-orders": lazy(() => import("@/features/admin/saas/CommerceModulePage").then((module) => ({ default: module.MovieOrdersPage }))),
+  "/admin/saas/team-applications": lazy(() => import("@/features/admin/saas/TeamPage")),
+  
   // Project management dashboard
   "/admin/pm": lazy(() => import("@/features/admin/pm/ProjectsPage")),
   "/admin/pm/project": lazy(() => import("@/features/admin/pm/ProjectDetailPage")),
