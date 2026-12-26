@@ -7,6 +7,7 @@ import { AuthProvider } from "@/lib/auth";
 import "@/styles/tailwind.css";
 import "@/styles/app.css";
 import { pages } from "./pages";
+import WebMcpTools from "@/features/storefront/WebMcpTools";
 import { RouterProvider, useRouter } from "./router";
 import { matchAppRoute, type AppRoute } from "./routes";
 
@@ -102,7 +103,7 @@ function RouteView() {
     );
   }
   if (route.area === "admin") {
-    // AdminLayout owns its own password + MFA gate. Do not redirect signed-out
+    // AdminLayout owns its owner sign-in and staff-access gate. Do not redirect signed-out
     // operators to the generic customer login page before showing that gate.
     return (
       <Suspense fallback={<PageFallback />}>
@@ -121,6 +122,7 @@ export default function App() {
     <RouterProvider>
       <AuthProvider>
         <ToastProvider>
+          <WebMcpTools />
           <RouteView />
           <ReportIssueWidget position="right" />
         </ToastProvider>

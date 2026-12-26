@@ -2,7 +2,7 @@ import { before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createDatabase, createUser, rejects, rpc } from "./helpers.mjs";
 
-describe("admin multi-factor assurance enforcement", () => {
+describe("owner and staff assurance boundaries", () => {
   let db;
   let owner;
   let analyst;
@@ -22,19 +22,27 @@ describe("admin multi-factor assurance enforcement", () => {
   it("lets a signed-in owner read only their own staff-gate status before MFA", async () => {
     const access = (await rpc(db, owner, "select public.my_staff_access() as access", [], "aal1"))[0].access;
     assert.equal(access.is_owner, true);
+    assert.equal(access.requires_mfa, false);
     assert.deepEqual(access.permissions, []);
-    assert.equal((await rpc(db, owner, "select private.is_admin() as allowed", [], "aal1"))[0].allowed, false);
+    assert.equal((await rpc(db, owner, "select private.is_admin() as allowed", [], "aal1"))[0].allowed, true);
   });
 
-  it("blocks owner-level database access at AAL1 and permits it at AAL2", async () => {
+  it("allows owner workspace analytics at AAL1 without granting that access to ordinary accounts", async () => {
     const sql = "select public.admin_request_funnel(now() - interval '7 days', now()) as funnel";
-    await rejects(rpc(db, owner, sql, [], "aal1"), /analytics access/);
-    const result = (await rpc(db, owner, sql, [], "aal2"))[0].funnel;
+    const result = (await rpc(db, owner, sql, [], "aal1"))[0].funnel;
     assert.equal(typeof result.requests, "number");
-    assert.equal((await rpc(db, owner, "select private.is_admin() as allowed", [], "aal2"))[0].allowed, true);
+    assert.equal((await rpc(db, owner, "select private.is_admin() as allowed", [], "aal1"))[0].allowed, true);
+    await rejects(rpc(db, customer, sql, [], "aal1"), /analytics access/);
   });
 
-  it("blocks permissioned staff at AAL1 and permits only their granted scope at AAL2", async () => {
+  it("requires a staff MFA challenge at AAL1 and permits only their granted scope at AAL2", async () => {
+    const staffAccess = (await rpc(db, analyst, "select public.my_staff_access() as access", [], "aal1"))[0].access;
+    assert.equal(staffAccess.is_owner, false);
+    assert.equal(staffAccess.requires_mfa, true);
+    assert.deepEqual(staffAccess.permissions, []);
+    const elevatedAccess = (await rpc(db, analyst, "select public.my_staff_access() as access", [], "aal2"))[0].access;
+    assert.equal(elevatedAccess.requires_mfa, false);
+    assert.deepEqual(elevatedAccess.permissions, ["analytics.view"]);
     const sql = "select public.admin_request_funnel(now() - interval '7 days', now()) as funnel";
     await rejects(rpc(db, analyst, sql, [], "aal1"), /analytics access/);
     const result = (await rpc(db, analyst, sql, [], "aal2"))[0].funnel;
@@ -52,10 +60,10 @@ describe("admin multi-factor assurance enforcement", () => {
     }
   });
 
-  it("does not let an AAL1 owner read other customer profiles", async () => {
-    const lowAssurance = await rpc(db, owner, "select id from public.profiles where id = $1", [customer], "aal1");
-    assert.equal(lowAssurance.length, 0);
-    const elevated = await rpc(db, owner, "select id from public.profiles where id = $1", [customer], "aal2");
-    assert.equal(elevated.length, 1);
+  it("lets the mapped owner read owner-authorized records at AAL1", async () => {
+    const ownerRows = await rpc(db, owner, "select id from public.profiles where id = $1", [customer], "aal1");
+    assert.equal(ownerRows.length, 1);
+    const staffRows = await rpc(db, analyst, "select id from public.profiles where id = $1", [customer], "aal1");
+    assert.equal(staffRows.length, 0);
   });
 });
