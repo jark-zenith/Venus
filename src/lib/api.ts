@@ -577,7 +577,7 @@ export async function getMyFreelancerVerification(): Promise<FreelancerVerificat
   const [status, application, consent] = await Promise.all([
     getMyAccountStatus(),
     client.from("freelancer_applications").select("submitted_at,updated_at").eq("user_id", userId).maybeSingle(),
-    client.from("consents").select("id").eq("user_id", userId).eq("doc", "freelancer_agreement").limit(1),
+    client.from("consents").select("id").eq("user_id", userId).eq("doc", "freelancer_agreement").eq("version", "2026-12-06").limit(1),
   ]);
   if (application.error) throw toUserError(application.error);
   if (consent.error) throw toUserError(consent.error);
