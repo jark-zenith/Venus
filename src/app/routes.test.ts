@@ -29,8 +29,14 @@ describe("route table", () => {
     }
   });
 
-  it("leaves only un-migrated legacy routes to the legacy router", () => {
-    for (const path of ["/account", "/movie-shop", "/verify", "/careers", "/admin", "/pages/about"]) {
+  it("keeps the retired operations-console path outside the React admin routes", () => {
+    assert.equal(matchAppRoute("/admin"), undefined);
+    assert.equal(matchAppRoute("/admin/"), undefined);
+    assert.equal(matchAppRoute("/admin/analytics")?.area, "admin");
+  });
+
+  it("leaves remaining public legacy routes to the legacy router", () => {
+    for (const path of ["/account", "/movie-shop", "/verify", "/careers", "/pages/about"]) {
       assert.equal(matchAppRoute(path), undefined, `${path} belongs to a legacy page`);
     }
   });

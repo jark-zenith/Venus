@@ -107,29 +107,3 @@ export function visibleItems(dashboard: DashboardDefinition, access: AccessConte
 export function dashboardHome(dashboard: DashboardDefinition, access: AccessContext): string | null {
   return visibleItems(dashboard, access)[0]?.to ?? null;
 }
-
-/**
- * Modules of the existing operations console (/admin/), which stays the place
- * for quotations, verifications, applications and Movie Shop management.
- * The console itself is limited to Venus owners.
- */
-export const LEGACY_MODULES: ReadonlyArray<{ section: string; label: string; description: string }> = [
-  { section: "overview", label: "Overview", description: "Marketplace contracts summary" },
-  { section: "contracts", label: "Contracts", description: "Marketplace contracts" },
-  { section: "jobs", label: "Jobs", description: "Job posts" },
-  { section: "freelancers", label: "Freelancers", description: "Freelancer accounts" },
-  { section: "clients", label: "Clients", description: "Client accounts" },
-  { section: "quotes", label: "Quote requests", description: "Requests and quotation builder" },
-  { section: "quote-payments", label: "Quote payments", description: "Milestones, payment links and reviews" },
-  { section: "services", label: "Service catalogue", description: "Catalogue editor (owners)" },
-  { section: "sales", label: "Sales", description: "Movie Shop sales" },
-  { section: "movie-shop", label: "Movie Shop", description: "Titles, posters and rights" },
-  { section: "movie-orders", label: "Movie orders", description: "Email fulfilment queue" },
-  { section: "messages", label: "Messages", description: "Visitor and customer messages" },
-  { section: "team-applications", label: "Team applications", description: "Venus team applicants" },
-  { section: "verifications", label: "Verifications", description: "Freelancer identity checks" },
-  { section: "career-applications", label: "Careers", description: "Career applications and meetings" },
-  { section: "notifications", label: "Notifications", description: "Admin notifications" },
-  { section: "profile", label: "Profile", description: "Your admin profile" },
-  { section: "settings", label: "Settings", description: "Console preferences" },
-];

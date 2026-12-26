@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 import { Link } from "@/app/router";
-import { Badge, Card, CardContent, CardHeader, CardTitle, IconExternal, PageHeader, Skeleton } from "@/components/ui";
-import { legacyConsoleUrl, overviewCounts } from "@/lib/admin-api";
+import { Badge, Card, CardContent, CardHeader, CardTitle, PageHeader, Skeleton } from "@/components/ui";
+import { overviewCounts } from "@/lib/admin-api";
 import { displayName, useAuth, type Permission } from "@/lib/auth";
 import { formatNumber, nairobiToday } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { cn } from "@/lib/utils";
-import { LEGACY_MODULES } from "../nav";
 import { permissionLabel } from "../shared/labels";
 
 interface Tile {
@@ -89,7 +88,6 @@ export default function OverviewPage() {
         </CardContent>
       </Card>
 
-      {access.isOwner ? <LegacyConsole /> : null}
     </div>
   );
 }
@@ -147,36 +145,5 @@ function WorkspaceLink({ to, title, text, available }: { to: string; title: stri
       <p className="font-semibold text-ink">{title}</p>
       <p className="mt-1 text-sm text-mut">{text}</p>
     </Link>
-  );
-}
-
-function LegacyConsole() {
-  return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle>Operations console</CardTitle>
-          <p className="mt-1 text-sm text-mut">
-            The established owner console remains the place to build quotations, review verifications and applications, and manage Movie Shop titles and rights.
-          </p>
-        </div>
-        <a href={legacyConsoleUrl()} className="inline-flex items-center gap-1.5 text-sm font-semibold text-link underline-offset-4 hover:underline">
-          Open the console
-          <IconExternal size={15} />
-        </a>
-      </CardHeader>
-      <CardContent>
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {LEGACY_MODULES.map((module) => (
-            <li key={module.section}>
-              <a href={legacyConsoleUrl(module.section)} className="block rounded-xl border border-line px-4 py-3 transition-colors hover:border-acc/50 hover:bg-card">
-                <span className="block text-sm font-semibold text-ink">{module.label}</span>
-                <span className="block text-xs text-mut">{module.description}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </CardContent>
-    </Card>
   );
 }
