@@ -16,7 +16,7 @@ const MODULES: Record<ModuleKey, { title: string; description: string; table?: s
   "movie-shop": { title: "Movie Shop catalogue", description: "Review Movie Shop titles, posters and distribution rights. Sales must remain disabled until rights are confirmed.", table: "movie_shop_products", orderBy: "created_at", fields: ["title", "product_type", "category", "rights_confirmed", "is_test_only", "is_published", "created_at"] },
   messages: { title: "Visitor and customer messages", description: "Review incoming support messages and customer enquiries.", table: "visitor_messages", orderBy: "created_at", fields: ["name", "email", "subject", "message", "status", "created_at"] },
   verifications: { title: "Freelancer identity checks", description: "Review submitted freelancer verification records. Private identity-document storage paths are not displayed.", table: "freelancer_applications", orderBy: "submitted_at", fields: ["user_id", "phone", "county", "experience_summary", "portfolio_url", "submitted_at", "updated_at"] },
-  careers: { title: "Career applications", description: "Review Venus career applications and interview requests.", table: "career_applications", orderBy: "created_at", fields: ["id", "role_title", "role_slug", "application_type", "applicant_email", "application_status", "meeting_status", "preferred_meeting_at", "confirmed_meeting_at", "meeting_link", "founder_note", "submitted_at"] },
+  careers: { title: "Career applications", description: "Review Venus career applications and interview requests.", table: "career_applications", orderBy: "submitted_at", fields: ["id", "role_title", "role_slug", "application_type", "applicant_email", "application_status", "meeting_status", "preferred_meeting_at", "confirmed_meeting_at", "meeting_link", "founder_note", "submitted_at"] },
   notifications: { title: "Admin notifications", description: "Review alerts addressed to your signed-in admin account.", table: "admin_notifications", orderBy: "created_at", fields: ["id", "title", "event_type", "message", "entity_type", "created_at", "read_at"] },
   profile: { title: "Admin profile", description: "Review the profile associated with your current Venus admin sign-in.", table: "profiles", fields: ["first_name", "last_name", "account_type", "created_at", "updated_at"] },
 };
@@ -166,6 +166,13 @@ export default function OperationsPage() {
           const { data, error: queryError } = await query;
           if (queryError) throw queryError;
           result = (data ?? []) as unknown as Row[];
+          if (moduleKey === "verifications" && result.length) {
+            const userIds = result.map((row) => String(row.user_id ?? "")).filter(Boolean);
+            const { data: statuses, error: statusError } = await client.from("account_status").select("user_id,verification_status,is_suspended,review_note").in("user_id", userIds);
+            if (statusError) throw statusError;
+            const byUser = new Map((statuses ?? []).map((status) => [status.user_id, status]));
+            result = result.map((row) => ({ ...row, ...(byUser.get(String(row.user_id ?? "")) ?? {}) }));
+          }
         }
         if (current) setRows(result);
       } catch (cause) {
@@ -214,6 +221,7 @@ export default function OperationsPage() {
                         </div>
                       ))}
                     </div>
+                    <OwnerActions moduleKey={moduleKey} row={row} onChanged={() => setReload((value) => value + 1)} />
                   </article>
                 );
               })}
