@@ -62,12 +62,12 @@ type Tab = "orders" | "milestones" | "payments" | "movie";
 export default function CommercePage({ initialTab = "orders" }: { initialTab?: Tab } = {}) {
   return (
     <RequirePermission anyOf={["finance.view", "operations.manage"]}>
-      <Commerce />
+      <Commerce initialTab={initialTab} />
     </RequirePermission>
   );
 }
 
-function Commerce() {
+function Commerce({ initialTab }: { initialTab: Tab }) {
   const { can } = useAuth();
   const tabs: Array<{ value: Tab; label: string }> = [
     { value: "orders" as const, label: "Customer orders" },
