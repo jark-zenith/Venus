@@ -15,7 +15,7 @@ import {
   Textarea,
   useToast,
 } from "@/components/ui";
-import { getWorkspaceSettingsRow, legacyConsoleUrl, updateWorkspaceSettings, type WorkspaceSettingsRow } from "@/lib/admin-api";
+import { getWorkspaceSettingsRow, updateWorkspaceSettings, type WorkspaceSettingsRow } from "@/lib/admin-api";
 import { formatDateTime } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { EMAIL_PATTERN } from "@/features/auth/shared";
@@ -61,11 +61,7 @@ function Settings() {
           </div>
         </CardHeader>
         <CardContent className="text-sm leading-relaxed text-mut">
-          The current catalogue is test-only. There is deliberately no switch here to enable sales. Titles, posters and rights confirmation are managed in the{" "}
-          <a href={legacyConsoleUrl("movie-shop")} className="font-semibold text-link underline-offset-4 hover:underline">
-            operations console
-          </a>
-          , and the checkout refuses any title whose rights are not confirmed.
+          The current catalogue is test-only. There is deliberately no switch here to enable sales. Movie Shop purchases remain disabled until a dedicated title and distribution-rights management workflow is available and rights are confirmed for every title.
         </CardContent>
       </Card>
     </div>

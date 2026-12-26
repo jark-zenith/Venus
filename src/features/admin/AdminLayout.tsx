@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AppShell, type ShellNavSection } from "@/components/layout/AppShell";
 import { Logo } from "@/components/layout/Logo";
-import { Alert, Button, ButtonLink, Card, Field, IconExternal, IconLogout, IconShield, Input } from "@/components/ui";
+import { Alert, Button, ButtonLink, Card, Field, IconLogout, IconShield, Input } from "@/components/ui";
 import { Link, useRouter } from "@/app/router";
 import { displayName, useAuth } from "@/lib/auth";
 import { getSupabase } from "@/lib/supabase";
-import { legacyConsoleUrl } from "@/lib/admin-api";
 import { cn } from "@/lib/utils";
 import { DASHBOARDS, dashboardForPath, dashboardHome, visibleItems, type AccessContext } from "./nav";
 import { GoogleMark, OrDivider } from "@/features/auth/shared";
@@ -372,22 +371,6 @@ function DashboardSwitcher({ access }: { access: AccessContext }) {
             </li>
           );
         })}
-        {access.isOwner ? (
-          <li className="min-w-0">
-            <a
-              href={legacyConsoleUrl()}
-              className="flex min-w-0 items-start gap-2.5 rounded-xl px-3 py-2 text-sm text-mut transition-colors hover:bg-surface hover:text-ink"
-            >
-              <span className="mt-0.5 shrink-0">
-                <IconExternal size={18} />
-              </span>
-              <span className="min-w-0">
-                <span className="block font-semibold">Operations console</span>
-                <span className="block text-xs leading-snug text-mut">Quotes, verifications, Movie Shop</span>
-              </span>
-            </a>
-          </li>
-        ) : null}
       </ul>
     </nav>
   );
@@ -458,12 +441,6 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       topbar={
         <>
           <p className="mr-auto hidden min-w-0 truncate text-sm font-semibold text-ink lg:block">{current.label}</p>
-          {access.isOwner ? (
-            <a href={legacyConsoleUrl()} className="hidden items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold text-link hover:bg-card sm:inline-flex">
-              Operations console
-              <IconExternal size={15} />
-            </a>
-          ) : null}
         </>
       }
     >

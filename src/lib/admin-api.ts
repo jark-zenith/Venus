@@ -784,11 +784,6 @@ export function updateMyTaskStatus(taskId: string, status: string): Promise<unkn
   return adminRpc("update_my_task_status", { p_task_id: taskId, p_status: status });
 }
 
-/** Legacy operations-console deep link (assets/js/admin-deeplink.js reads ?section=). */
-export function legacyConsoleUrl(section?: string): string {
-  return section ? `/admin/?section=${encodeURIComponent(section)}` : "/admin/";
-}
-
 // ---------------------------------------------------------------------------
 // Virtual meetings (Host Meeting)
 // ---------------------------------------------------------------------------

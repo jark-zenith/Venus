@@ -8,7 +8,6 @@ import {
   EmptyState,
   ErrorState,
   IconBriefcase,
-  IconExternal,
   IconRefresh,
   IconSearch,
   Input,
@@ -25,8 +24,7 @@ import {
   TR,
   useToast,
 } from "@/components/ui";
-import { legacyConsoleUrl, listServiceRequests, updateServiceRequestStatus, type AdminServiceRequest, type RequestStatus } from "@/lib/admin-api";
-import { useAuth } from "@/lib/auth";
+import { listServiceRequests, updateServiceRequestStatus, type AdminServiceRequest, type RequestStatus } from "@/lib/admin-api";
 import { formatDateTime, formatKES, formatPrice, label, quotationStatusLabels, relativeTime, timelineLabels } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { RequirePermission } from "../shared/access";
@@ -57,7 +55,6 @@ export default function ClientWorkPage() {
 }
 
 function ClientWork() {
-  const { access } = useAuth();
   const [filter, setFilter] = useState<Filter>("new");
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
@@ -84,12 +81,6 @@ function ClientWork() {
               <IconRefresh size={16} />
               Refresh
             </Button>
-            {access.isOwner ? (
-              <a href={legacyConsoleUrl("quotes")} className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-link hover:bg-card">
-                Build quotations
-                <IconExternal size={15} />
-              </a>
-            ) : null}
           </>
         }
       />
