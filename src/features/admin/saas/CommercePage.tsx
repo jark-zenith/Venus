@@ -59,7 +59,7 @@ import { useServiceTitles } from "../shared/people";
 
 type Tab = "orders" | "milestones" | "payments" | "movie";
 
-export default function CommercePage() {
+export default function CommercePage({ initialTab = "orders" }: { initialTab?: Tab } = {}) {
   return (
     <RequirePermission anyOf={["finance.view", "operations.manage"]}>
       <Commerce />
@@ -74,7 +74,7 @@ function Commerce() {
     ...(can("finance.view") ? [{ value: "milestones" as const, label: "Open milestones" }, { value: "payments" as const, label: "Payments and refunds" }] : []),
     { value: "movie" as const, label: "Movie Shop orders" },
   ];
-  const [tab, setTab] = useState<Tab>("orders");
+  const [tab, setTab] = useState<Tab>(initialTab);
 
   return (
     <div className="grid gap-6">
