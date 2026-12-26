@@ -362,5 +362,103 @@
     "index": false,
     "title": "Reports | Venus project management",
     "description": "Project reports."
+  },
+  {
+    "path": "/admin/saas/contracts",
+    "area": "admin",
+    "index": false,
+    "title": "Marketplace contracts | Venus admin",
+    "description": "Review marketplace contracts and payment status."
+  },
+  {
+    "path": "/admin/saas/jobs",
+    "area": "admin",
+    "index": false,
+    "title": "Marketplace jobs | Venus admin",
+    "description": "Review marketplace job listings and budgets."
+  },
+  {
+    "path": "/admin/saas/freelancers",
+    "area": "admin",
+    "index": false,
+    "title": "Freelancers | Venus admin",
+    "description": "Freelancer directory and professional profiles."
+  },
+  {
+    "path": "/admin/saas/quote-requests",
+    "area": "admin",
+    "index": false,
+    "title": "Quote requests | Venus admin",
+    "description": "Incoming service requests and quotation builder."
+  },
+  {
+    "path": "/admin/saas/quote-payments",
+    "area": "admin",
+    "index": false,
+    "title": "Quote payments | Venus admin",
+    "description": "Quotation milestones, payment links and payment reviews."
+  },
+  {
+    "path": "/admin/saas/sales",
+    "area": "admin",
+    "index": false,
+    "title": "Sales | Venus admin",
+    "description": "Verified payment and sales reporting."
+  },
+  {
+    "path": "/admin/saas/movie-shop",
+    "area": "admin",
+    "index": false,
+    "title": "Movie Shop | Venus admin",
+    "description": "Movie titles, posters, publishing and distribution rights."
+  },
+  {
+    "path": "/admin/saas/movie-orders",
+    "area": "admin",
+    "index": false,
+    "title": "Movie orders | Venus admin",
+    "description": "Movie Shop orders and fulfilment queue."
+  },
+  {
+    "path": "/admin/saas/messages",
+    "area": "admin",
+    "index": false,
+    "title": "Messages | Venus admin",
+    "description": "Visitor and customer messages."
+  },
+  {
+    "path": "/admin/saas/team-applications",
+    "area": "admin",
+    "index": false,
+    "title": "Team applications | Venus admin",
+    "description": "Venus team applicants and application reviews."
+  },
+  {
+    "path": "/admin/saas/verifications",
+    "area": "admin",
+    "index": false,
+    "title": "Verifications | Venus admin",
+    "description": "Freelancer identity verification submissions."
+  },
+  {
+    "path": "/admin/saas/careers",
+    "area": "admin",
+    "index": false,
+    "title": "Career applications | Venus admin",
+    "description": "Career applications and interview scheduling."
+  },
+  {
+    "path": "/admin/saas/notifications",
+    "area": "admin",
+    "index": false,
+    "title": "Notifications | Venus admin",
+    "description": "Admin alerts and notification history."
+  },
+  {
+    "path": "/admin/saas/profile",
+    "area": "admin",
+    "index": false,
+    "title": "Admin profile | Venus admin",
+    "description": "Your Venus admin profile."
   }
 ]
