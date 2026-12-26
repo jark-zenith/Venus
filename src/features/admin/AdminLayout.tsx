@@ -38,9 +38,11 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   const googleCheckStartedFor = useRef<string | null>(null);
   const passkeySignInInProgress = useRef(false);
   const [resetting, setResetting] = useState(false);
+  const [staffMfa, setStaffMfa] = useState<{ userId: string; factorId: string; challengeId: string } | null>(null);
+  const [staffMfaCode, setStaffMfaCode] = useState("");
 
   // Google OAuth is accepted only for the existing owner identity. The
-  // The database owner mapping is authoritative; Google sign-in alone grants
+  // database owner mapping is authoritative; Google sign-in alone grants
   // no admin permissions. The normal staff authorization check remains active.
   useEffect(() => {
     if (!user || passkeySignInInProgress.current || googleCheckStartedFor.current === user.id) return;
@@ -78,28 +80,65 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy || resetting || googleBusy || passkeyBusy) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
+    setBusy(true); setError(null); setNotice(null);
     try {
       const client = await getSupabase();
-      const { data, error: authError } = await client.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
-      if (authError || !data.user || !data.session) {
-        throw new Error("The account email or password could not be verified.");
-      }
-      const { error: accessError } = await client.rpc("my_staff_access");
+      const { data, error: authError } = await client.auth.signInWithPassword({ email: email.trim(), password });
+      if (authError || !data.user || !data.session) throw new Error("The account email or password could not be verified.");
+      const { data: accessData, error: accessError } = await client.rpc("my_staff_access");
       if (accessError) throw accessError;
+      const access = accessData as { is_owner?: unknown; permissions?: unknown; requires_mfa?: unknown } | null;
       setPassword("");
-      await onVerified(data.user.id);
-    } catch {
-      setError("We could not verify those credentials. Check the staff account email and password, then try again.");
+      if (access?.is_owner === true) { await onVerified(data.user.id); return; }
+      if (access?.requires_mfa === true) {
+        const { data: factorsData, error: factorsError } = await client.auth.mfa.listFactors();
+        if (factorsError) throw factorsError;
+        const factor = (factorsData.totp ?? []).find((item) => item.status === "verified");
+        if (!factor) {
+          await client.auth.signOut({ scope: "local" });
+          throw new Error("This staff account needs a verified authenticator factor before it can open Venus Admin. Ask the Venus owner to arrange staff MFA enrollment.");
+        }
+        const { data: challengeData, error: challengeError } = await client.auth.mfa.challenge({ factorId: factor.id });
+        if (challengeError || !challengeData?.id) throw challengeError ?? new Error("A staff verification challenge could not be started.");
+        setStaffMfa({ userId: data.user.id, factorId: factor.id, challengeId: challengeData.id });
+        setNotice("Enter the six-digit authenticator code to finish staff sign-in. Venus owner accounts do not need this step.");
+        return;
+      }
+      if (Array.isArray(access?.permissions) && access.permissions.length > 0) { await onVerified(data.user.id); return; }
+      await client.auth.signOut({ scope: "local" });
+      throw new Error("This account is not linked to the Venus owner or an active staff permission. Ask a Venus owner to grant access.");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "We could not verify those credentials. Check the account email and password, then try again.");
       setPassword("");
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
+  };
+
+  const verifyStaffMfa = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!staffMfa || busy || staffMfaCode.trim().length !== 6) return;
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      const client = await getSupabase();
+      const { error: verifyError } = await client.auth.mfa.verify({ factorId: staffMfa.factorId, challengeId: staffMfa.challengeId, code: staffMfaCode.trim() });
+      if (verifyError) throw verifyError;
+      const { data: accessData, error: accessError } = await client.rpc("my_staff_access");
+      if (accessError) throw accessError;
+      const access = accessData as { is_owner?: unknown; permissions?: unknown } | null;
+      if (access?.is_owner !== true && (!Array.isArray(access?.permissions) || access.permissions.length === 0)) {
+        await client.auth.signOut({ scope: "local" });
+        throw new Error("The verification code was accepted, but this account has no active Venus staff permissions.");
+      }
+      setStaffMfa(null); setStaffMfaCode(""); await onVerified(staffMfa.userId);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "The authenticator code could not be verified. Try again.");
+      setStaffMfaCode("");
+    } finally { setBusy(false); }
+  };
+
+  const cancelStaffMfa = async () => {
+    const client = await getSupabase();
+    await client.auth.signOut({ scope: "local" });
+    setStaffMfa(null); setStaffMfaCode(""); setNotice(null); setError(null);
   };
 
   const continueWithGoogle = async () => {
@@ -161,7 +200,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   const sendPasswordReset = async () => {
     if (busy || resetting || googleBusy || passkeyBusy) return;
     if (!email.trim()) {
-      setError("Enter the email address for your Venus owner account first.");
+      setError("Enter the email address for your Venus account first.");
       return;
     }
     setResetting(true);
@@ -190,59 +229,39 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
         </div>
         <h1 className="mt-4 text-2xl font-bold tracking-tight text-ink">Sign in to Venus Admin</h1>
         <p className="mt-2 text-[15px] leading-relaxed text-mut">
-          Sign in with your registered Venus admin email and password, the linked Google account, or your Venus owner passkey. Passkey sign-in is restricted to the owner identity; staff access continues to use authorized staff credentials.
+          Sign in with your registered Venus owner email and password, the linked Google account, or your owner passkey. Staff accounts need an assigned permission and a verified authenticator code.
         </p>
         {error ? <Alert tone="danger" className="mt-4">{error}</Alert> : null}
-        {notice ? <Alert tone="success" className="mt-4">{notice}</Alert> : null}
-        <form onSubmit={submit} className="mt-6 grid gap-4" noValidate>
-          <Field label="Admin email (username)">
-            {({ id, describedBy }) => (
-              <Input
-                id={id}
-                type="email"
-                autoComplete="username"
-                inputMode="email"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                value={email}
-                onChange={(event) => { setEmail(event.target.value); setNotice(null); }}
-                aria-describedby={describedBy}
-                required
-              />
-            )}
-          </Field>
-          <p className="-mt-2 text-xs text-mut">Your registered Venus owner email is the admin username. Use the password attached to that account.</p>
-          <Field label="Password">
-            {({ id, describedBy }) => (
-              <Input
-                id={id}
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                aria-describedby={describedBy}
-                required
-              />
-            )}
-          </Field>
-          <Button type="submit" size="lg" loading={busy} disabled={!email.trim() || !password || resetting || googleBusy || passkeyBusy}>
-            Verify and open admin
-          </Button>
-          <Button type="button" variant="ghost" size="sm" loading={resetting} disabled={!email.trim() || busy || googleBusy || passkeyBusy} onClick={() => void sendPasswordReset()}>
-            Forgot password? Send a reset link
-          </Button>
-        </form>
-        <Button type="button" variant="secondary" size="lg" className="mt-5 w-full" loading={passkeyBusy} disabled={busy || resetting || googleBusy} onClick={() => void continueWithPasskey()}>
-          Continue with a passkey
-        </Button>
-        <p className="mt-2 text-center text-xs leading-relaxed text-mut">Use your fingerprint, face recognition, device PIN, or security key.</p>
-        <OrDivider />
-        <Button type="button" variant="secondary" size="lg" className="w-full" loading={googleBusy} disabled={busy || resetting || passkeyBusy} onClick={() => void continueWithGoogle()}>
-          {!googleBusy ? <GoogleMark /> : null}
-          Continue with Google
-        </Button>
-        <p className="mt-3 text-center text-xs leading-relaxed text-mut">Use the Google account already linked to the Venus owner email.</p>
+        {notice ? <Alert tone={staffMfa ? "info" : "success"} className="mt-4">{notice}</Alert> : null}
+        {staffMfa ? (
+          <form onSubmit={verifyStaffMfa} className="mt-6 grid gap-4" noValidate>
+            <p className="text-sm text-mut">Staff dashboard access needs a second factor. Enter the current code from your verified authenticator app.</p>
+            <Field label="Six-digit authenticator code">
+              {({ id, describedBy }) => <Input id={id} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={staffMfaCode} onChange={(event) => setStaffMfaCode(event.target.value.replace(/\D/g, "").slice(0, 6))} aria-describedby={describedBy} required />}
+            </Field>
+            <Button type="submit" size="lg" loading={busy} disabled={staffMfaCode.trim().length !== 6}>Verify staff access</Button>
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void cancelStaffMfa()}>Cancel and sign out</Button>
+          </form>
+        ) : (
+          <>
+            <form onSubmit={submit} className="mt-6 grid gap-4" noValidate>
+              <Field label="Venus account email">
+                {({ id, describedBy }) => <Input id={id} type="email" autoComplete="username" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={email} onChange={(event) => { setEmail(event.target.value); setNotice(null); }} aria-describedby={describedBy} required />}
+              </Field>
+              <p className="-mt-2 text-xs text-mut">Use the email and password registered to your Venus account. The owner can continue directly; staff accounts must complete the authenticator step.</p>
+              <Field label="Password">
+                {({ id, describedBy }) => <Input id={id} type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} aria-describedby={describedBy} required />}
+              </Field>
+              <Button type="submit" size="lg" loading={busy} disabled={!email.trim() || !password || resetting || googleBusy || passkeyBusy}>Verify and open admin</Button>
+              <Button type="button" variant="ghost" size="sm" loading={resetting} disabled={!email.trim() || busy || googleBusy || passkeyBusy} onClick={() => void sendPasswordReset()}>Forgot password? Send a reset link</Button>
+            </form>
+            <Button type="button" variant="secondary" size="lg" className="mt-5 w-full" loading={passkeyBusy} disabled={busy || resetting || googleBusy} onClick={() => void continueWithPasskey()}>Continue with a passkey</Button>
+            <p className="mt-2 text-center text-xs leading-relaxed text-mut">Use your fingerprint, face recognition, device PIN, or security key.</p>
+            <OrDivider />
+            <Button type="button" variant="secondary" size="lg" className="w-full" loading={googleBusy} disabled={busy || resetting || passkeyBusy} onClick={() => void continueWithGoogle()}>{!googleBusy ? <GoogleMark /> : null}Continue with Google</Button>
+            <p className="mt-3 text-center text-xs leading-relaxed text-mut">Use the Google account already linked to the Venus owner email.</p>
+          </>
+        )}
         <ButtonLink to="/" variant="ghost" className="mt-4 w-full justify-center">
           Back to Venus
         </ButtonLink>
