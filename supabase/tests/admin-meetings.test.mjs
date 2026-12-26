@@ -86,10 +86,24 @@ describe("admin virtual meetings", () => {
     assert.doesNotMatch(JSON.stringify(detail), /private hello/);
   });
 
+  it("returns in-person state and only the selected meeting's admin audit history", async () => {
+    await db.query("update public.host_meetings set in_person = true where id = $1", [meetingId]);
+    await db.query(
+      "insert into public.audit_log (actor_id, action, entity, entity_id, meta) values ($1, 'ADMIN_START_MEETING', 'host_meetings', $2, '{\"source\":\"test\"}')",
+      [owner, meetingId],
+    );
+    const controls = (await rpc(db, moderator, "select public.admin_host_meeting_controls($1) as c", [meetingId]))[0].c;
+    assert.equal(controls.in_person, true);
+    assert.equal(controls.audit.length, 1);
+    assert.equal(controls.audit[0].action, "ADMIN_START_MEETING");
+    assert.equal(controls.audit[0].actor_email, "owner@example.com");
+  });
+
   it("refuses staff without the permission, ordinary users and hosts", async () => {
     for (const who of [analyst, host, guest]) {
       await rejects(rpc(db, who, "select public.admin_host_meetings()"), /virtual meeting access/);
       await rejects(rpc(db, who, "select public.admin_host_meeting_detail($1)", [meetingId]), /virtual meeting access/);
+      await rejects(rpc(db, who, "select public.admin_host_meeting_controls($1)", [meetingId]), /virtual meeting access/);
     }
   });
 

@@ -24,15 +24,17 @@ import {
   type BadgeTone,
 } from "@/components/ui";
 import {
+  controlMeetingAsAdmin,
   endMeetingAsAdmin,
   getMeetingDetail,
   listMeetings,
-  removeMeetingParticipant,
+  startMeetingAsAdmin,
   type AdminMeeting,
   type AdminMeetingDetail,
   type AdminMeetingParticipant,
   type MeetingStatus,
 } from "@/lib/admin-api";
+import { buildCsv, downloadCsv } from "../shared/csv";
 import { toUserError } from "@/lib/errors";
 import { formatDateTime, formatNumber, relativeTime } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
@@ -77,6 +79,40 @@ function fileSize(bytes: number): string {
 
 const isOpen = (status: MeetingStatus) => status === "active" || status === "scheduled";
 
+function exportMeetingRows(rows: AdminMeeting[]) {
+  const records = rows.map((meeting) => ({
+    code: meeting.code, title: meeting.title, status: meeting.status, host_email: meeting.host_email,
+    admitted: meeting.admitted, waiting: meeting.waiting, capacity: meeting.capacity,
+    billing_plan: meeting.billing_plan, amount: Number(meeting.billing_amount_minor || 0) / 100,
+    currency: meeting.billing_currency, payment_status: meeting.payment_status,
+    created_at: meeting.created_at, started_at: meeting.started_at, ended_at: meeting.ended_at,
+  }));
+  const csv = buildCsv(records, [
+    { key: "code", label: "Meeting code" }, { key: "title", label: "Meeting title" },
+    { key: "status", label: "Status" }, { key: "host_email", label: "Host email" },
+    { key: "admitted", label: "Admitted", kind: "number" }, { key: "waiting", label: "Waiting", kind: "number" },
+    { key: "capacity", label: "Capacity", kind: "number" }, { key: "billing_plan", label: "Billing plan" },
+    { key: "amount", label: "Amount", kind: "number" }, { key: "currency", label: "Currency" },
+    { key: "payment_status", label: "Payment status" }, { key: "created_at", label: "Created", kind: "timestamp" },
+    { key: "started_at", label: "Started", kind: "timestamp" }, { key: "ended_at", label: "Ended", kind: "timestamp" },
+  ]);
+  downloadCsv(`venus-meetings-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+}
+
+function exportAttendance(meeting: AdminMeetingDetail) {
+  const records = meeting.participants.map((person) => ({
+    name: person.display_name, role: person.role, email: person.email, guest_account: person.guest_account,
+    state: person.state, joined_at: person.joined_at, last_seen_at: person.last_seen_at, left_at: person.left_at,
+  }));
+  const csv = buildCsv(records, [
+    { key: "name", label: "Participant" }, { key: "role", label: "Role" }, { key: "email", label: "Email" },
+    { key: "guest_account", label: "Guest account" }, { key: "state", label: "Attendance state" },
+    { key: "joined_at", label: "Joined", kind: "timestamp" }, { key: "last_seen_at", label: "Last seen", kind: "timestamp" },
+    { key: "left_at", label: "Left", kind: "timestamp" },
+  ]);
+  downloadCsv(`venus-meeting-${meeting.code}-attendance.csv`, csv);
+}
+
 export default function MeetingsPage() {
   return (
     <RequirePermission anyOf={["meetings.manage"]}>
@@ -115,10 +151,13 @@ function Meetings() {
         title="Virtual meetings"
         description="Every Host Meeting room on Venus: who is hosting, who is in the room or waiting in the lobby, and what was paid. Chat messages and meeting passwords are never shown here."
         actions={
-          <Button variant="secondary" size="sm" onClick={meetings.reload} loading={meetings.loading && Boolean(meetings.data)}>
-            <IconRefresh size={16} />
-            Refresh
-          </Button>
+          <>
+            <Button variant="secondary" size="sm" onClick={() => exportMeetingRows(rows)} disabled={rows.length === 0}>Export CSV</Button>
+            <Button variant="secondary" size="sm" onClick={meetings.reload} loading={meetings.loading && Boolean(meetings.data)}>
+              <IconRefresh size={16} />
+              Refresh
+            </Button>
+          </>
         }
       />
 
@@ -235,12 +274,16 @@ function MeetingDialog({ meetingId, onClose, onChanged }: { meetingId: string; o
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
 
   const run = async (key: string, task: () => Promise<unknown>, success: string) => {
     setBusy(key);
     setFailure(null);
     try {
-      await task();
+      const result = await task();
+      if (result && typeof result === "object" && "paymentUrl" in result && typeof (result as { paymentUrl?: unknown }).paymentUrl === "string") {
+        setPaymentUrl((result as { paymentUrl: string }).paymentUrl);
+      }
       toast(success, "success");
       detail.reload();
       onChanged();
@@ -264,26 +307,26 @@ function MeetingDialog({ meetingId, onClose, onChanged }: { meetingId: string; o
       className="max-w-3xl"
       footer={
         meeting && open ? (
-          confirmEnd ? (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <span className="text-sm text-mut">End this meeting for everyone now?</span>
-              <Button variant="ghost" size="sm" onClick={() => setConfirmEnd(false)} disabled={busy !== null}>
-                Cancel
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {meeting.status === "scheduled" ? (
+              <Button size="sm" loading={busy === "start"} disabled={busy !== null}
+                onClick={() => void run("start", () => startMeetingAsAdmin(meeting.id), "Meeting started.")}>
+                Start meeting
               </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                loading={busy === "end"}
-                onClick={() => void run("end", () => endMeetingAsAdmin(meeting.id), "Meeting ended. Everyone in the room was notified.")}
-              >
-                Yes, end meeting
-              </Button>
-            </div>
-          ) : (
-            <Button variant="danger" size="sm" onClick={() => setConfirmEnd(true)} disabled={busy !== null}>
-              End meeting
-            </Button>
-          )
+            ) : null}
+            {confirmEnd ? (
+              <>
+                <span className="text-sm text-mut">End this meeting for everyone now?</span>
+                <Button variant="ghost" size="sm" onClick={() => setConfirmEnd(false)} disabled={busy !== null}>Cancel</Button>
+                <Button variant="danger" size="sm" loading={busy === "end"}
+                  onClick={() => void run("end", () => endMeetingAsAdmin(meeting.id), "Meeting ended. Everyone in the room was notified.")}>
+                  Yes, end meeting
+                </Button>
+              </>
+            ) : (
+              <Button variant="danger" size="sm" onClick={() => setConfirmEnd(true)} disabled={busy !== null}>End meeting</Button>
+            )}
+          </div>
         ) : undefined
       }
     >
@@ -317,8 +360,46 @@ function MeetingDialog({ meetingId, onClose, onChanged }: { meetingId: string; o
             <Fact label="Chat messages">{formatNumber(meeting.chat_messages)}</Fact>
           </dl>
 
+          {paymentUrl ? (
+            <Alert tone="success" title="Metered meeting checkout">
+              The meeting has ended. <a className="font-semibold underline underline-offset-4" href={paymentUrl} target="_blank" rel="noreferrer">Open Paystack checkout</a> to review the final charge.
+            </Alert>
+          ) : null}
+
+          {meeting.status === "active" ? (
+            <section className="rounded-2xl border border-line bg-card p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-ink">Live room controls</h3>
+                  <p className="mt-0.5 text-xs text-mut">These controls notify connected participants immediately.</p>
+                </div>
+                <Badge tone="success">Live</Badge>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {meeting.participants.some((person) => person.state === "waiting") ? (
+                  <Button size="sm" variant="secondary" disabled={busy !== null} loading={busy === "admitAll"}
+                    onClick={() => void run("admitAll", () => controlMeetingAsAdmin(meeting.id, "admitAll"), "All waiting participants were admitted.")}>
+                    Admit everyone waiting
+                  </Button>
+                ) : null}
+                <Button size="sm" variant="secondary" disabled={busy !== null} loading={busy === "muteAll"}
+                  onClick={() => void run("muteAll", () => controlMeetingAsAdmin(meeting.id, "muteAll"), "Mute command sent to everyone.")}>Mute everyone</Button>
+                <Button size="sm" variant="secondary" disabled={busy !== null} loading={busy === "lowerHands"}
+                  onClick={() => void run("lowerHands", () => controlMeetingAsAdmin(meeting.id, "lowerHands"), "All raised hands were lowered.")}>Lower all hands</Button>
+                <Button size="sm" variant="secondary" disabled={busy !== null} loading={busy === "inPerson"}
+                  onClick={() => void run("inPerson", () => controlMeetingAsAdmin(meeting.id, "inPerson", { on: !meeting.in_person }), meeting.in_person ? "In-person mode disabled." : "In-person mode enabled.")}>
+                  {meeting.in_person ? "Turn off in-person mode" : "Turn on in-person mode"}
+                </Button>
+              </div>
+              <p className="mt-2 text-xs text-mut">In-person mode: {meeting.in_person ? "On — device speakers are disabled." : "Off."}</p>
+            </section>
+          ) : null}
+
           <section>
-            <h3 className="mb-2 text-sm font-semibold text-ink">People ({meeting.participants.length})</h3>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-ink">People ({meeting.participants.length})</h3>
+              <Button size="sm" variant="secondary" onClick={() => exportAttendance(meeting)} disabled={meeting.participants.length === 0}>Export attendance CSV</Button>
+            </div>
             {meeting.participants.length === 0 ? (
               <p className="text-sm text-mut">Nobody has joined yet.</p>
             ) : (
@@ -334,18 +415,16 @@ function MeetingDialog({ meetingId, onClose, onChanged }: { meetingId: string; o
                       </p>
                     </div>
                     <Badge tone={PARTICIPANT_STATE[person.state].tone}>{PARTICIPANT_STATE[person.state].label}</Badge>
-                    {person.role === "guest" && (person.state === "admitted" || person.state === "waiting") ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        loading={busy === person.id}
-                        disabled={busy !== null && busy !== person.id}
-                        onClick={() =>
-                          void run(person.id, () => removeMeetingParticipant(meeting.id, person.id), `${person.display_name} was removed from the meeting.`)
-                        }
-                      >
-                        Remove
-                      </Button>
+                    {person.role === "guest" && person.state === "waiting" ? (
+                      <div className="flex gap-1">
+                        <Button size="sm" loading={busy === `admit:${person.id}`} disabled={busy !== null && busy !== `admit:${person.id}`}
+                          onClick={() => void run(`admit:${person.id}`, () => controlMeetingAsAdmin(meeting.id, "admit", { participantId: person.id }), `${person.display_name} was admitted.`)}>Admit</Button>
+                        <Button size="sm" variant="ghost" loading={busy === `reject:${person.id}`} disabled={busy !== null && busy !== `reject:${person.id}`}
+                          onClick={() => void run(`reject:${person.id}`, () => controlMeetingAsAdmin(meeting.id, "reject", { participantId: person.id }), `${person.display_name}'s request was rejected.`)}>Reject</Button>
+                      </div>
+                    ) : person.role === "guest" && person.state === "admitted" ? (
+                      <Button variant="ghost" size="sm" loading={busy === `remove:${person.id}`} disabled={busy !== null && busy !== `remove:${person.id}`}
+                        onClick={() => void run(`remove:${person.id}`, () => controlMeetingAsAdmin(meeting.id, "remove", { participantId: person.id }), `${person.display_name} was removed from the meeting.`)}>Remove</Button>
                     ) : null}
                   </li>
                 ))}
@@ -370,6 +449,22 @@ function MeetingDialog({ meetingId, onClose, onChanged }: { meetingId: string; o
                     <Badge tone={payment.status === "paid" || payment.status === "consumed" ? "success" : payment.status === "pending" ? "warning" : "danger"}>
                       {payment.status.replace("_", " ")}
                     </Badge>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {meeting.audit.length ? (
+            <section>
+              <h3 className="mb-2 text-sm font-semibold text-ink">Administrative action history</h3>
+              <ul className="divide-y divide-line rounded-2xl border border-line text-sm">
+                {meeting.audit.map((entry, index) => (
+                  <li key={`${entry.created_at}:${entry.action}:${index}`} className="flex flex-wrap items-start gap-2 px-4 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-ink">{entry.action.replace(/^ADMIN_/, "").replace(/_/g, " ").toLowerCase()}</p>
+                      <p className="text-xs text-mut">{entry.actor_email ?? "Venus administrator"} · {formatDateTime(entry.created_at)}</p>
+                    </div>
                   </li>
                 ))}
               </ul>
