@@ -33,8 +33,10 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [googleBusy, setGoogleBusy] = useState(false);\n  const [passkeyBusy, setPasskeyBusy] = useState(false);
-  const googleCheckStartedFor = useRef<string | null>(null);\n  const passkeySignInInProgress = useRef(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const googleCheckStartedFor = useRef<string | null>(null);
+  const passkeySignInInProgress = useRef(false);
   const [resetting, setResetting] = useState(false);
 
   // Google OAuth is accepted only for the existing owner identity. The
@@ -47,7 +49,10 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
       user.identities?.some((identity) => identity.provider === "google") === true;
     if (!hasGoogleIdentity) return;
 
-    // Keep the in-flight guard in a ref. Updating state here caused the effect\n    // to clean up its own async work; Strict Mode could then leave the button\n    // permanently busy after the OAuth callback.\n    googleCheckStartedFor.current = user.id;
+    // Keep the in-flight guard in a ref. Updating state here caused the effect
+    // to clean up its own async work; Strict Mode could then leave the button
+    // permanently busy after the OAuth callback.
+    googleCheckStartedFor.current = user.id;
     const verifyGoogleOwner = async () => {
       setGoogleBusy(true);
       setError(null);
@@ -119,6 +124,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   const continueWithPasskey = async () => {
     if (busy || resetting || googleBusy || passkeyBusy) return;
     setPasskeyBusy(true);
+    passkeySignInInProgress.current = true;
     setError(null);
     setNotice(null);
     try {
@@ -141,12 +147,13 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
     } catch (failure) {
       setError(passkeyFailureMessage(failure, "sign-in"));
     } finally {
+      passkeySignInInProgress.current = false;
       setPasskeyBusy(false);
     }
   };
 
   const sendPasswordReset = async () => {
-    if (busy || resetting || googleBusy) return;
+    if (busy || resetting || googleBusy || passkeyBusy) return;
     if (!email.trim()) {
       setError("Enter the email address for your Venus owner account first.");
       return;
