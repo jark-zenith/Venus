@@ -25,7 +25,6 @@ import {
   useToast,
 } from "@/components/ui";
 import { listServiceRequests, updateServiceRequestStatus, type AdminServiceRequest, type RequestStatus } from "@/lib/admin-api";
-import { useAuth } from "@/lib/auth";
 import { formatDateTime, formatKES, formatPrice, label, quotationStatusLabels, relativeTime, timelineLabels } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { RequirePermission } from "../shared/access";
@@ -56,7 +55,6 @@ export default function ClientWorkPage() {
 }
 
 function ClientWork() {
-  const { access } = useAuth();
   const [filter, setFilter] = useState<Filter>("new");
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
