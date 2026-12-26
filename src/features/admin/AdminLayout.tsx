@@ -137,7 +137,10 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
         throw passkeyError ?? new Error("The passkey did not return a valid Venus session.");
       }
       const { data: accessData, error: accessError } = await client.rpc("my_staff_access");
-      if (accessError) throw accessError;
+      if (accessError) {
+        await client.auth.signOut({ scope: "local" });
+        throw accessError;
+      }
       const access = accessData as { is_owner?: unknown } | null;
       if (access?.is_owner !== true) {
         await client.auth.signOut({ scope: "local" });
@@ -184,7 +187,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
         </div>
         <h1 className="mt-4 text-2xl font-bold tracking-tight text-ink">Sign in to Venus Admin</h1>
         <p className="mt-2 text-[15px] leading-relaxed text-mut">
-          Sign in with your registered Venus admin email and password, or continue with the Google account already linked to the owner identity. Access is still restricted to authorized Venus owners and staff.
+          Sign in with your registered Venus admin email and password, the linked Google account, or your Venus owner passkey. Passkey sign-in is restricted to the owner identity; staff access continues to use authorized staff credentials.
         </p>
         {error ? <Alert tone="danger" className="mt-4">{error}</Alert> : null}
         {notice ? <Alert tone="success" className="mt-4">{notice}</Alert> : null}
