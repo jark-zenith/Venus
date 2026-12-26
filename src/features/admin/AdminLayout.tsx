@@ -10,6 +10,22 @@ import { cn } from "@/lib/utils";
 import { DASHBOARDS, dashboardForPath, dashboardHome, visibleItems, type AccessContext } from "./nav";
 import { GoogleMark, OrDivider } from "@/features/auth/shared";
 
+function passkeyFailureMessage(failure: unknown, action: "sign-in" | "register"): string {
+  const details = failure && typeof failure === "object"
+    ? failure as { code?: unknown; name?: unknown; message?: unknown }
+    : {};
+  const code = String(details.code ?? "");
+  if (code === "passkey_disabled") return "Passkey authentication is not enabled for Venus yet. Use your admin email and password or Google for now.";
+  if (code === "webauthn_credential_not_found") return "No passkey was found for the Venus owner account. Sign in with Google or your password, then add a passkey from the admin dashboard.";
+  if (code === "webauthn_credential_exists") return "This passkey is already registered to the Venus account.";
+  if (details.name === "NotAllowedError" || code === "ERROR_CEREMONY_ABORTED") return "The passkey prompt was cancelled or timed out. Try again, or use your password or Google.";
+  if (failure instanceof Error && failure.message.includes("not linked to the Venus owner")) return failure.message;
+  if (failure instanceof Error && failure.message.includes("Passkeys require")) return failure.message;
+  return action === "register"
+    ? "Venus could not register this passkey. Check that your browser supports passkeys and try again."
+    : "Venus could not verify that passkey. Try again or use your password or Google.";
+}
+
 function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Promise<void> }) {
   const { user } = useAuth();
   const [email, setEmail] = useState("");
@@ -17,7 +33,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);\n  const [passkeyBusy, setPasskeyBusy] = useState(false);
   const googleCheckStartedFor = useRef<string | null>(null);
   const [resetting, setResetting] = useState(false);
 
@@ -56,7 +72,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || resetting || googleBusy) return;
+    if (busy || resetting || googleBusy || passkeyBusy) return;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -97,6 +113,35 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
     } catch {
       setError("Google sign-in could not be started. Check your connection and try again, or use your email and password.");
       setGoogleBusy(false);
+    }
+  };
+
+  const continueWithPasskey = async () => {
+    if (busy || resetting || googleBusy || passkeyBusy) return;
+    setPasskeyBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      if (!window.isSecureContext || typeof window.PublicKeyCredential === "undefined") {
+        throw new Error("Passkeys require a supported browser on a secure HTTPS page.");
+      }
+      const client = await getSupabase();
+      const { data, error: passkeyError } = await client.auth.signInWithPasskey();
+      if (passkeyError || !data.user || !data.session) {
+        throw passkeyError ?? new Error("The passkey did not return a valid Venus session.");
+      }
+      const { data: accessData, error: accessError } = await client.rpc("my_staff_access");
+      if (accessError) throw accessError;
+      const access = accessData as { is_owner?: unknown } | null;
+      if (access?.is_owner !== true) {
+        await client.auth.signOut({ scope: "local" });
+        throw new Error("This passkey is not linked to the Venus owner account. Use the registered owner account.");
+      }
+      await onVerified(data.user.id);
+    } catch (failure) {
+      setError(passkeyFailureMessage(failure, "sign-in"));
+    } finally {
+      setPasskeyBusy(false);
     }
   };
 
@@ -168,10 +213,10 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
               />
             )}
           </Field>
-          <Button type="submit" size="lg" loading={busy} disabled={!email.trim() || !password || resetting || googleBusy}>
+          <Button type="submit" size="lg" loading={busy} disabled={!email.trim() || !password || resetting || googleBusy || passkeyBusy}>
             Verify and open admin
           </Button>
-          <Button type="button" variant="ghost" size="sm" loading={resetting} disabled={!email.trim() || busy || googleBusy} onClick={() => void sendPasswordReset()}>
+          <Button type="button" variant="ghost" size="sm" loading={resetting} disabled={!email.trim() || busy || googleBusy || passkeyBusy} onClick={() => void sendPasswordReset()}>
             Forgot password? Send a reset link
           </Button>
         </form>
@@ -185,6 +230,43 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
           Back to Venus
         </ButtonLink>
       </Card>
+    </div>
+  );
+}
+
+function OwnerPasskeyManager() {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const registerPasskey = async () => {
+    if (busy) return;
+    setBusy(true);
+    setMessage(null);
+    setError(null);
+    try {
+      if (!window.isSecureContext || typeof window.PublicKeyCredential === "undefined") {
+        throw new Error("Passkeys require a supported browser on a secure HTTPS page.");
+      }
+      const client = await getSupabase();
+      const { error: registrationError } = await client.auth.registerPasskey();
+      if (registrationError) throw registrationError;
+      setMessage("Passkey added. You can use it the next time you sign in to Venus Admin.");
+    } catch (failure) {
+      setError(passkeyFailureMessage(failure, "register"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-2">
+      <Button variant="secondary" size="sm" className="w-full" loading={busy} onClick={() => void registerPasskey()}>
+        Add a passkey
+      </Button>
+      <p className="px-2 text-xs leading-relaxed text-mut">Register this device or a synced password manager for faster admin sign-in.</p>
+      {message ? <p role="status" aria-live="polite" className="px-2 text-xs text-ok">{message}</p> : null}
+      {error ? <Alert tone="danger">{error}</Alert> : null}
     </div>
   );
 }
