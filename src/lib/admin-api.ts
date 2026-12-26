@@ -844,6 +844,8 @@ export interface AdminMeetingDetail {
   ends_at: string | null;
   ended_at: string | null;
   host_email: string | null;
+  in_person: boolean;
+  audit: AdminMeetingAuditEntry[];
   chat_messages: number;
   participants: AdminMeetingParticipant[];
   files: Array<{ id: string; file_name: string; mime_type: string; size_bytes: number; uploaded_by: string | null; created_at: string }>;
@@ -860,6 +862,13 @@ export interface AdminMeetingDetail {
   }>;
 }
 
+export interface AdminMeetingAuditEntry {
+  action: string;
+  actor_email: string | null;
+  created_at: string;
+  meta: Record<string, unknown>;
+}
+
 export async function listMeetings(options: { status?: MeetingStatus | "all"; search?: string; limit?: number } = {}): Promise<AdminMeeting[]> {
   const data = await adminRpc<AdminMeeting[] | null>("admin_host_meetings", {
     p_status: options.status && options.status !== "all" ? options.status : null,
@@ -869,8 +878,12 @@ export async function listMeetings(options: { status?: MeetingStatus | "all"; se
   return data ?? [];
 }
 
-export function getMeetingDetail(id: string): Promise<AdminMeetingDetail> {
-  return adminObjectRpc<AdminMeetingDetail>("admin_host_meeting_detail", { p_meeting_id: id });
+export async function getMeetingDetail(id: string): Promise<AdminMeetingDetail> {
+  const [detail, controls] = await Promise.all([
+    adminObjectRpc<Omit<AdminMeetingDetail, "in_person" | "audit">>("admin_host_meeting_detail", { p_meeting_id: id }),
+    adminObjectRpc<{ in_person: boolean; audit: AdminMeetingAuditEntry[] }>("admin_host_meeting_controls", { p_meeting_id: id, p_limit: 40 }),
+  ]);
+  return { ...detail, in_person: Boolean(controls.in_person), audit: Array.isArray(controls.audit) ? controls.audit : [] };
 }
 
 /** Moderation runs in the host-meeting Edge Function so connected attendees are told in real time. */
@@ -897,4 +910,18 @@ export function endMeetingAsAdmin(meetingId: string): Promise<Record<string, unk
 
 export function removeMeetingParticipant(meetingId: string, participantId: string): Promise<Record<string, unknown>> {
   return meetingAdminAction({ action: "admin-remove", meetingId, participantId });
+}
+
+export type AdminMeetingControl = "admit" | "reject" | "remove" | "admitAll" | "muteAll" | "lowerHands" | "inPerson";
+
+export function startMeetingAsAdmin(meetingId: string): Promise<Record<string, unknown>> {
+  return meetingAdminAction({ action: "admin-start", meetingId });
+}
+
+export function controlMeetingAsAdmin(
+  meetingId: string,
+  kind: AdminMeetingControl,
+  options: { participantId?: string; on?: boolean } = {},
+): Promise<Record<string, unknown>> {
+  return meetingAdminAction({ action: "admin-control", meetingId, kind, ...options });
 }

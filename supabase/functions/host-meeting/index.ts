@@ -327,7 +327,7 @@ Deno.serve(async (req) => {
 
     // Venus admin moderation: owners, or staff granted "meetings.manage".
     // The caller does not need to be in the meeting. Every action is audited.
-    if (action === "admin-end" || action === "admin-remove") {
+    if (["admin-end", "admin-remove", "admin-start", "admin-control"].includes(action)) {
       if (!hasAal2(req)) {
         return response({ error: "Complete multi-factor authentication before administrative meeting actions." }, 403);
       }
@@ -343,8 +343,95 @@ Deno.serve(async (req) => {
       if (!target) return response({ error: "Meeting not found." }, 404);
       const audit = async (auditAction: string, meta: Json) => {
         const { error } = await admin.from("audit_log").insert({ actor_id: userId, action: auditAction, entity: "host_meetings", entity_id: target.id, meta });
-        if (error) console.error("[host-meeting] audit", error);
+        if (error) throw error;
       };
+
+      if (action === "admin-start") {
+        if (target.status === "active") return response({ ok: true, alreadyStarted: true });
+        if (target.status !== "scheduled") return response({ error: "Only a scheduled meeting can be started." }, 409);
+        const startedAt = new Date().toISOString();
+        const endsAt = target.billing_plan === "prepaid" && target.billing_hours
+          ? new Date(Date.now() + target.billing_hours * 3600000).toISOString()
+          : null;
+        const { error: startError } = await admin.from("host_meetings").update({
+          status: "active", started_at: startedAt, ends_at: endsAt, updated_at: startedAt,
+        }).eq("id", target.id).eq("status", "scheduled");
+        if (startError) throw startError;
+        if (target.entry === "together") {
+          const { data: waiting, error: waitingError } = await admin.from("host_meeting_participants")
+            .select("id").eq("meeting_id", target.id).eq("state", "waiting");
+          if (waitingError) throw waitingError;
+          const { error: admitError } = await admin.from("host_meeting_participants")
+            .update({ state: "admitted", left_at: null }).eq("meeting_id", target.id).eq("state", "waiting");
+          if (admitError) throw admitError;
+          for (const person of waiting ?? []) await broadcast(target.id, "admitted", { participantId: person.id });
+        }
+        await broadcast(target.id, "started", { startedAt, endsAt });
+        await audit("ADMIN_START_MEETING", { code: target.code, started_at: startedAt, ends_at: endsAt });
+        return response({ ok: true, startedAt, endsAt });
+      }
+
+      if (action === "admin-control") {
+        if (target.status === "ended" || target.status === "expired") return response({ error: "This meeting has ended." }, 410);
+        const kind = clean(body.kind, 32);
+        const supported = ["admit", "reject", "remove", "admitAll", "muteAll", "lowerHands", "inPerson"];
+        if (!supported.includes(kind)) return response({ error: "Unknown meeting control." }, 400);
+        if ((kind === "muteAll" || kind === "lowerHands") && target.status !== "active") {
+          return response({ error: "Live moderation controls are available only while the meeting is active." }, 409);
+        }
+        if (kind === "inPerson") {
+          if (typeof body.on !== "boolean") return response({ error: "Choose whether in-person mode should be on or off." }, 400);
+          const { error: modeError } = await admin.from("host_meetings")
+            .update({ in_person: body.on, updated_at: new Date().toISOString() }).eq("id", target.id);
+          if (modeError) throw modeError;
+          await broadcast(target.id, "inPerson", { on: body.on, by: "a Venus administrator" });
+          await audit("ADMIN_SET_IN_PERSON_MODE", { code: target.code, on: body.on });
+          return response({ ok: true, inPerson: body.on });
+        }
+        if (kind === "muteAll" || kind === "lowerHands") {
+          await broadcast(target.id, kind, {});
+          await audit(kind === "muteAll" ? "ADMIN_MUTE_ALL_PARTICIPANTS" : "ADMIN_LOWER_ALL_HANDS", { code: target.code });
+          return response({ ok: true });
+        }
+        if (kind === "admitAll") {
+          const { data: waiting, error: lookupError } = await admin.from("host_meeting_participants")
+            .select("id").eq("meeting_id", target.id).eq("state", "waiting");
+          if (lookupError) throw lookupError;
+          const { error: admitError } = await admin.from("host_meeting_participants")
+            .update({ state: "admitted", left_at: null }).eq("meeting_id", target.id).eq("state", "waiting");
+          if (admitError) throw admitError;
+          for (const person of waiting ?? []) await broadcast(target.id, "admitted", { participantId: person.id });
+          await audit("ADMIN_ADMIT_ALL_PARTICIPANTS", { code: target.code, count: waiting?.length ?? 0 });
+          return response({ ok: true, admitted: waiting?.length ?? 0 });
+        }
+        const participantId = clean(body.participantId, 64);
+        if (!uuid.test(participantId)) return response({ error: "Choose a participant first." }, 400);
+        const { data: person, error: personError } = await admin.from("host_meeting_participants").select("*")
+          .eq("id", participantId).eq("meeting_id", target.id).maybeSingle();
+        if (personError) throw personError;
+        if (!person) return response({ error: "Participant not found." }, 404);
+        if (person.role === "host") return response({ error: "The host cannot be moderated from this control." }, 400);
+        if (person.state === "removed" || person.state === "left") return response({ ok: true, alreadyGone: true });
+        if ((kind === "admit" || kind === "reject") && person.state !== "waiting") {
+          return response({ error: "Only a participant waiting in the lobby can be admitted or rejected." }, 409);
+        }
+        const nextState = kind === "admit" ? "admitted" : "removed";
+        if (nextState === "removed") {
+          await broadcast(target.id, kind === "reject" ? "rejected" : "removed", {
+            participantId: person.id,
+            message: kind === "reject" ? "A Venus administrator declined your request." : "A Venus administrator removed you from this meeting.",
+          });
+        }
+        const { error: updateError } = await admin.from("host_meeting_participants").update({
+          state: nextState, left_at: nextState === "removed" ? new Date().toISOString() : null,
+        }).eq("id", person.id);
+        if (updateError) throw updateError;
+        if (nextState === "admitted") await broadcast(target.id, "admitted", { participantId: person.id });
+        const auditAction = kind === "admit" ? "ADMIN_ADMIT_MEETING_PARTICIPANT"
+          : kind === "reject" ? "ADMIN_REJECT_MEETING_PARTICIPANT" : "ADMIN_REMOVE_MEETING_PARTICIPANT";
+        await audit(auditAction, { code: target.code, participant_id: person.id, display_name: person.display_name });
+        return response({ ok: true });
+      }
 
       if (action === "admin-end") {
         if (target.status === "ended" || target.status === "expired") return response({ ok: true, alreadyClosed: true });
