@@ -1,8 +1,6 @@
 import CommercePage from "./CommercePage";
 
-export function QuotePaymentsPage() {
-  return <CommercePage initialTab="milestones" />;
-}
+export { default as QuotePaymentsPage } from "./QuotePaymentsPage";
 
 export function MovieOrdersPage() {
   return <CommercePage initialTab="movie" />;
