@@ -100,7 +100,7 @@ export default function QuotePaymentsPage() {
       const { data, error } = await client.functions.invoke("service-quote-create-link", { body: { installment_id: installment.id } });
       if (error) throw error;
       if (data?.status === "paid") { toast("Paystack payment was verified and recorded.", "success"); await state.reload(); return; }
-      if (data?.status === "pending" || data?.status === "review_required") { toast(data.message || "This payment needs attention.", "warning"); await state.reload(); return; }
+      if (data?.status === "pending" || data?.status === "review_required") { toast(data.message || "This payment needs attention.", "error"); await state.reload(); return; }
       if (!data?.checkout_url) throw new Error(data?.error || "The secure payment link could not be created.");
       setLinks((current) => ({ ...current, [installment.id]: { url: data.checkout_url, expiresAt: data.expires_at } }));
       toast("Secure payment link created.", "success");
@@ -122,7 +122,7 @@ export default function QuotePaymentsPage() {
         {failure ? <Alert tone="danger">{failure}</Alert> : null}
         {state.error ? <ErrorState error={state.error} onRetry={state.reload} /> : null}
         {state.loading && !data ? <LoadingBlock label="Loading accepted quote requests and payment schedules" /> : null}
-        {data && data.requests.length === 0 ? <EmptyState title="No accepted quote requests" description="Mark a quote request as won after the client accepts the written quotation. It will appear here for payment schedule creation." /> : null}
+        {data && data.requests.length === 0 ? <EmptyState title="No accepted quote requests">Mark a quote request as won after the client accepts the written quotation. It will appear here for payment schedule creation.</EmptyState> : null}
         {data?.requests.map((request) => {
           const quote = quoteByRequest.get(request.id);
           const installments = [...(quote?.service_quote_installments ?? [])].sort((a, b) => ["deposit", "completion", "handover"].indexOf(a.stage) - ["deposit", "completion", "handover"].indexOf(b.stage));
@@ -170,7 +170,7 @@ export default function QuotePaymentsPage() {
                               {link ? (
                                 <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
                                   <Input readOnly value={link.url} aria-label="Secure payment link" />
-                                  <Button type="button" variant="secondary" onClick={() => { void navigator.clipboard.writeText(link.url).then(() => toast("Payment link copied.", "success")).catch(() => toast("Select and copy the payment link.", "warning")); }}>Copy link</Button>
+                                  <Button type="button" variant="secondary" onClick={() => { void navigator.clipboard.writeText(link.url).then(() => toast("Payment link copied.", "success")).catch(() => toast("Select and copy the payment link.", "error")); }}>Copy link</Button>
                                   <p className="text-xs text-mut sm:col-span-2">Link expires {formatDateTime(link.expiresAt)}. Generating a new link invalidates the previous one.</p>
                                 </div>
                               ) : installment.authorization_url && installment.status === "pending" ? <a className="mt-2 inline-block text-sm underline" href={installment.authorization_url} target="_blank" rel="noopener noreferrer">Open Paystack checkout</a> : null}
@@ -194,3 +194,4 @@ export default function QuotePaymentsPage() {
     </RequirePermission>
   );
 }
+
