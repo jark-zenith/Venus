@@ -56,7 +56,6 @@ export const pages: Record<string, LazyExoticComponent<ComponentType>> = {
   "/admin/saas/settings": lazy(() => import("@/features/admin/saas/SettingsPage")),
   "/admin/saas/catalogue": lazy(() => import("@/features/admin/saas/CataloguePage")),
   "/admin/saas/products": lazy(() => import("@/features/admin/saas/ProductsPage")),
-  "/admin/saas/clients": lazy(() => import("@/features/admin/saas/OperationsPages")),
   "/admin/saas/commerce": lazy(() => import("@/features/admin/saas/CommercePage")),
   "/admin/saas/meetings": lazy(() => import("@/features/admin/saas/MeetingsPage")),
 
@@ -85,3 +84,4 @@ export const pages: Record<string, LazyExoticComponent<ComponentType>> = {
   "/admin/pm/calendar": lazy(() => import("@/features/admin/pm/CalendarPage")),
   "/admin/pm/reports": lazy(() => import("@/features/admin/pm/ReportsPage")),
 };
+
