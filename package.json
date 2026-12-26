@@ -23,6 +23,7 @@
     "react-dom": "19.2.0",
     "tailwind-merge": "3.7.3",
     "three": "0.187.0",
+    "use-webmcp-tool": "0.1.0",
     "ws": "8.23.3"
   },
   "devDependencies": {
@@ -37,6 +38,10 @@
     "jsdom": "27.2.0",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3",
-    "vite": "7.3.8"
+    "vite": "7.3.8",
+    "webmcp-types": "0.2.1"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
   }
 }

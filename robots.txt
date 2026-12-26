@@ -1,7 +1,82 @@
+# Public service pages are crawlable for search and AI recommendations.
 User-agent: *
-Disallow: /admin/
-Disallow: /account.html
-Disallow: /verify.html
+Disallow: /admin
+Disallow: /account
+Disallow: /verify
+Disallow: /workspace
+Disallow: /checkout
+Disallow: /cart
+Disallow: /host-meeting/new
+Disallow: /host-meeting/join
+Disallow: /host-meeting/meeting
 Allow: /
 
-Sitemap: https://[your-domain]/sitemap.xml
+# AI search and user-requested retrieval crawlers.
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /account
+Disallow: /verify
+Disallow: /workspace
+Disallow: /checkout
+Disallow: /cart
+Disallow: /host-meeting/new
+Disallow: /host-meeting/join
+Disallow: /host-meeting/meeting
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+Disallow: /account
+Disallow: /verify
+Disallow: /workspace
+Disallow: /checkout
+Disallow: /cart
+Disallow: /host-meeting/new
+Disallow: /host-meeting/join
+Disallow: /host-meeting/meeting
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /account
+Disallow: /verify
+Disallow: /workspace
+Disallow: /checkout
+Disallow: /cart
+Disallow: /host-meeting/new
+Disallow: /host-meeting/join
+Disallow: /host-meeting/meeting
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /account
+Disallow: /verify
+Disallow: /workspace
+Disallow: /checkout
+Disallow: /cart
+Disallow: /host-meeting/new
+Disallow: /host-meeting/join
+Disallow: /host-meeting/meeting
+
+# Training/data-collection crawlers are not granted a site-wide crawl allowance.
+User-agent: GPTBot
+Disallow: /
+
+User-agent: ClaudeBot
+Disallow: /
+
+User-agent: anthropic-ai
+Disallow: /
+
+User-agent: Google-Extended
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
+
+Sitemap: https://venuswork.co.ke/sitemap.xml

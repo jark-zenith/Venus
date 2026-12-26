@@ -7,7 +7,7 @@
 
 **Supabase**
 - [ ] Authentication → enable leaked-password protection, set min password length 8+, email confirmation on, CAPTCHA.
-- [ ] Add `admin_users` row for yourself; require a strong password and enable MFA on that account.
+- [ ] Add `admin_users` row for yourself; require a strong password and keep owner sign-in limited to email/password, linked Google or passkey; non-owner staff permissions remain AAL2-gated.
 - [ ] Turn on Point-in-Time Recovery or daily backups; note your region for the Privacy Policy.
 - [ ] Custom SMTP (so auth emails come from your domain, not the default rate-limited sender).
 - [ ] Run Security and Performance advisors until clean.
