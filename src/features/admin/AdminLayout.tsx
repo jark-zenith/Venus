@@ -146,6 +146,9 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
         await client.auth.signOut({ scope: "local" });
         throw new Error("This passkey is not linked to the Venus owner account. Use the registered owner account.");
       }
+      // The owner RPC check above is authoritative; do not also run the
+      // Google OAuth callback verifier for this passkey-created session.
+      googleCheckStartedFor.current = data.user.id;
       await onVerified(data.user.id);
     } catch (failure) {
       setError(passkeyFailureMessage(failure, "sign-in"));
