@@ -36,7 +36,7 @@ Paystack remains a separate provider. Its existing checkout and verification pat
 
 ## Meeting currency conversion
 
-The meeting rate remains **USD 5 per hour**. M-Pesa requires KES, so Venus fetches the latest published USD/KES reference rate when the payment is initiated, rounds the KES amount up to a whole shilling, and stores the FX rate and rate date with the payment intent. A missing or invalid rate blocks the payment request; the system does not guess or silently use a stale hard-coded rate.
+The meeting rate remains **USD 5 per hour**. M-Pesa requires KES, so Venus fetches the latest published USD/KES reference rate from Frankfurter v2 (`/v2/rates?base=USD&quotes=KES`) when the payment is initiated, rounds the KES amount up to a whole shilling, and stores the FX rate and rate date with the payment intent. A missing or invalid rate blocks the payment request; the system does not guess or silently use a stale hard-coded rate.
 
 ## Payment lifecycle and safeguards
 
