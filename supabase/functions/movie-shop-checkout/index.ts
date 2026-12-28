@@ -41,15 +41,32 @@ Deno.serve(async (req) => {
     .gte("created_at", since).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (existingError) return json(req, { error: "could_not_check_existing_order" }, 500);
   if (existing) {
-    const { data: oldAttempt } = await admin.from("movie_shop_payment_attempts")
-      .select("status,checkout_request_id,phone_last4").eq("order_id", existing.id).eq("reference", existing.payment_reference).maybeSingle();
-    if (oldAttempt?.status === "pending" && oldAttempt.checkout_request_id) {
+    const { data: oldAttempt, error: oldAttemptError } = await admin.from("movie_shop_payment_attempts")
+      .select("status,checkout_request_id,phone_last4,paid_at,receipt_number").eq("order_id", existing.id).eq("reference", existing.payment_reference).maybeSingle();
+    if (oldAttemptError) return json(req, { error: "could_not_check_existing_payment" }, 500);
+    if (!oldAttempt) return json(req, { error: "legacy_payment_requires_review", message: "Your previous order needs manual reconciliation before another payment can start." }, 409);
+    if (oldAttempt.status === "paid") {
+      const paidAt = oldAttempt.paid_at ?? new Date().toISOString();
+      const { error: reconcileError } = await admin.from("movie_shop_orders").update({
+        status: "paid", paid_at: paidAt, fulfillment_status: "awaiting_delivery",
+      }).eq("id", existing.id).eq("status", "pending").eq("test_mode", false);
+      if (reconcileError) return json(req, { error: "could_not_reconcile_paid_order" }, 500);
+      return json(req, { status: "paid", order_id: existing.id, reference: existing.payment_reference,
+        amount_kes: amountKes, receipt_number: oldAttempt.receipt_number,
+        message: "M-Pesa payment was already confirmed. Your order is queued for email delivery." });
+    }
+    if (oldAttempt.status === "review_required") return json(req, { error: "payment_review_required", message: "Your previous payment needs manual review. Contact Venus before trying again." }, 409);
+    if (oldAttempt.status === "pending" && oldAttempt.checkout_request_id) {
       return json(req, { status: "pending", order_id: existing.id, reference: existing.payment_reference,
         amount_kes: amountKes, phone_last4: oldAttempt.phone_last4,
         message: "An M-Pesa prompt is already active for this order. Complete it or check its status before trying again." }, 202);
     }
-    if (oldAttempt?.status === "pending") return json(req, { error: "checkout_initializing", message: "Your previous M-Pesa request is still being prepared. Retry shortly." }, 409);
-    await admin.from("movie_shop_orders").update({ status: "failed" }).eq("id", existing.id).eq("status", "pending");
+    if (oldAttempt.status === "pending") return json(req, { error: "checkout_initializing", message: "Your previous M-Pesa request is still being prepared. Retry shortly." }, 409);
+    if (oldAttempt.status !== "failed" && oldAttempt.status !== "abandoned") {
+      return json(req, { error: "payment_review_required", message: "Your previous payment needs manual review. Contact Venus before trying again." }, 409);
+    }
+    const { error: failOrderError } = await admin.from("movie_shop_orders").update({ status: "failed" }).eq("id", existing.id).eq("status", "pending");
+    if (failOrderError) return json(req, { error: "could_not_close_previous_order" }, 500);
   }
 
   const reference = "VENUSM-" + crypto.randomUUID().replace(/-/g, "");

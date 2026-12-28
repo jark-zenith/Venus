@@ -18,12 +18,22 @@ Deno.serve(async (req) => {
   if (orderError) return json(req, { error: "could_not_load_order" }, 500);
   if (!order) return json(req, { error: "order_not_found" }, 404);
   const { data: attempt, error: attemptError } = await admin.from("shop_payment_attempts")
-    .select("status,receipt_number,phone_last4").eq("order_id", order.id).eq("reference", reference).maybeSingle();
+    .select("status,receipt_number,phone_last4,paid_at").eq("order_id", order.id).eq("reference", reference).maybeSingle();
   if (attemptError || !attempt) return json(req, { error: "payment_attempt_not_found" }, 404);
+  let orderStatus = order.status;
+  let paidAt = order.paid_at;
+  if (attempt.status === "paid" && order.status === "pending") {
+    paidAt = attempt.paid_at ?? new Date().toISOString();
+    const { error: reconcileError } = await admin.from("shop_orders").update({
+      status: "paid", paid_at: paidAt, fulfillment_status: "pending_stock_confirmation", updated_at: paidAt,
+    }).eq("id", order.id).eq("status", "pending");
+    if (reconcileError) return json(req, { error: "could_not_reconcile_paid_order" }, 500);
+    orderStatus = "paid";
+  }
   const details = { amount_kes: order.amount_kes, product_title: order.product_title, quantity: order.quantity,
-    fulfillment_status: order.fulfillment_status, created_at: order.created_at, paid_at: order.paid_at,
+    fulfillment_status: order.fulfillment_status, created_at: order.created_at, paid_at: paidAt,
     receipt_number: attempt.receipt_number, phone_last4: attempt.phone_last4 };
-  if (order.status === "paid" && attempt.status === "paid") return json(req, {
+  if (orderStatus === "paid" && attempt.status === "paid") return json(req, {
     status: "paid", ...details, message: "M-Pesa payment confirmed. Venus will confirm stock and contact you about delivery.",
   });
   if (order.status === "review_required" || attempt.status === "review_required") return json(req, {
