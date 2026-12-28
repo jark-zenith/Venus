@@ -8,7 +8,7 @@ import { IconCart, IconMenu, IconUser, IconX } from "../ui/icons";
 import { Container } from "../ui/layout";
 import { Logo } from "./Logo";
 
-const PRIMARY_LINKS: ReadonlyArray<{ to: string; label: string }> = [
+const PRIMARY_LINKS: ReadonlyArray<{ to: string; label: string; disabled?: boolean }> = [
   { to: "/services", label: "Services" },
   { to: "/services/compare", label: "Compare packages" },
   { to: "/shop", label: "Shop" },
@@ -16,6 +16,7 @@ const PRIMARY_LINKS: ReadonlyArray<{ to: string; label: string }> = [
   { to: "/pages/about", label: "About" },
   { to: "/pages/contact", label: "Contact" },
   { to: "/host-meeting", label: "Host meeting" },
+  { to: "/venus-city", label: "Venus City", disabled: true },
 ];
 
 export function SiteHeader() {
@@ -44,7 +45,14 @@ export function SiteHeader() {
         <nav aria-label="Main navigation" className="ml-4 hidden items-center gap-1 lg:flex">
           {PRIMARY_LINKS.map((link) => {
             const isMeeting = link.to === "/host-meeting";
-            const active = pathname === link.to || (isMeeting && pathname.startsWith("/host-meeting/"));
+            const active = !link.disabled && (pathname === link.to || (isMeeting && pathname.startsWith("/host-meeting/")));
+            if (link.disabled) {
+              return (
+                <span key={link.to} aria-disabled="true" title="Coming soon" className="cursor-not-allowed rounded-full px-3 py-2 text-sm font-semibold text-mut/70">
+                  {link.label}
+                </span>
+              );
+            }
             return (
               <Link
                 key={link.to}
@@ -107,7 +115,11 @@ export function SiteHeader() {
       {open ? (
         <nav id="venus-mobile-nav" aria-label="Mobile navigation" className="border-t border-line bg-bg lg:hidden">
           <Container className="grid gap-1 py-3">
-            {PRIMARY_LINKS.map((link) => (
+            {PRIMARY_LINKS.map((link) => link.disabled ? (
+              <span key={link.to} aria-disabled="true" title="Coming soon" className="cursor-not-allowed rounded-xl px-3 py-3 text-[15px] font-semibold text-mut/70">
+                {link.label}
+              </span>
+            ) : (
               <Link key={link.to} to={link.to} className={cn("rounded-xl px-3 py-3 text-[15px] font-semibold transition-colors", link.to === "/host-meeting" ? "bg-[#1f6fff] font-bold text-white hover:bg-[#1758d6]" : "text-ink hover:bg-card")}>
                 {link.label}
               </Link>

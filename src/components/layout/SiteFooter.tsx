@@ -72,7 +72,15 @@ export function SiteFooter() {
             </section>
           ))}
         </div>
-        <p className="mt-10 border-t border-line pt-6 text-xs text-mut">
+        <div className="mt-10 flex flex-wrap items-center gap-5 border-t border-line pt-6" aria-label="Social media">
+          <a href="https://www.tiktok.com/@teravex.ai" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-mut transition-colors hover:text-ink">
+            TikTok
+          </a>
+          <a href="https://studio.youtube.com/channel/UCWXUGP_lL96vNT7MYmG-OjA" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-mut transition-colors hover:text-ink">
+            YouTube
+          </a>
+        </div>
+        <p className="mt-6 border-t border-line pt-6 text-xs text-mut">
           © 2026 Venus Digital Solutions · Operated by an individual sole proprietor
         </p>
       </Container>
