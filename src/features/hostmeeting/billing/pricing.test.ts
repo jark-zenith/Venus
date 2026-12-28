@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { billedMinutes, costForMinutes, formatElapsed, formatUsd, prepaidAmount, spendLine, USD_PER_HOUR } from "./pricing.ts";
+import { billedMinutes, costForMinutes, formatDurationMinutes, formatElapsed, formatUsd, prepaidAmount, prepaidMinutesAmount, spendLine, USD_PER_HOUR } from "./pricing.ts";
 
 describe("pricing", () => {
   it("charges $5 an hour", () => {
@@ -11,6 +11,14 @@ describe("pricing", () => {
     assert.equal(costForMinutes(30), 2.5);
     assert.equal(costForMinutes(1), 0.08);
     assert.equal(costForMinutes(-4), 0);
+    assert.equal(prepaidMinutesAmount(1), 0.08);
+    assert.equal(prepaidMinutesAmount(30), 2.5);
+    assert.equal(prepaidMinutesAmount(60), 5);
+    assert.equal(prepaidMinutesAmount(480), 40);
+    assert.equal(formatDurationMinutes(1), "1 minute");
+    assert.equal(formatDurationMinutes(30), "30 minutes");
+    assert.equal(formatDurationMinutes(60), "1 hour");
+    assert.equal(formatDurationMinutes(90), "90 minutes");
   });
 
   it("bills pay-as-you-go per started minute", () => {

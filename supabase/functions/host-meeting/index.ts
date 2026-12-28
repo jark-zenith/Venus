@@ -12,6 +12,7 @@ const PAYSTACK_SECRET = (() => {
 const APP_URL = (Deno.env.get("VENUS_PUBLIC_URL") ?? "https://venus-work.onrender.com").replace(/\/$/, "");
 const USD_PER_HOUR = 5;
 const MAX_PREPAID_HOURS = 8;
+const MAX_PREPAID_MINUTES = MAX_PREPAID_HOURS * 60;
 const MPESA_BUY_GOODS_TYPE = "CustomerBuyGoodsOnline";
 const CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz";
 const cors = {
@@ -58,7 +59,9 @@ function publicMeeting(m: any) {
     entry: m.entry, inPerson: m.in_person, createdAt: new Date(m.created_at).getTime(),
     startedAt: m.started_at ? new Date(m.started_at).getTime() : null,
     endedAt: m.ended_at ? new Date(m.ended_at).getTime() : null,
-    billing: { plan: m.billing_plan, hours: m.billing_hours, amountUsd: Number(m.billing_amount_minor ?? 0) / 100,
+    billing: { plan: m.billing_plan, hours: m.billing_hours,
+      minutes: m.billing_hours == null ? null : Math.round(Number(m.billing_hours) * 60),
+      amountUsd: Number(m.billing_amount_minor ?? 0) / 100,
       endsAt: m.ends_at ? new Date(m.ends_at).getTime() : null },
   };
 }
@@ -336,11 +339,17 @@ Deno.serve(async (req) => {
 
     if (action === "payment-intent") {
       const plan = body.plan === "metered" ? "metered" : body.plan === "prepaid" ? "prepaid" : "";
-      const hours = plan === "prepaid" ? Number(body.hours) : null;
+      const requestedMinutes = Number(body.minutes);
+      const legacyHours = Number(body.hours);
+      const minutes = plan === "prepaid"
+        ? Number.isInteger(requestedMinutes) ? requestedMinutes
+          : Number.isInteger(legacyHours) ? legacyHours * 60 : null
+        : null;
+      const hours = minutes === null ? null : Number((minutes / 60).toFixed(6));
       const email = clean(body.email, 254).toLowerCase();
       const provider = plan === "metered" ? "paystack" : body.provider === "mpesa" ? "mpesa" : "paystack";
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return response({ error: "Enter a valid billing email." }, 400);
-      if (!plan || (plan === "prepaid" && (!Number.isInteger(hours) || hours! < 1 || hours! > MAX_PREPAID_HOURS))) return response({ error: "Choose a valid meeting plan." }, 400);
+      if (!plan || (plan === "prepaid" && (!Number.isInteger(minutes) || minutes! < 1 || minutes! > MAX_PREPAID_MINUTES))) return response({ error: "Choose a valid meeting duration between 1 and 480 minutes." }, 400);
       if (plan === "metered") {
         const paystackEnabled = await providerIsEnabled("paystack");
         const mpesaEnabled = await providerIsEnabled("mpesa");
@@ -352,7 +361,7 @@ Deno.serve(async (req) => {
       }
       const phone = provider === "mpesa" ? String(body.phone ?? "") : "";
       if (provider === "mpesa" && !normalizeMsisdn(phone)) return response({ error: "Enter a valid Kenyan M-Pesa number." }, 400);
-      const amountMinor = plan === "prepaid" ? hours! * USD_PER_HOUR * 100 : 0;
+      const amountMinor = plan === "prepaid" ? Math.round(minutes! * USD_PER_HOUR * 100 / 60) : 0;
       const returnUrl = safeReturnUrl(body.returnUrl, plan);
       const reference = "VENUSHM-" + base64url(randomBytes(24));
       const { data: intent, error } = await admin.from("host_meeting_payment_intents").insert({
@@ -360,15 +369,15 @@ Deno.serve(async (req) => {
         currency: "USD", provider, reference, return_url: returnUrl, status: "pending",
       }).select("*").single();
       if (error) throw error;
-      if (plan === "metered") return response({ intentId: intent.id, plan, hours: null, amountUsd: 0, status: "requires_payment", provider, reference });
+      if (plan === "metered") return response({ intentId: intent.id, plan, hours: null, minutes: null, amountUsd: 0, status: "requires_payment", provider, reference });
       try {
         if (provider === "mpesa") {
           const converted = await startMeetingMpesa(intent, phone);
-          return response({ intentId: intent.id, plan, hours, amountUsd: amountMinor / 100, amountKes: converted.amountKes, fxRate: converted.fxRate, fxDate: converted.fxDate, status: "requires_payment", provider, reference, message: "M-Pesa prompt sent. Enter your PIN on your phone; Venus will confirm the payment automatically." });
+          return response({ intentId: intent.id, plan, hours, minutes, amountUsd: amountMinor / 100, amountKes: converted.amountKes, fxRate: converted.fxRate, fxDate: converted.fxDate, status: "requires_payment", provider, reference, message: "M-Pesa prompt sent. Enter your PIN on your phone; Venus will confirm the payment automatically." });
         }
         const checkout = await paystackInitialize(email, amountMinor, reference, returnUrl);
         await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", intent.id);
-        return response({ intentId: intent.id, plan, hours, amountUsd: amountMinor / 100, status: "requires_payment", provider, reference, authorizationUrl: checkout.authorization_url });
+        return response({ intentId: intent.id, plan, hours, minutes, amountUsd: amountMinor / 100, status: "requires_payment", provider, reference, authorizationUrl: checkout.authorization_url });
       } catch (e) {
         await admin.from("host_meeting_payment_intents").update({ status: "failed", gateway_response: clean((e as Error).message, 200) }).eq("id", intent.id);
         throw e;
@@ -411,13 +420,19 @@ Deno.serve(async (req) => {
       const capacity = Number(body.capacity ?? 8);
       const plan = (body.billing as any)?.plan;
       const intentId = clean((body.billing as any)?.intentId, 64);
-      const hours = plan === "prepaid" ? Number((body.billing as any)?.hours) : null;
+      const requestedMinutes = Number((body.billing as any)?.minutes);
+      const legacyHours = Number((body.billing as any)?.hours);
+      const minutes = plan === "prepaid"
+        ? Number.isInteger(requestedMinutes) ? requestedMinutes
+          : Number.isInteger(legacyHours) ? legacyHours * 60 : null
+        : null;
+      const hours = minutes === null ? null : Number((minutes / 60).toFixed(6));
       if (title.length < 2 || !/^[a-z0-9-]{2,48}$/.test(roomId) || password.length < 6 || password.length > 64 || !Number.isInteger(capacity) || capacity < 2 || capacity > 8) {
         return response({ error: "Check the meeting title, room, password and capacity." }, 400);
       }
       if (!["prepaid", "metered"].includes(plan) || !intentId) return response({ error: "A verified meeting payment plan is required." }, 402);
-      if (plan === "prepaid" && (!Number.isInteger(hours) || hours! < 1 || hours! > MAX_PREPAID_HOURS)) {
-        return response({ error: "Choose a valid prepaid meeting duration." }, 400);
+      if (plan === "prepaid" && (!Number.isInteger(minutes) || minutes! < 1 || minutes! > MAX_PREPAID_MINUTES)) {
+        return response({ error: "Choose a valid prepaid meeting duration between 1 and 480 minutes." }, 400);
       }
       const passwordHash = await hashSecret(password);
       const hostKey = base64url(randomBytes(32));

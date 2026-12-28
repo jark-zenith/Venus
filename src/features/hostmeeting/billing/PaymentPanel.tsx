@@ -1,45 +1,45 @@
 import { useState } from "react";
 import { api, ApiError, type PaymentIntent, type PaymentsConfig } from "../lib/api";
-import { formatUsd, MAX_PREPAID_HOURS, prepaidAmount, USD_PER_HOUR } from "./pricing";
+import { formatDurationMinutes, formatUsd, MAX_PREPAID_MINUTES, prepaidMinutesAmount, USD_PER_HOUR } from "./pricing";
 
 export interface PlanChoice {
   plan: "prepaid" | "metered";
-  hours: number;
+  minutes: number;
 }
 
 /** Choose between a prepaid duration and a post-meeting metered invoice. */
 export function PlanPicker({ value, onChange }: { value: PlanChoice; onChange: (v: PlanChoice) => void }) {
   const isPrepaid = value.plan === "prepaid";
   const card = (active: boolean) =>
-    `flex cursor-pointer flex-col gap-1 rounded-xl border p-4 transition ${active ? "border-[var(--hq-brand)] bg-[var(--hq-brand)]/5" : "border-[var(--hq-line)] hover:border-[var(--hq-mist)]/50"}`;
+    `flex flex-col gap-2 rounded-xl border p-4 transition ${active ? "border-[var(--hq-brand)] bg-[var(--hq-brand)]/5" : "border-[var(--hq-line)] hover:border-[var(--hq-mist)]/50"}`;
   return (
     <fieldset className="grid gap-3 sm:grid-cols-2">
       <legend className="label mb-2">How will you pay? {formatUsd(USD_PER_HOUR)} per hour</legend>
-      <label className={card(isPrepaid)}>
-        <span className="flex items-center gap-2">
-          <input type="radio" name="plan" className="accent-[var(--hq-brand)]" checked={isPrepaid} onChange={() => onChange({ plan: "prepaid", hours: value.hours || 1 })} />
+      <div className={card(isPrepaid)}>
+        <label className="flex cursor-pointer items-center gap-2">
+          <input type="radio" name="plan" className="accent-[var(--hq-brand)]" checked={isPrepaid} onChange={() => onChange({ plan: "prepaid", minutes: value.minutes || 60 })} />
           <span className="font-medium">Prepaid duration</span>
-        </span>
+        </label>
         <span className="text-xs text-[var(--hq-mist)]">Pay before the meeting starts. The room closes when the purchased time expires.</span>
         {isPrepaid && (
-          <span className="mt-2 flex items-center gap-2">
-            <label htmlFor="hours" className="text-xs text-[var(--hq-mist)]">Hours</label>
-            <select id="hours" className="field !w-auto !py-1.5" value={value.hours} onChange={(e) => onChange({ plan: "prepaid", hours: Number(e.target.value) })}>
-              {Array.from({ length: MAX_PREPAID_HOURS }, (_, i) => i + 1).map((h) => (
-                <option key={h} value={h}>{h} {h === 1 ? "hour" : "hours"}</option>
-              ))}
-            </select>
-            <span className="text-sm font-semibold">{formatUsd(prepaidAmount(value.hours))}</span>
-          </span>
+          <div className="mt-2 grid gap-2">
+            <label htmlFor="prepaid-minutes" className="text-xs text-[var(--hq-mist)]">Meeting duration (minutes)</label>
+            <input id="prepaid-minutes" type="number" inputMode="numeric" min={1} max={MAX_PREPAID_MINUTES} step={1}
+              className="field !w-full !py-2" value={Number.isFinite(value.minutes) ? value.minutes : ""}
+              onChange={(event) => onChange({ plan: "prepaid", minutes: Number(event.target.value) })}
+              aria-describedby="prepaid-minutes-help" />
+            <p id="prepaid-minutes-help" className="text-xs text-[var(--hq-mist)]">Choose 1–{MAX_PREPAID_MINUTES} minutes (up to 8 hours).</p>
+            <p className="text-sm font-semibold">{formatDurationMinutes(value.minutes)} · {formatUsd(prepaidMinutesAmount(value.minutes))}</p>
+          </div>
         )}
-      </label>
-      <label className={card(!isPrepaid)}>
-        <span className="flex items-center gap-2">
-          <input type="radio" name="plan" className="accent-[var(--hq-brand)]" checked={!isPrepaid} onChange={() => onChange({ plan: "metered", hours: value.hours })} />
+      </div>
+      <div className={card(!isPrepaid)}>
+        <label className="flex cursor-pointer items-center gap-2">
+          <input type="radio" name="plan" className="accent-[var(--hq-brand)]" checked={!isPrepaid} onChange={() => onChange({ plan: "metered", minutes: value.minutes })} />
           <span className="font-medium">Pay after the meeting</span>
-        </span>
+        </label>
         <span className="text-xs text-[var(--hq-mist)]">No upfront charge. Venus calculates time used at $5/hour; the host chooses Paystack or M-Pesa when ending the meeting.</span>
-      </label>
+      </div>
     </fieldset>
   );
 }
@@ -57,7 +57,7 @@ export function PaymentPrompt({
   const [provider, setProvider] = useState<"paystack" | "mpesa">("paystack");
   const [phone, setPhone] = useState("");
   const [pending, setPending] = useState<PaymentIntent | null>(null);
-  const amount = choice.plan === "prepaid" ? prepaidAmount(choice.hours) : 0;
+  const amount = choice.plan === "prepaid" ? prepaidMinutesAmount(choice.minutes) : 0;
   const providers = paymentsConfig?.providers ?? { paystack: paymentsConfig?.mode === "paystack", mpesa: false };
   const available = choice.plan === "metered" ? (providers.paystack || providers.mpesa) : provider === "paystack" ? providers.paystack : providers.mpesa;
 
@@ -73,10 +73,10 @@ export function PaymentPrompt({
         return;
       }
       const selectedProvider = choice.plan === "metered" ? "paystack" : provider;
-      const intent = await api.paymentIntent({ plan: choice.plan, ...(choice.plan === "prepaid" ? { hours: choice.hours } : {}), email, provider: selectedProvider, ...(selectedProvider === "mpesa" ? { phone } : {}) });
+      const intent = await api.paymentIntent({ plan: choice.plan, ...(choice.plan === "prepaid" ? { minutes: choice.minutes } : {}), email, provider: selectedProvider, ...(selectedProvider === "mpesa" ? { phone } : {}) });
       if (choice.plan === "prepaid" && selectedProvider === "paystack") {
         if (!intent.authorizationUrl) throw new Error("Paystack did not return a checkout link. Please try again.");
-        sessionStorage.setItem("venus-hm-pending-payment", JSON.stringify({ intentId: intent.intentId, plan: intent.plan, hours: intent.hours, reference: intent.reference }));
+        sessionStorage.setItem("venus-hm-pending-payment", JSON.stringify({ intentId: intent.intentId, plan: intent.plan, minutes: intent.minutes ?? choice.minutes, reference: intent.reference }));
         window.location.assign(intent.authorizationUrl);
         return;
       }
@@ -107,11 +107,11 @@ export function PaymentPrompt({
       <div className="panel w-full max-w-md space-y-4 p-6">
         <div>
           <p className="eyebrow">Secure payment</p>
-          <h2 id="pay-title" className="display mt-1 text-2xl">{choice.plan === "prepaid" ? `${choice.hours} ${choice.hours === 1 ? "hour" : "hours"} prepaid` : "Pay after the meeting"}</h2>
+          <h2 id="pay-title" className="display mt-1 text-2xl">{choice.plan === "prepaid" ? `${formatDurationMinutes(choice.minutes)} prepaid` : "Pay after the meeting"}</h2>
         </div>
         <p className="text-sm text-[var(--hq-mist)]">
           {choice.plan === "prepaid"
-            ? `Pay ${formatUsd(amount)} now for ${choice.hours} ${choice.hours === 1 ? "hour" : "hours"} at ${formatUsd(USD_PER_HOUR)} per hour.`
+            ? `Pay ${formatUsd(amount)} now for ${formatDurationMinutes(choice.minutes)} at ${formatUsd(USD_PER_HOUR)} per hour.`
             : `No upfront charge. The final amount is calculated at ${formatUsd(USD_PER_HOUR)} per hour, rounded up by the minute. At the end, choose Paystack or M-Pesa for settlement.`}
         </p>
         <div>
@@ -140,7 +140,7 @@ export function PaymentPrompt({
         {blocked && <p className="rounded-lg border border-[var(--hq-line)] px-3 py-2 text-xs text-[var(--hq-mist)]">This payment provider is unavailable.</p>}
         {error && <p role="alert" className="text-sm text-[var(--hq-danger)]">{error}</p>}
         <div className="flex flex-wrap gap-2 pt-1">
-          <button className="btn-primary" onClick={confirm} disabled={busy || blocked || !available || (provider === "mpesa" && !pending && phone.trim().length < 9) || !email.trim()}>
+          <button className="btn-primary" onClick={confirm} disabled={busy || blocked || !available || (choice.plan === "prepaid" && (!Number.isInteger(choice.minutes) || choice.minutes < 1 || choice.minutes > MAX_PREPAID_MINUTES)) || (provider === "mpesa" && !pending && phone.trim().length < 9) || !email.trim()}>
             {busy ? (pending ? "Checking…" : "Preparing…") : pending ? "Check payment status" : choice.plan === "prepaid" ? `Continue with ${provider === "mpesa" ? "M-Pesa" : "Paystack"}` : "Create metered meeting"}
           </button>
           <button className="btn-ghost" onClick={onCancel} disabled={busy}>Back</button>

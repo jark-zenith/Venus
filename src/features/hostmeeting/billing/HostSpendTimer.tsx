@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, type MeetingBilling } from "../lib/api";
-import { billedMinutes, formatElapsed, formatUsd, spendLine, USD_PER_HOUR } from "./pricing";
+import { billedMinutes, formatDurationMinutes, formatElapsed, formatUsd, spendLine, USD_PER_HOUR } from "./pricing";
 
 /** Used when the server does not send billing (older servers). Shows nothing. */
-export const NO_BILLING: MeetingBilling = { plan: "none", hours: null, amountUsd: 0, endsAt: null };
+export const NO_BILLING: MeetingBilling = { plan: "none", hours: null, minutes: null, amountUsd: 0, endsAt: null };
 
 /**
  * Host-only spend readout for the live room.
@@ -41,7 +41,7 @@ export function HostSpendTimer({ code, initialBilling, initialStartedAt }: { cod
   if (billing.plan === "prepaid") {
     const endsAt = billing.endsAt;
     if (!startedAt || !endsAt) {
-      line = `${billing.hours} ${billing.hours === 1 ? "hour" : "hours"} prepaid`;
+      line = `${formatDurationMinutes(billing.minutes ?? Number(billing.hours ?? 0) * 60)} prepaid`;
       detail = "Time starts when you start the meeting.";
     } else {
       const left = Math.max(0, (endsAt - now) / 1000);

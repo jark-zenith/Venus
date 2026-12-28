@@ -2,6 +2,7 @@
 
 export const USD_PER_HOUR = 5;
 export const MAX_PREPAID_HOURS = 8;
+export const MAX_PREPAID_MINUTES = MAX_PREPAID_HOURS * 60;
 
 export type Plan = "prepaid" | "metered";
 
@@ -15,6 +16,21 @@ export function prepaidAmount(hours: number): number {
 /** Cost of a number of minutes at the hourly rate, rounded to cents. */
 export function costForMinutes(minutes: number): number {
   return round2(Math.max(0, minutes) * (USD_PER_HOUR / 60));
+}
+
+/** Price of a prepaid meeting for an integer number of minutes. */
+export function prepaidMinutesAmount(minutes: number): number {
+  return costForMinutes(Number.isFinite(minutes) ? Math.max(0, Math.round(minutes)) : 0);
+}
+
+/** Human-readable duration for a prepaid meeting. */
+export function formatDurationMinutes(minutes: number): string {
+  const safe = Number.isFinite(minutes) ? Math.max(0, Math.round(minutes)) : 0;
+  if (safe > 0 && safe % 60 === 0) {
+    const hours = safe / 60;
+    return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+  }
+  return `${safe} ${safe === 1 ? "minute" : "minutes"}`;
 }
 
 /** Pay-as-you-go is billed per started minute. */

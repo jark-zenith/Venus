@@ -72,6 +72,11 @@ function money(minor: number, currency: string): string {
   return `${currency} ${(Number(minor || 0) / 100).toFixed(2)}`;
 }
 
+function durationLabel(hours: number | null): string {
+  const minutes = Math.round(Number(hours ?? 0) * 60);
+  return minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes} min`;
+}
+
 function fileSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -440,7 +445,7 @@ function MeetingDialog({ meetingId, onClose, onChanged }: { meetingId: string; o
                   <li key={payment.reference} className="flex flex-wrap items-center gap-3 px-4 py-3">
                     <div className="min-w-0 flex-1">
                       <p className="text-ink">
-                        {money(payment.amount_minor, payment.currency)} · {payment.plan === "prepaid" ? `Prepaid ${payment.hours ?? ""}h` : "Pay as you go"}
+                        {money(payment.amount_minor, payment.currency)} · {payment.plan === "prepaid" ? `Prepaid ${durationLabel(payment.hours)}` : "Pay as you go"}
                       </p>
                       <p className="break-all text-xs text-mut">
                         {payment.customer_email} · ref {payment.reference} · {formatDateTime(payment.created_at)}
