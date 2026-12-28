@@ -30,8 +30,7 @@ export class MeetingClient {
   notice: string | null = null;
   mediaError: string | null = null;
   personalSpeakerOff = false;
-  paymentUrl: string | null = null;
-  paymentProvider: "paystack" | "mpesa" | null = null;
+  paymentProvider: "mpesa" | null = null;
   paymentReference: string | null = null;
   paymentAmountKes: number | null = null;
   paymentFxRate: number | null = null;
@@ -157,9 +156,8 @@ export class MeetingClient {
       this.scheduleExpiry(this.state.meeting.billing.endsAt);
       this.emit();
     });
-    on("ended", ({ by, paymentUrl, paymentProvider, paymentReference, amountKes, fxRate, fxDate, paymentMessage }) => {
-      this.paymentUrl = this.state.me?.role === "host" && typeof paymentUrl === "string" ? paymentUrl : null;
-      this.paymentProvider = paymentProvider === "mpesa" ? "mpesa" : paymentProvider === "paystack" ? "paystack" : null;
+    on("ended", ({ by, paymentProvider, paymentReference, amountKes, fxRate, fxDate, paymentMessage }) => {
+      this.paymentProvider = paymentProvider === "mpesa" ? "mpesa" : null;
       this.paymentReference = typeof paymentReference === "string" ? paymentReference : null;
       this.paymentAmountKes = Number.isFinite(Number(amountKes)) ? Number(amountKes) : null;
       this.paymentFxRate = Number.isFinite(Number(fxRate)) ? Number(fxRate) : null;
@@ -462,10 +460,9 @@ export class MeetingClient {
     void api.attendance(this.state.meeting.code).then(({ records }) => { this.attendance = records; this.emit(); })
       .catch((e) => { this.notice = (e as Error).message; this.emit(); });
   }
-  end(provider: "paystack" | "mpesa" = "mpesa", phone?: string) {
+  end(provider: "mpesa" = "mpesa", phone?: string) {
     void api.hostAction(this.state.meeting.code, "end", { provider, ...(provider === "mpesa" ? { phone } : {}) })
       .then((result) => {
-        this.paymentUrl = result.paymentUrl ?? null;
         this.paymentProvider = result.paymentProvider ?? null;
         this.paymentReference = result.paymentReference ?? null;
         this.paymentAmountKes = result.amountKes ?? null;

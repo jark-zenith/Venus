@@ -86,7 +86,7 @@ export default function QuotationsPage() {
       <PageHeader
         eyebrow="Orders and payments"
         title="Quotations"
-        description="Approved quotations and their 40/40/20 payment milestones. Payments are processed securely by Paystack in KES."
+        description="Approved quotations and their 40/40/20 payment milestones. Payments are processed securely through M-Pesa in KES."
         actions={<RefreshButton onClick={reload} loading={loading && Boolean(data)} />}
       />
 
@@ -136,8 +136,8 @@ export default function QuotationsPage() {
           <p className="font-semibold text-ink">How milestone payments work</p>
           <p>
             Each approved quotation is paid in three milestones: a 40% deposit before work begins, 40% when the project is completed
-            and 20% after you receive the service. Venus marks a milestone paid only after Paystack confirms the payment to our
-            servers. Venus never asks for your card PIN or mobile money PIN.
+            and 20% after you receive the service. Venus marks a milestone paid only after Safaricom confirms the M-Pesa payment to our
+            servers. Venus never asks for your M-Pesa PIN.
           </p>
         </CardContent>
       </Card>
@@ -163,13 +163,13 @@ export default function QuotationsPage() {
             <p>
               You will pay <strong className="text-ink">{formatKES(confirming.installment.amount_kes)}</strong> for the{" "}
               {STAGE_DESCRIPTIONS[confirming.installment.stage] ?? "payment milestone"}. Venus checks this milestone first, then opens
-              the secure Venus payment page, which hands you over to Paystack.
+              the secure Venus payment page, which sends an M-Pesa STK prompt to your phone.
             </p>
             {confirming.installment.status === "link_issued" ? (
               <p>Starting payment here replaces any earlier payment link for this milestone, including one sent by email.</p>
             ) : null}
             {confirming.installment.status === "pending" ? (
-              <p>Venus will first check your previous attempt with Paystack so you are never charged twice.</p>
+              <p>Venus checks the previous M-Pesa attempt first so you are not charged twice.</p>
             ) : null}
           </div>
         ) : null}
@@ -267,14 +267,14 @@ function QuotationCard({
 function MilestoneNote({ installment, cancelled }: { installment: Installment; cancelled: boolean }) {
   let note: string | null = null;
   if (cancelled) note = "This quotation was cancelled, so no further payments are due.";
-  else if (installment.status === "paid") note = `Paid ${formatDateTime(installment.paid_at)}. Confirmed by Paystack.`;
+  else if (installment.status === "paid") note = `Paid ${formatDateTime(installment.paid_at)}. Confirmed by M-Pesa.`;
   else if (installment.status === "locked") note = "Not due yet. Venus will notify you when this milestone is ready for payment.";
   else if (installment.status === "link_issued")
     note = installment.link_expires_at ? `A payment link is active until ${formatDateTime(installment.link_expires_at)}.` : "A payment link is active.";
-  else if (installment.status === "pending") note = "A Paystack checkout was started. Continue it, or Venus will check its status first.";
+  else if (installment.status === "pending") note = "An M-Pesa prompt was started. Complete it or check its status before starting another payment.";
   else if (installment.status === "failed") note = "The last payment attempt was not completed. You can try again.";
   else if (installment.status === "review_required")
-    note = "Paystack returned details that Venus must check by hand. Please contact support before paying again.";
+    note = "This payment needs manual reconciliation. Please contact support before paying again.";
   if (!note) return null;
   return <p className="mt-1 text-xs text-mut">{note}</p>;
 }

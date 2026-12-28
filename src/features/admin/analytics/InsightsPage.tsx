@@ -91,7 +91,7 @@ function RevenueMix({ data, refreshing }: { data: BusinessMetrics; refreshing: b
   return (
     <ChartFrame
       title="Revenue by source"
-      description="Payments verified by Paystack in this period, split by what was paid for. Test transactions are excluded. Amounts in KES."
+      description="M-Pesa payments verified in this period, split by what was purchased. Amounts in KES."
       loading={refreshing}
       empty={total === 0}
       emptyTitle="No verified payments in this period"
@@ -157,7 +157,7 @@ function PaymentOutcomes({ data, refreshing }: { data: BusinessMetrics; refreshi
   return (
     <ChartFrame
       title="Payment attempts by outcome"
-      description="Service quotation checkouts started in this period and how they ended. Only Paystack-verified attempts count as paid."
+      description="Service quotation and shop checkouts started in this period and how they ended. Only M-Pesa-confirmed attempts count as paid."
       loading={refreshing}
       empty={total === 0}
       emptyTitle="No payment attempts in this period"

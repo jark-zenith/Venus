@@ -57,7 +57,7 @@ function Settings() {
         <CardHeader>
           <div>
             <CardTitle>Movie Shop</CardTitle>
-            <p className="mt-1 text-sm text-mut">All nine current titles are published with rights confirmed. Rise of the Guardians is the isolated Paystack test-checkout listing; its test payments do not deliver movie files. Other titles currently use purchase enquiries while live payment and fulfilment are configured.</p>
+            <p className="mt-1 text-sm text-mut">All nine current titles are published with rights confirmed. Customers can purchase titles through M-Pesa STK Push. Paid orders enter the admin fulfilment queue for delivery.</p>
           </div>
         </CardHeader>
         <CardContent className="text-sm leading-relaxed text-mut">

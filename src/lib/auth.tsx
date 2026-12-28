@@ -19,7 +19,7 @@ export type Permission =
 export const PERMISSIONS: ReadonlyArray<{ key: Permission; label: string; description: string }> = [
   { key: "analytics.view", label: "Analytics", description: "Aggregated revenue, requests and growth figures." },
   { key: "finance.view", label: "Finance (view)", description: "Individual payments, quotations, receipts and refunds." },
-  { key: "finance.manage", label: "Finance (manage)", description: "Record refunds processed in Paystack." },
+  { key: "finance.manage", label: "Finance (manage)", description: "Record refunds processed with the payment provider outside Venus." },
   { key: "operations.manage", label: "Operations", description: "Customer orders and service request status." },
   { key: "catalogue.manage", label: "Catalogue", description: "Service descriptions, package prices and visibility." },
   { key: "projects.manage", label: "Project management", description: "Projects, tasks, members and calendar." },

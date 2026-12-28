@@ -5,10 +5,6 @@ import { normalizeMsisdn, mpesaConfigurationIssues, startBuyGoodsStkPush } from 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const PAYSTACK_SECRET = (() => {
-  const candidate = Deno.env.get("PAYSTACK_TEST_SECRET_KEY") ?? Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
-  return candidate.startsWith("sk_test_") ? candidate : "";
-})();
 const APP_URL = (Deno.env.get("VENUS_PUBLIC_URL") ?? "https://venus-work.onrender.com").replace(/\/$/, "");
 const USD_PER_HOUR = 5;
 const MAX_PREPAID_HOURS = 8;
@@ -94,16 +90,6 @@ function safeReturnUrl(value: unknown, plan: string) {
   url.search = ""; url.hash = "";
   return url.toString();
 }
-async function verifyPaystack(reference: string) {
-  if (!PAYSTACK_SECRET) throw new Error("Paystack test mode is not configured.");
-  const res = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference), {
-    headers: { authorization: "Bearer " + PAYSTACK_SECRET },
-  });
-  const body = await res.json();
-  if (!res.ok || !body.status || !body.data) throw new Error("Paystack verification is temporarily unavailable.");
-  return body.data as { status: string; amount: number; currency: string; reference: string; id: number; gateway_response: string };
-}
-
 function mpesaReadinessIssues(): string[] {
   return mpesaConfigurationIssues();
 }
@@ -112,7 +98,7 @@ function mpesaProductionReady(): boolean {
   return mpesaReadinessIssues().length === 0;
 }
 
-async function providerIsEnabled(provider: "paystack" | "mpesa"): Promise<boolean> {
+async function providerIsEnabled(provider: "mpesa"): Promise<boolean> {
   const { data, error } = await admin.from("payment_provider_settings").select("enabled").eq("provider", provider).maybeSingle();
   if (error) throw error;
   return data?.enabled === true;
@@ -160,7 +146,7 @@ async function startMeetingMpesa(intent: any, phoneInput: string) {
 // attendees, then mark it ended. Used by the host and by Venus admins.
 type MeetingEndResult = {
   paymentUrl: string | null;
-  paymentProvider?: "paystack" | "mpesa";
+  paymentProvider?: "mpesa";
   paymentReference?: string;
   amountKes?: number;
   fxRate?: number;
@@ -341,23 +327,15 @@ Deno.serve(async (req) => {
         if (intent.status === "review_required") return response({ intentId: intent.id, status: "review_required", reference, amountKes: intent.amount_kes ?? null, message: "M-Pesa payment needs manual review. Please contact Venus support." });
         return response({ intentId: intent.id, status: ["failed", "cancelled", "timeout"].includes(intent.status) ? "failed" : "pending", reference, amountKes: intent.amount_kes ?? null });
       }
-      const transaction = await verifyPaystack(reference);
-      if (transaction.reference !== reference || transaction.status !== "success" ||
-          transaction.amount !== Number(intent.amount_minor) || transaction.currency !== intent.currency) {
-        if (transaction.status === "success") {
-          await admin.from("host_meeting_payment_intents").update({ status: "review_required", gateway_response: "Amount/currency/reference mismatch" }).eq("id", intent.id);
-          return response({ error: "Payment needs manual review. Please contact Venus support." }, 409);
-        }
-        return response({ error: "Paystack has not confirmed this payment yet." }, 402);
+      if (["failed", "cancelled", "timeout", "expired"].includes(intent.status)) {
+        return response({ intentId: intent.id, status: "failed", reference, message: "The previous payment attempt did not complete. Start a new M-Pesa attempt." }, 402);
       }
-      const { error: updateError } = await admin.from("host_meeting_payment_intents").update({
-        status: "paid", gateway_transaction_id: String(transaction.id), gateway_response: clean(transaction.gateway_response, 180), verified_at: new Date().toISOString(),
-      }).eq("id", intent.id).in("status", ["pending", "failed"]);
-      if (updateError) throw updateError;
-      const { data: latestIntent, error: latestError } = await admin.from("host_meeting_payment_intents").select("status").eq("id", intent.id).single();
-      if (latestError) throw latestError;
-      if (!["paid", "consumed"].includes(latestIntent.status)) return response({ error: "Payment needs manual review before the room can be created." }, 409);
-      return response({ intentId: intent.id, status: "paid", reference });
+      const message = "This is a legacy payment attempt from a disabled provider. Contact Venus for manual reconciliation before retrying. Do not pay again until it is reviewed.";
+      const { error: reviewError } = await admin.from("host_meeting_payment_intents").update({
+        status: "review_required", gateway_response: message,
+      }).eq("id", intent.id).eq("status", "pending");
+      if (reviewError) throw reviewError;
+      return response({ intentId: intent.id, status: "review_required", reference, amountKes: intent.amount_kes ?? null, message }, 409);
     }
 
     if (action === "create") {

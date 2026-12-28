@@ -45,7 +45,7 @@ export default function ReceiptPage() {
       <div className="grid gap-4">
         {back}
         <EmptyState icon={<IconReceipt size={22} />} title="No receipt for this payment">
-          Receipts are issued only for payments that Paystack has confirmed as paid on your account. Check the payment status on
+          Receipts are issued only for payments that M-Pesa has confirmed as paid on your account. Check the payment status on
           your payments page.
         </EmptyState>
       </div>
@@ -101,7 +101,7 @@ export default function ReceiptPage() {
           <div>
             <dt className="text-mut">Payment method</dt>
             <dd className="mt-0.5 font-medium">
-              Paystack{payment.channel ? ` · ${label(CHANNEL_LABELS, payment.channel)}` : ""}
+              M-Pesa{payment.channel ? ` · ${label(CHANNEL_LABELS, payment.channel)}` : ""}
             </dd>
             {payment.receipt_number ? <dd className="text-mut">Provider receipt {payment.receipt_number}</dd> : null}
           </div>
@@ -142,7 +142,7 @@ export default function ReceiptPage() {
         </table>
 
         <footer className="mt-8 grid gap-1 border-t border-line pt-6 text-xs leading-relaxed text-mut">
-          <p>This payment was verified with Paystack before this receipt was issued. Amounts are in Kenyan shillings (KES).</p>
+          <p>This payment was verified through the M-Pesa payment callback before this receipt was issued. Amounts are in Kenyan shillings (KES).</p>
           <p>This is a payment receipt, not a tax invoice.</p>
           {supportEmail ? <p>Questions about this payment: {supportEmail}</p> : <p>Questions about this payment: contact Venus support from your workspace.</p>}
         </footer>

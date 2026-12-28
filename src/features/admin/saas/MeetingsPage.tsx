@@ -279,16 +279,12 @@ function MeetingDialog({ meetingId, onClose, onChanged }: { meetingId: string; o
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
 
   const run = async (key: string, task: () => Promise<unknown>, success: string) => {
     setBusy(key);
     setFailure(null);
     try {
-      const result = await task();
-      if (result && typeof result === "object" && "paymentUrl" in result && typeof (result as { paymentUrl?: unknown }).paymentUrl === "string") {
-        setPaymentUrl((result as { paymentUrl: string }).paymentUrl);
-      }
+      await task();
       toast(success, "success");
       detail.reload();
       onChanged();
@@ -364,12 +360,6 @@ function MeetingDialog({ meetingId, onClose, onChanged }: { meetingId: string; o
             </Fact>
             <Fact label="Chat messages">{formatNumber(meeting.chat_messages)}</Fact>
           </dl>
-
-          {paymentUrl ? (
-            <Alert tone="success" title="Metered meeting checkout">
-              The meeting has ended. <a className="font-semibold underline underline-offset-4" href={paymentUrl} target="_blank" rel="noreferrer">Open Paystack checkout</a> to review the final charge.
-            </Alert>
-          ) : null}
 
           {meeting.status === "active" ? (
             <section className="rounded-2xl border border-line bg-card p-4">

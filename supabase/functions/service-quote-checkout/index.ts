@@ -26,24 +26,43 @@ Deno.serve(async (req) => {
     const reference = String(installment.paystack_reference ?? "");
     if (!reference) return json(req, { error: "checkout_initializing", message: "A payment request is already being prepared. Retry shortly." }, 409);
     const { data: activeAttempt, error: attemptError } = await admin.from("service_quote_payment_attempts")
-      .select("reference,provider,status,checkout_request_id,phone_last4").eq("installment_id", installment.id)
+      .select("id,reference,provider,status,checkout_request_id,phone_last4,paid_at").eq("installment_id", installment.id)
       .eq("reference", reference).maybeSingle();
     if (attemptError) return json(req, { error: "could_not_check_payment_attempt" }, 500);
-    if (activeAttempt?.provider === "mpesa" && activeAttempt.status === "pending" && activeAttempt.checkout_request_id) {
+    if (!activeAttempt) {
+      if (installment.authorization_url) {
+        return json(req, { error: "legacy_payment_requires_review", message: "An older payment link needs manual reconciliation before a new M-Pesa payment can start." }, 409);
+      }
+      return json(req, { error: "checkout_initializing", message: "A payment request is already being prepared. Retry shortly." }, 409);
+    }
+    if (activeAttempt.status === "paid") {
+      const paidAt = activeAttempt.paid_at ?? new Date().toISOString();
+      const { error: paidError } = await admin.from("service_quote_installments")
+        .update({ status: "paid", paid_at: paidAt }).eq("id", installment.id).neq("status", "paid");
+      if (paidError) return json(req, { error: "could_not_record_payment" }, 500);
+      return json(req, { status: "paid", message: "This installment has already been paid." });
+    }
+    if (activeAttempt.provider === "mpesa" && activeAttempt.status === "pending") {
       return json(req, { status: "pending", provider: "mpesa", reference: activeAttempt.reference,
         amount_kes: installment.amount_kes, percentage: installment.percentage, stage: installment.stage,
         phone_last4: activeAttempt.phone_last4,
-        message: "An M-Pesa prompt is already active. Check payment status before starting another." }, 202);
+        message: activeAttempt.checkout_request_id
+          ? "An M-Pesa prompt is already active. Check payment status before starting another."
+          : "The M-Pesa request is being prepared. Refresh shortly before trying again." }, 202);
     }
-    if (activeAttempt?.provider === "paystack" || installment.authorization_url) {
-      return json(req, { error: "legacy_payment_requires_review",
-        message: "An older payment attempt is still pending. Contact Venus to reconcile it before starting a new M-Pesa payment." }, 409);
-    }
-    if (activeAttempt?.status === "failed" || activeAttempt?.status === "abandoned") {
-      await admin.from("service_quote_installments").update({ status: "failed", authorization_url: null })
+    if (activeAttempt.status === "failed" || activeAttempt.status === "abandoned") {
+      const { error: releaseError } = await admin.from("service_quote_installments").update({ status: "failed", authorization_url: null })
         .eq("id", installment.id).eq("status", "pending").eq("paystack_reference", reference);
+      if (releaseError) return json(req, { error: "could_not_record_payment_status" }, 500);
+      installment.status = "failed";
     } else {
-      return json(req, { error: "checkout_initializing", message: "A payment request is already being prepared. Retry shortly." }, 409);
+      const message = "An older payment attempt cannot be resumed. Venus must reconcile it manually before another M-Pesa payment can start.";
+      const { error: attemptReviewError } = await admin.from("service_quote_payment_attempts")
+        .update({ status: "review_required", gateway_response: message }).eq("id", activeAttempt.id).eq("status", "pending");
+      const { error: installmentReviewError } = await admin.from("service_quote_installments")
+        .update({ status: "review_required" }).eq("id", installment.id).eq("status", "pending");
+      if (attemptReviewError || installmentReviewError) return json(req, { error: "could_not_flag_payment_for_review" }, 500);
+      return json(req, { error: "legacy_payment_requires_review", message }, 409);
     }
   }
 

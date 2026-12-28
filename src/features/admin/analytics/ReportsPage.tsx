@@ -55,14 +55,14 @@ const REPORTS: ReportDefinition[] = [
   {
     kind: "refunds",
     label: "Refunds",
-    description: "Refunds recorded by finance managers after they were processed in Paystack.",
+    description: "Refunds recorded by finance managers after they were processed with the payment provider outside Venus.",
     columns: [
       { key: "refunded_at", label: "Refunded", kind: "timestamp" },
       { key: "payment_reference", label: "Payment reference" },
       { key: "source", label: "Source" },
       { key: "amount_kes", label: "Amount (KES)", kind: "number" },
       { key: "reason", label: "Reason" },
-      { key: "provider_reference", label: "Paystack refund reference" },
+      { key: "provider_reference", label: "Provider refund reference" },
     ],
   },
   {

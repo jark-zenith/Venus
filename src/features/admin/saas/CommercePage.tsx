@@ -232,7 +232,7 @@ function MilestonesTab() {
       </div>
       {review > 0 ? (
         <Alert tone="warning" title={`${review} payment${review === 1 ? "" : "s"} under review`}>
-          Paystack reported an amount or currency that did not match the milestone. Confirm the payment in the Paystack dashboard before releasing work, then resolve it in the operations console.
+          A payment record has an amount or currency mismatch. Reconcile it with the provider before releasing work, then resolve it here.
         </Alert>
       ) : null}
       {milestones.error ? (
@@ -306,7 +306,7 @@ function PaymentsTab() {
     <section aria-label="Payments and refunds" className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-2xl text-sm text-mut">
-          Verified payments started in the selected period. Refunds are processed in the Paystack dashboard first, then recorded here so receipts, reports and the customer's account stay accurate.
+          Verified payments started in the selected period. Refunds are processed with the payment provider outside Venus first, then recorded here so receipts, reports and the customer's account stay accurate.
         </p>
         <RefreshAction loading={payments.loading} onClick={payments.reload} />
       </div>

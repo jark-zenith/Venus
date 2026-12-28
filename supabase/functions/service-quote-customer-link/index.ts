@@ -5,7 +5,7 @@
 // Paystack attempts are verified solely for reconciliation and are never resumed.
 // A short re-issue cooldown and hourly per-customer cap limit abuse.
 
-import { corsHeaders, createToken, json, paystackTestSecret, serviceClient, sha256, siteOrigin, userClient, verifyPaystack } from "../_shared/quote-payments.ts";
+import { corsHeaders, createToken, json, serviceClient, sha256, siteOrigin, userClient } from "../_shared/quote-payments.ts";
 
 const PAYABLE_STATUSES = ["due", "failed", "link_issued"];
 const LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000; // same lifetime as service-quote-create-link
@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
     const reference = installment.paystack_reference as string | null;
     if (!reference) return json(req, { error: "payment_reference_missing" }, 409);
     const { data: attempt, error: attemptError } = await admin.from("service_quote_payment_attempts")
-      .select("id,provider,status,checkout_request_id,phone_last4,authorization_url").eq("installment_id", installment.id).eq("reference", reference).maybeSingle();
+      .select("id,provider,status,checkout_request_id,phone_last4,authorization_url,paid_at").eq("installment_id", installment.id).eq("reference", reference).maybeSingle();
     if (attemptError) return json(req, { error: "could_not_check_payment_attempt" }, 500);
     if (!attempt) {
       // service-quote-checkout claims the installment a moment before it records
@@ -98,50 +98,25 @@ Deno.serve(async (req) => {
       } else {
         return json(req, { status: "review_required", message: "The M-Pesa attempt needs manual reconciliation. Contact Venus before paying again." }, 409);
       }
-    } else try {
-      const testSecret = paystackTestSecret();
-      if (!testSecret) return json(req, { error: "paystack_test_mode_not_configured" }, 503);
-      const verified = await verifyPaystack(reference, installment.amount_kes, testSecret);
-      if (verified.success) {
-        const paidAt = verified.paidAt ?? new Date().toISOString();
-        const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts").update({
-          status: "paid", paid_at: paidAt, transaction_id: verified.transactionId,
-          channel: verified.channel, receipt_number: verified.receiptNumber,
-          gateway_response: verified.gatewayResponse,
-        }).eq("id", attempt.id).in("status", ["pending", "failed", "abandoned"]);
-        const { error: installmentUpdateError } = await admin.from("service_quote_installments")
-          .update({ status: "paid", paid_at: paidAt }).eq("id", installment.id).neq("status", "paid");
-        if (attemptUpdateError || installmentUpdateError) return json(req, { error: "could_not_record_verified_payment" }, 500);
-        return json(req, { status: "paid", message: "Your payment for this milestone has been verified.", ...summary });
-      }
-      if (["failed", "abandoned"].includes(verified.status)) {
-        const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts").update({
-          status: verified.status === "abandoned" ? "abandoned" : "failed",
-          gateway_response: verified.gatewayResponse ?? verified.status,
-        }).eq("id", attempt.id).eq("status", "pending");
-        if (attemptUpdateError) return json(req, { error: "could_not_record_payment_status" }, 500);
-        const { data: released, error: releaseError } = await admin.from("service_quote_installments")
-          .update({ status: "failed" })
-          .eq("id", installment.id).eq("status", "pending").eq("paystack_reference", reference)
-          .select("id").maybeSingle();
-        if (releaseError) return json(req, { error: "could_not_record_payment_status" }, 500);
-        if (!released) return json(req, { error: "checkout_already_started" }, 409);
-        installment.status = "failed";
-      } else if (verified.status === "success") {
-        const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts").update({
-          status: "review_required",
-          gateway_response: "Legacy payment verification mismatch: expected KES " + installment.amount_kes + " but the provider returned " + verified.currency + " " + verified.amount,
-        }).eq("id", attempt.id);
-        const { error: installmentUpdateError } = await admin.from("service_quote_installments")
-          .update({ status: "review_required" }).eq("id", installment.id).neq("status", "paid");
-        if (attemptUpdateError || installmentUpdateError) return json(req, { error: "could_not_flag_payment_for_review" }, 500);
-        return json(req, { status: "review_required", message: "An older payment returned details that need a manual check. Contact Venus support before paying again." });
-      } else {
-        return json(req, { status: "review_required", message: "An older payment request is still pending. Contact Venus to reconcile it before starting a new M-Pesa payment." }, 409);
-      }
-    } catch (error) {
-      console.error("Could not verify the existing Paystack attempt before issuing a customer payment link", error);
-      return json(req, { error: "payment_verification_unavailable" }, 503);
+    } else if (attempt.status === "paid") {
+      const paidAt = attempt.paid_at ?? new Date().toISOString();
+      const { error: paidError } = await admin.from("service_quote_installments")
+        .update({ status: "paid", paid_at: paidAt }).eq("id", installment.id).neq("status", "paid");
+      if (paidError) return json(req, { error: "could_not_record_verified_payment" }, 500);
+      return json(req, { status: "paid", message: "This milestone has already been paid.", ...summary });
+    } else if (attempt.status === "failed" || attempt.status === "abandoned") {
+      const { error: releaseError } = await admin.from("service_quote_installments")
+        .update({ status: "failed", authorization_url: null }).eq("id", installment.id).eq("status", "pending");
+      if (releaseError) return json(req, { error: "could_not_record_payment_status" }, 500);
+      installment.status = "failed";
+    } else {
+      const message = "An older payment attempt cannot be resumed because the previous payment provider is disabled. Contact Venus to reconcile it before starting a new M-Pesa payment.";
+      const { error: attemptReviewError } = await admin.from("service_quote_payment_attempts")
+        .update({ status: "review_required", gateway_response: message }).eq("id", attempt.id).eq("status", "pending");
+      const { error: installmentReviewError } = await admin.from("service_quote_installments")
+        .update({ status: "review_required" }).eq("id", installment.id).eq("status", "pending");
+      if (attemptReviewError || installmentReviewError) return json(req, { error: "could_not_flag_payment_for_review" }, 500);
+      return json(req, { status: "review_required", message }, 409);
     }
   }
 
