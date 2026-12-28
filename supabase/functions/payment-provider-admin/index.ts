@@ -16,7 +16,8 @@ const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { au
 function readiness(provider: "paystack" | "mpesa") {
   if (provider === "paystack") {
     const live = (Deno.env.get("PAYSTACK_SECRET_KEY") ?? "").startsWith("sk_live_");
-    const test = (Deno.env.get("PAYSTACK_TEST_SECRET_KEY") ?? "").startsWith("sk_test_");
+    const test = (Deno.env.get("PAYSTACK_SECRET_KEY") ?? "").startsWith("sk_test_")
+      || (Deno.env.get("PAYSTACK_TEST_SECRET_KEY") ?? "").startsWith("sk_test_");
     return { configured: live || test, live, mode: live ? "live" : test ? "test" : "unavailable" };
   }
   const ready = Deno.env.get("MPESA_ENV") === "production"
