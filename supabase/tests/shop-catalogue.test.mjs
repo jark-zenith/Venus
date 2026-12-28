@@ -17,12 +17,13 @@ describe("Venus Shop catalogue and manual enquiries", () => {
     customer = await createUser(db, { email: "shop-customer@example.com", first: "Shop", last: "Customer" });
   });
 
-  it("seeds 45 published electronics listings without an unverified public price", async () => {
+  it("seeds 45 published electronics listings and provisional prices for the 38 with a market source", async () => {
     const rows = await rpc(db, null,
-      "select count(*)::int as total, count(*) filter (where is_published)::int as published, count(*) filter (where venus_price_kes is not null)::int as priced from public.shop_products");
+      "select count(*)::int as total, count(*) filter (where is_published)::int as published, count(*) filter (where venus_price_kes is not null)::int as priced, count(*) filter (where venus_price_kes is null)::int as quote_only from public.shop_products");
     assert.equal(rows[0].total, 45);
     assert.equal(rows[0].published, 45);
-    assert.equal(rows[0].priced, 0);
+    assert.equal(rows[0].priced, 38);
+    assert.equal(rows[0].quote_only, 7);
   });
 
   it("shows only published products to customers while admins can manage hidden entries", async () => {
@@ -75,7 +76,7 @@ describe("Venus Shop catalogue and manual enquiries", () => {
     assert.equal(findPolicy("movie_shop_enquiries", "DELETE"), undefined);
   });
 
-  it("calculates the 5% markup only after three distinct retailer prices", async () => {
+  it("calculates a provisional 5% markup from one or more distinct retailer prices", async () => {
     const product = {
       slug: "pricing-rule-test-device",
       title: "Pricing Rule Test Device",
@@ -93,12 +94,13 @@ describe("Venus Shop catalogue and manual enquiries", () => {
       { retailer_name: "Retailer One", price_kes: 1000, source_url: "https://retailer-one.example/product" },
       { retailer_name: "Retailer Two", price_kes: 1050, source_url: "https://retailer-two.example/product" },
     ];
-    const unpriced = await rpc(db, owner,
+    const provisional = await rpc(db, owner,
       "select public.admin_save_shop_product($1::jsonb,$2::jsonb) as result",
       [JSON.stringify(product), JSON.stringify(twoSources)],
     );
-    assert.equal(unpriced[0].result.source_count, 2);
-    assert.equal(unpriced[0].result.venus_price_kes, null);
+    assert.equal(provisional[0].result.source_count, 2);
+    assert.equal(Number(provisional[0].result.market_average_kes), 1025);
+    assert.equal(provisional[0].result.venus_price_kes, 1077);
 
     const threeSources = [...twoSources, {
       retailer_name: "Retailer Three", price_kes: 1100, source_url: "https://retailer-three.example/product",
@@ -109,10 +111,10 @@ describe("Venus Shop catalogue and manual enquiries", () => {
     );
     assert.equal(priced[0].result.source_count, 3);
     assert.equal(Number(priced[0].result.market_average_kes), 1050);
-    assert.equal(priced[0].result.venus_price_kes, 1100);
+    assert.equal(priced[0].result.venus_price_kes, 1103);
     const stored = await rpc(db, null,
       "select venus_price_kes from public.shop_products where slug = 'pricing-rule-test-device'");
-    assert.equal(stored[0].venus_price_kes, 1100);
+    assert.equal(stored[0].venus_price_kes, 1103);
   });
 
   it("blocks non-admin product writes and unauthenticated price-save RPC calls", async () => {
