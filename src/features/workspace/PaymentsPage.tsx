@@ -154,7 +154,7 @@ export default function PaymentsPage() {
           <p className="font-semibold text-ink">What the statuses mean</p>
           <ul className="grid gap-1.5">
             <li>
-              <strong className="text-ink">Paid</strong>: Paystack or M-Pesa confirmed the payment to Venus. Only verified payments have receipts.
+              <strong className="text-ink">Paid</strong>: M-Pesa callback confirmed the payment to Venus. Only verified payments have receipts.
             </li>
             <li>
               <strong className="text-ink">Pending</strong>: a checkout was started and is waiting for the payment provider to confirm it.

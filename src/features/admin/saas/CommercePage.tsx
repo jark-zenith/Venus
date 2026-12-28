@@ -434,7 +434,7 @@ function RefundDialog({ payment, onClose, onDone }: { payment: PaymentReportRow;
           {({ id, describedBy, invalid }) => <Input id={id} value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} aria-describedby={describedBy} aria-invalid={invalid} />}
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Paystack refund reference" optional error={errors.providerReference}>
+          <Field label="M-Pesa refund receipt/reference" optional error={errors.providerReference}>
             {({ id, describedBy, invalid }) => (
               <Input id={id} value={providerReference} maxLength={120} onChange={(event) => setProviderReference(event.target.value)} aria-describedby={describedBy} aria-invalid={invalid} />
             )}

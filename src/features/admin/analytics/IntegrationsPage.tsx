@@ -43,7 +43,6 @@ function Integrations() {
         <>
           <ProviderControls />
           <div className="grid gap-6 lg:grid-cols-2">
-            <Paystack data={data} />
             <Mpesa data={data} />
             <IntegrationCard title="Supabase Auth" description="Sign-in methods used by Venus accounts." status={<Badge tone="success">In use</Badge>}>
               <DetailRow label="Accounts">{formatNumber(data.auth.users_total)}</DetailRow>
@@ -59,7 +58,7 @@ function Integrations() {
             </IntegrationCard>
           </div>
           <p className="text-xs text-mut">
-            Activity generated {formatDateTime(data.generated_at)}. Changing provider keys, webhooks or authentication settings is done in the Supabase and Paystack dashboards, not here.
+            Activity generated {formatDateTime(data.generated_at)}. M-Pesa is the only provider for new payments. Daraja keys and callback settings are managed in Supabase Edge Function Secrets and Safaricom Daraja.
           </p>
         </>
       ) : null}
@@ -97,7 +96,7 @@ function IntegrationCard({
   );
 }
 
-type ProviderState = { provider: "paystack" | "mpesa"; enabled: boolean; configured: boolean; live: boolean; mode: "live" | "test" | "unavailable"; updatedAt: string | null };
+type ProviderState = { provider: "mpesa"; enabled: boolean; configured: boolean; live: boolean; mode: "live" | "unavailable"; updatedAt: string | null; issues?: string[] };
 
 function ProviderControls() {
   const [providers, setProviders] = useState<ProviderState[]>([]);
@@ -127,40 +126,14 @@ function ProviderControls() {
     } catch (error) { setFailure(error instanceof Error ? error.message : "Provider setting could not be changed."); }
     finally { setBusy(null); }
   };
-  return <Card><CardHeader><div><CardTitle>Payment provider controls</CardTitle><p className="mt-1 text-sm text-mut">Enable or pause payment providers. Both can remain enabled; customers choose at supported checkout.</p></div></CardHeader><CardContent className="grid gap-3 pt-2">
+  return <Card><CardHeader><div><CardTitle>Payment provider controls</CardTitle><p className="mt-1 text-sm text-mut">M-Pesa Daraja is the only provider offered for new customer payments. Existing legacy transactions remain available for reconciliation.</p></div></CardHeader><CardContent className="grid gap-3 pt-2">
     {failure ? <Alert tone="danger">{failure}</Alert> : null}
     {loading ? <LoadingBlock label="Checking provider configuration" rows={2} /> : providers.map((provider) => <div key={provider.provider} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-3">
-      <div><p className="font-medium">{provider.provider === "mpesa" ? "M-Pesa Daraja" : "Paystack"}</p><p className="text-xs text-mut">{provider.enabled ? (provider.mode === "live" ? "Enabled · production" : provider.mode === "test" ? "Enabled · test mode" : "Enabled · not configured") : "Paused"}</p></div>
+      <div><p className="font-medium">M-Pesa Daraja</p><p className="text-xs text-mut">{provider.enabled ? (provider.mode === "live" ? "Enabled · production" : "Enabled · not ready") : "Paused"}</p>{provider.issues?.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-mut">{provider.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul> : null}</div>
       <div className="flex items-center gap-3"><Badge tone={provider.live ? "success" : "warning"}>{provider.live ? "Live" : provider.mode === "test" ? "Test mode" : provider.configured ? "Ready · paused" : "Not ready"}</Badge><Button size="sm" variant={provider.enabled ? "secondary" : "primary"} loading={busy === provider.provider} disabled={busy !== null || (!provider.enabled && !provider.configured)} onClick={() => void toggle(provider)}>{provider.enabled ? "Disconnect" : "Enable"}</Button></div>
     </div>)}
-    <p className="text-xs text-mut">Disconnecting a provider prevents new payment attempts through the provider; existing payments remain available for reconciliation.</p>
+    <p className="text-xs text-mut">Pausing M-Pesa prevents new payment attempts. Historical payment records remain available for reconciliation.</p>
   </CardContent></Card>;
-}
-
-function Paystack({ data }: { data: IntegrationActivity }) {
-  const p = data.paystack;
-  const hasLive = Boolean(p.last_service_payment_at || p.last_movie_payment_at);
-  return (
-    <IntegrationCard
-      title="Paystack"
-      description="Card and mobile money checkout for quotation milestones (40/40/20), verified on the server and by webhook."
-      status={p.review_required_open > 0 ? <Badge tone="danger">Needs review</Badge> : hasLive ? <Badge tone="success">Receiving payments</Badge> : <Badge>No live payments yet</Badge>}
-      note={
-        p.review_required_open > 0 ? (
-          <Alert tone="warning" className="mt-3">
-            A payment under review had an amount or currency that did not match its milestone. Check it in Commerce operations before releasing work.
-          </Alert>
-        ) : null
-      }
-    >
-      <DetailRow label="Last service payment">{when(p.last_service_payment_at)}</DetailRow>
-      <DetailRow label="Last live Movie Shop payment">{when(p.last_movie_payment_at)}</DetailRow>
-      <DetailRow label="Last Movie Shop test payment">{when(p.last_test_movie_payment_at)}</DetailRow>
-      <DetailRow label="Checkouts started (30 days)">{formatNumber(p.attempts_30d)}</DetailRow>
-      <DetailRow label="Paid (30 days)">{formatNumber(p.paid_30d)}</DetailRow>
-      <DetailRow label="Payments awaiting manual review">{formatNumber(p.review_required_open)}</DetailRow>
-    </IntegrationCard>
-  );
 }
 
 function Mpesa({ data }: { data: IntegrationActivity }) {
@@ -168,7 +141,7 @@ function Mpesa({ data }: { data: IntegrationActivity }) {
   return (
     <IntegrationCard
       title="M-Pesa (Daraja)"
-      description="STK push records from the M-Pesa Edge Functions. It is not offered at storefront checkout."
+      description="Safaricom Buy Goods STK payments used across meetings, service milestones, Movie Shop and eligible Electronics Shop orders."
       status={m.payments_total > 0 ? <Badge tone="success">Records present</Badge> : <Badge>No records</Badge>}
     >
       <DetailRow label="Payment records">{formatNumber(m.payments_total)}</DetailRow>

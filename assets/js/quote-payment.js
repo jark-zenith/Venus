@@ -43,24 +43,14 @@
   };
 
   function showPaymentOptions() {
-    actions.innerHTML = "";
-    const wrap = document.createElement("div"); wrap.className = "payment-method-options";
-    const methodLabel = document.createElement("label"); methodLabel.textContent = "Choose payment method"; methodLabel.htmlFor = "quote-payment-provider";
-    const method = document.createElement("select"); method.id = "quote-payment-provider"; method.className = "page-input";
-    [["mpesa", "M-Pesa · STK Push · Preferred"], ["paystack", "Paystack · Card / mobile money"]].forEach(([value, label]) => {
-      const option = document.createElement("option"); option.value = value; option.textContent = label; method.appendChild(option);
-    });
-    method.value = "mpesa";
+    const wrap = document.createElement("div"); wrap.className = "quote-payment-options";
     const phoneLabel = document.createElement("label"); phoneLabel.textContent = "M-Pesa phone number"; phoneLabel.htmlFor = "quote-mpesa-phone";
     const phone = document.createElement("input"); phone.id = "quote-mpesa-phone"; phone.className = "page-input";
     phone.type = "tel"; phone.inputMode = "tel"; phone.autocomplete = "tel"; phone.placeholder = "0712345678";
-    phone.hidden = method.value !== "mpesa";
-    method.addEventListener("change", () => { phone.hidden = method.value !== "mpesa"; phoneLabel.hidden = phone.hidden; });
-    phoneLabel.hidden = phone.hidden;
-    const note = document.createElement("small"); note.textContent = "For M-Pesa, enter the Kenyan number that should receive the PIN prompt. Never share your PIN with Venus.";
-    const button = document.createElement("button"); button.type = "button"; button.className = "page-button"; button.textContent = "Continue to payment";
-    button.addEventListener("click", () => void startCheckout(method.value, phone.value));
-    wrap.append(methodLabel, method, phoneLabel, phone, note, button); actions.appendChild(wrap);
+    const note = document.createElement("small"); note.textContent = "Venus accepts M-Pesa only for new payments. Enter the Kenyan number that should receive the STK PIN prompt. Never share your PIN with Venus.";
+    const button = document.createElement("button"); button.type = "button"; button.className = "page-button"; button.textContent = "Send M-Pesa prompt";
+    button.addEventListener("click", () => void startCheckout(phone.value));
+    wrap.append(phoneLabel, phone, note, button); actions.appendChild(wrap);
   }
 
   async function verifyPayment() {
@@ -77,42 +67,34 @@
     } catch (error) { setState(error.message || "We could not verify this payment yet.", "error"); showRetry("Check payment status", verifyPayment); }
   }
 
-  async function startCheckout(provider = "mpesa", phone = "") {
+  async function startCheckout(phone = "") {
     if (!token) { setState("This payment link is incomplete. Please ask Venus for a new payment link.", "error"); return; }
-    setState(provider === "mpesa" ? "Preparing your M-Pesa prompt…" : "Preparing secure Paystack checkout…"); actions.innerHTML = "";
+    setState("Preparing your M-Pesa prompt…"); actions.innerHTML = "";
     try {
-      const { data } = await call("service-quote-checkout", { token, provider, ...(provider === "mpesa" ? { phone } : {}) });
+      const { data } = await call("service-quote-checkout", { token, phone });
       if (data.status === "paid") { setState("This installment has already been paid.", "success"); return; }
       showSummary(data.amount_kes, data.stage, data.percentage);
-      if (data.status === "pending" && data.provider && data.provider !== provider) {
-        activeReference = data.reference || activeReference;
-        setState(data.message || `A ${data.provider === "mpesa" ? "M-Pesa" : "Paystack"} payment is already in progress. Finish or check that payment before starting another.`);
-        if (data.authorization_url) showRetry("Continue existing Paystack checkout", () => { window.location.assign(data.authorization_url); });
-        else showRetry("Check existing payment", verifyPayment);
-        return;
-      }
-      if (provider === "paystack" && data.authorization_url) { setState("Redirecting you to Paystack…"); window.location.assign(data.authorization_url); return; }
-      if (provider === "mpesa" && data.reference) {
+      if (data.status === "pending" && data.provider === "mpesa" && data.reference) {
         activeReference = data.reference;
         setState(data.message || "M-Pesa prompt sent. Enter your PIN on your phone.");
         showRetry("Check payment status", verifyPayment);
         return;
       }
-      setState("The payment provider did not return a valid checkout request. Please try again or contact Venus.", "error");
-      showRetry("Choose payment method", showPaymentOptions);
+      setState("The payment request is not ready. Please check the message and contact Venus if it requires manual review.", "error");
+      showRetry("Check payment status", verifyPayment);
     } catch (error) {
       const message = error.message || "Could not prepare the payment.";
       const providerMessages = {
-        paystack_initialization_failed: "Paystack could not start this checkout. No payment was taken. Please try again later or contact Venus.",
-        paystack_test_mode_not_configured: "Venus Paystack test credentials are unavailable. No payment was taken.",
-        mpesa_buy_goods_not_configured: "Venus M-Pesa Buy Goods setup is not ready yet. No payment was requested.",
-        mpesa_configuration_incomplete: "Venus M-Pesa configuration is incomplete. No payment was requested."
+        mpesa_initialization_failed: "Safaricom could not start the M-Pesa prompt. No payment was taken. Check the number and try again.",
+        mpesa_provider_disabled: "M-Pesa is paused in Venus Admin. Contact Venus.",
+        mpesa_transaction_limit_exceeded: "This milestone exceeds the KSh 250,000 M-Pesa limit. Contact Venus to arrange an approved split.",
+        legacy_payment_requires_review: "An older payment attempt is still pending. Contact Venus to reconcile it before starting a new M-Pesa payment."
       };
       if (providerMessages[message]) setState(providerMessages[message], "error");
       else if (message === "payment_link_expired") setState("This payment link has expired. Please ask Venus for a new secure payment link.", "error");
       else if (message === "payment_review_required") setState("This transaction needs a manual check. Please contact Venus before retrying or making another payment.", "error");
-      else setState(message === "payment_provider_disabled" ? "This payment method is currently paused by Venus. Choose another method or contact Venus." : message, "error");
-      showRetry("Choose payment method", showPaymentOptions);
+      else setState(message, "error");
+      showRetry("Check payment status", verifyPayment);
     }
   }
 
