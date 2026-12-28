@@ -15,11 +15,11 @@ Venus uses Daraja **Lipa Na M-PESA Online (STK Push)** with the approved Buy Goo
 
 All values are stored as Supabase Edge Function secrets. Never commit them, expose them in browser code, or paste them into logs or support tickets. The callback endpoint validates the token before processing a callback.
 
-## Provider controls
+## Provider controls and owner-only diagnostics
 
-`public.payment_provider_settings` stores the independent `paystack` and `mpesa` enable switches. Both are initially enabled. The owner-only **Admin → Integrations → Payment provider controls** panel reports whether each provider is configured and live, and can pause or re-enable either provider without deleting its credentials.
+`public.payment_provider_settings` stores the independent `paystack` and `mpesa` enable switches. New customer payments use M-Pesa; Paystack is disabled for new checkout while historical Paystack records remain available for reconciliation.
 
-Disabling a provider blocks new payment attempts through that provider. It does not delete existing payment records or prevent reconciliation of payments already initiated.
+The owner-only **Admin → Integrations → Payment provider controls** endpoint reports configuration readiness without returning secret values. Its `test_connection` action checks the production Daraja OAuth client-credentials endpoint and returns only an authenticated/not-authenticated result and timestamp. It does not initiate an STK Push, charge a customer, or expose the access token. A successful OAuth check confirms the consumer key/secret pair is accepted by Daraja; it does not prove that the Till/passkey is authorized for STK Push or that a callback will be delivered.
 
 ## Supported payment flows
 
@@ -27,12 +27,12 @@ Disabling a provider blocks new payment attempts through that provider. It does 
 | --- | --- | --- |
 | Prepaid meeting hosting | STK Push | Server-calculated USD hours × $5/hour, converted to KES at initiation |
 | Metered meeting hosting | STK Push when host ends the meeting | Server-calculated duration at $5/hour, converted to KES at initiation |
-| Accepted service-quote milestones | STK Push alongside Paystack | Accepted installment amount stored in Venus, in KES |
+| Accepted service-quote milestones | STK Push | Accepted installment amount stored in Venus, in KES |
 | Existing contract payments | STK Push | Contract/payment amount stored in Venus, in KES |
-| Movie Shop | Not enabled for real sales | Sales remain blocked until each title's distribution rights and sale terms are confirmed |
-| Electronics Shop | Not enabled for checkout | The catalogue remains quotation-based until stock, final price and order checkout are confirmed |
+| Movie Shop | STK Push | Published title sale price and rights-confirmed order data |
+| Electronics Shop | STK Push | Published product price and server-calculated delivery/order data |
 
-Paystack remains a separate provider. Its existing checkout and verification paths are retained. The customer or host can choose a provider only where the relevant checkout supports that choice. Metered meeting settlement defaults to Paystack unless the host selects M-Pesa when ending the meeting.
+The customer cannot choose Paystack for new customer payments. Historical Paystack payment records are retained for reconciliation and are not deleted by disabling the provider.
 
 ## Meeting currency conversion
 
@@ -48,6 +48,10 @@ The meeting rate remains **USD 5 per hour**. M-Pesa requires KES, so Venus fetch
 6. The owner/finance reconciliation function can query a pending STK request by its Venus payment record ID across contracts, service quotes and meetings.
 
 Safaricom STK field limits are enforced: the single-transaction ceiling is KSh 250,000, `AccountReference` is at most 12 characters, and `TransactionDesc` is at most 13 characters. Service-quote installments above the single-transaction ceiling must use another approved payment arrangement; Venus does not split or alter an accepted installment automatically.
+
+## Database permissions
+
+The Shop checkout Edge Function uses the Supabase `service_role` client to read published product rows from `public.shop_products`. That role has table-level `SELECT` only for this checkout read; it does not grant public access and does not bypass the need to keep the table's RLS policies correctly scoped for browser clients.
 
 ## Adding M-Pesa to a future payable workflow
 
