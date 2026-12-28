@@ -392,9 +392,10 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
       )}
       {fit && pres && (
         <div className="absolute inset-0 z-10 grid place-items-center bg-black/90 p-4 pb-28 pt-24" onClick={() => setFit(false)}>
-          {pres.kind === "file" ? <div ref={fitHost} className="max-h-full max-w-full [&>canvas]:max-h-[calc(100vh-14rem)] [&>canvas]:max-w-full [&>canvas]:rounded-lg [&>canvas]:shadow-2xl" />
+          {pres.kind === "file" ? (pres.mime.startsWith("video/") && sharedVideoUrl
+            ? <video src={sharedVideoUrl} className="max-h-full max-w-full rounded-lg" autoPlay muted playsInline controls loop onClick={(event) => event.stopPropagation()} />
+            : <div ref={fitHost} className="max-h-full max-w-full [&>canvas]:max-h-[calc(100vh-14rem)] [&>canvas]:max-w-full [&>canvas]:rounded-lg [&>canvas]:shadow-2xl" />)
             : presStream ? <VideoEl stream={presStream} className="max-h-full max-w-full rounded-lg" />
-              : sharedVideoUrl ? <video src={sharedVideoUrl} className="max-h-full max-w-full rounded-lg" autoPlay muted playsInline controls loop />
               : <p className="text-[var(--hq-mist)]">Waiting for the shared screen…</p>}
         </div>
       )}
