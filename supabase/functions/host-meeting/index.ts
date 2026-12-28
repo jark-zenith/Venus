@@ -116,6 +116,15 @@ async function verifyPaystack(reference: string) {
   return body.data as { status: string; amount: number; currency: string; reference: string; id: number; gateway_response: string };
 }
 
+function mpesaProductionReady(): boolean {
+  const shortcode = Deno.env.get("MPESA_SHORTCODE") ?? "";
+  return Deno.env.get("MPESA_ENV") === "production"
+    && Deno.env.get("MPESA_TRANSACTION_TYPE") === "CustomerBuyGoodsOnline"
+    && Boolean(shortcode && Deno.env.get("MPESA_PARTYB") === shortcode && Deno.env.get("MPESA_PASSKEY")
+      && Deno.env.get("MPESA_CONSUMER_KEY") && Deno.env.get("MPESA_CONSUMER_SECRET")
+      && Deno.env.get("MPESA_CALLBACK_URL") && Deno.env.get("MPESA_CALLBACK_TOKEN"));
+}
+
 async function providerIsEnabled(provider: "paystack" | "mpesa"): Promise<boolean> {
   const { data, error } = await admin.from("payment_provider_settings").select("enabled").eq("provider", provider).maybeSingle();
   if (error) throw error;
@@ -312,7 +321,7 @@ Deno.serve(async (req) => {
       const iceServers: Array<{ urls: string[]; username?: string; credential?: string }> = [{ urls: ["stun:stun.l.google.com:19302"] }];
       if (turnConfigured) iceServers.push({ urls: turnUrls, username: turnUsername, credential: turnCredential });
       return response({ publicUrl: APP_URL, iceServers, turnConfigured, maxUploadMb: 25,
-        payments: { mode: PAYSTACK_SECRET ? "paystack" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS, providers: { paystack: PAYSTACK_SECRET ? await providerIsEnabled("paystack") : false, mpesa: await providerIsEnabled("mpesa") && Deno.env.get("MPESA_ENV") === "production" } } });
+        payments: { mode: PAYSTACK_SECRET ? "paystack" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS, providers: { paystack: PAYSTACK_SECRET ? await providerIsEnabled("paystack") : false, mpesa: await providerIsEnabled("mpesa") && mpesaProductionReady() } } });
     }
 
     if (action === "get") {

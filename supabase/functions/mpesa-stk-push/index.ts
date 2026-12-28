@@ -31,7 +31,9 @@ Deno.serve(async (req) => {
     return json(req, { error: "daraja_buy_goods_not_configured" }, 503);
   }
   const shortcode = Deno.env.get("MPESA_SHORTCODE") ?? "";
-  if (!shortcode || (Deno.env.get("MPESA_PARTYB") ?? "") !== shortcode || !Deno.env.get("MPESA_PASSKEY")) {
+  if (!shortcode || (Deno.env.get("MPESA_PARTYB") ?? "") !== shortcode || !Deno.env.get("MPESA_PASSKEY")
+    || !Deno.env.get("MPESA_CONSUMER_KEY") || !Deno.env.get("MPESA_CONSUMER_SECRET")
+    || !Deno.env.get("MPESA_CALLBACK_URL") || !Deno.env.get("MPESA_CALLBACK_TOKEN")) {
     return json(req, { error: "daraja_till_configuration_incomplete" }, 503);
   }
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
