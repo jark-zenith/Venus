@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-const REACTIONS = ["👍", "👏", "😂", "❤️", "🎉", "🤔", "🙌", "✅"];
+const REACTIONS = ["👍", "👏", "❤️", "😂", "🎉"];
 const GRACE_MS = 30000;
 const clean = (s, max) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
 const id = () => randomBytes(6).toString("base64url");
