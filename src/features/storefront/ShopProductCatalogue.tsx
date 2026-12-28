@@ -11,7 +11,7 @@ function conditionLabel(condition: ShopProduct["condition"]) {
   if (condition === "new") return "New";
   if (condition === "refurbished") return "Refurbished";
   if (condition === "used") return "Used";
-  return "Condition confirmed in quotation";
+  return "Condition confirmed before dispatch";
 }
 
 function ProductCard({ product, onEnquire, onBuy }: { product: ShopProduct; onEnquire: (product: ShopProduct) => void; onBuy: (product: ShopProduct) => void }) {
@@ -35,13 +35,13 @@ function ProductCard({ product, onEnquire, onBuy }: { product: ShopProduct; onEn
         <p className="mt-3 flex-1 text-sm leading-relaxed text-mut">{product.description}</p>
         {product.specifications.length ? <ul className="mt-3 flex flex-wrap gap-1.5">{product.specifications.slice(0, 3).map((spec) => <li key={spec} className="rounded-full bg-card px-2.5 py-1 text-[11px] text-mut">{spec}</li>)}</ul> : null}
         <div className="mt-5 border-t border-line pt-4">
-          <p className="text-xs text-mut">{product.priceKes === null ? "Pricing" : "Venus price"}</p>
+          <p className="text-xs text-mut">{product.priceKes === null ? "Pricing" : "Provisional Venus price"}</p>
           <p className="mt-1 text-lg font-semibold text-ink">{product.priceKes === null ? "Request current price" : formatKES(product.priceKes)}</p>
-          <p className="mt-1 text-xs text-mut">Delivery quoted separately.</p><p className="mt-1 text-xs text-mut">{product.availabilityNote}</p>
+          <p className="mt-1 text-xs text-mut">Market reference + 5% Venus upkeep. Delivery quoted separately.</p><p className="mt-1 text-xs text-mut">{product.availabilityNote}</p>
           <Button className="mt-4 w-full" size="sm" disabled={product.priceKes === null || product.condition === "confirm"} onClick={() => onBuy(product)}>
-            {product.priceKes === null ? "Buy · price pending" : product.condition === "confirm" ? "Buy · details pending" : "Buy with M-Pesa"}
+            {product.priceKes === null ? "Buy · price pending" : product.condition === "confirm" ? "Buy · condition confirmation pending" : "Buy with M-Pesa"}
           </Button>
-          {(product.priceKes === null || product.condition === "confirm") ? <p className="mt-2 text-xs text-mut">Publish a verified price and confirm product condition to enable checkout.</p> : null}
+          {(product.priceKes === null || product.condition === "confirm") ? <p className="mt-2 text-xs text-mut">{product.priceKes === null ? "A market reference is still needed to publish a provisional price." : "The provisional price is ready. Venus must confirm the product condition before M-Pesa checkout can begin."}</p> : null}
           <Button className="mt-2 w-full" size="sm" variant="secondary" onClick={() => onEnquire(product)}>Request a quotation <IconArrowRight size={16} /></Button>
         </div>
       </div>
@@ -164,7 +164,7 @@ export function ShopProductCatalogue() {
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-mut">Venus Shop</p>
           <h2 id="electronics-heading" className="mt-2 text-xl font-semibold tracking-tight text-ink sm:text-2xl">Electronics and technology products</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-mut">Browse products and request a quotation. Prices are published after comparing three similar Kenyan retail listings and adding the 5% Venus upkeep markup. Delivery is quoted separately.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-mut">Browse the catalogue and request a quotation, or buy eligible products with M-Pesa. Provisional prices use the latest recorded Kenyan retail reference plus 5% Venus upkeep. Stock and product condition are confirmed before dispatch; delivery is quoted separately.</p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <div className="relative sm:w-60"><IconSearch size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mut" /><Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products" aria-label="Search products" className="pl-9" /></div>
