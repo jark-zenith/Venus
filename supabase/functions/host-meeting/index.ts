@@ -132,11 +132,13 @@ async function providerIsEnabled(provider: "paystack" | "mpesa"): Promise<boolea
 }
 
 async function liveUsdKesRate(): Promise<{ rate: number; date: string }> {
-  const res = await fetch("https://api.frankfurter.dev/v1/latest?base=USD&symbols=KES", { headers: { Accept: "application/json" } });
+  const res = await fetch("https://api.frankfurter.dev/v2/rates?base=USD&quotes=KES", { headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error("The live USD/KES exchange rate is temporarily unavailable. Please try again shortly.");
-  const data = await res.json();
-  const rate = Number(data?.rates?.KES);
-  const date = String(data?.date ?? "");
+  const rows = await res.json() as Array<{ base?: string; quote?: string; rate?: number; date?: string }>;
+  if (!Array.isArray(rows)) throw new Error("The live USD/KES exchange rate response could not be validated.");
+  const row = rows.find((item) => item.base === "USD" && item.quote === "KES");
+  const rate = Number(row?.rate);
+  const date = String(row?.date ?? "");
   if (!Number.isFinite(rate) || rate <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("The live USD/KES exchange rate could not be validated.");
   return { rate, date };
 }
