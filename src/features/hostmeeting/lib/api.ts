@@ -8,7 +8,7 @@ export interface MeetingPublic {
 export interface MeetingBilling { plan: "prepaid" | "metered" | "none"; hours: number | null; amountUsd: number; endsAt: number | null; }
 export interface PaymentIntent {
   intentId: string; plan: "prepaid" | "metered"; hours: number | null; amountUsd: number;
-  status: "requires_payment" | "paid"; provider: "paystack" | "none" | "mock";
+  status: "requires_payment" | "paid"; provider: "paystack" | "mpesa" | "none" | "mock";
   reference?: string; authorizationUrl?: string; amountKes?: number; fxRate?: number; fxDate?: string; message?: string;
 }
 export interface PaymentsConfig { mode: "disabled" | "paystack" | "mock" | string; usdPerHour: number; maxPrepaidHours: number; providers?: { paystack: boolean; mpesa: boolean }; }
