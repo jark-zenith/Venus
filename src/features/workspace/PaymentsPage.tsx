@@ -66,7 +66,7 @@ export default function PaymentsPage() {
       <PageHeader
         eyebrow="Orders and payments"
         title="Payments"
-        description="Every payment attempt on your account and its status, as confirmed by Paystack."
+        description="Every payment attempt on your account and its status, as confirmed by Venus’s payment provider."
         actions={<RefreshButton onClick={reload} loading={loading && Boolean(data)} />}
       />
 
@@ -154,17 +154,17 @@ export default function PaymentsPage() {
           <p className="font-semibold text-ink">What the statuses mean</p>
           <ul className="grid gap-1.5">
             <li>
-              <strong className="text-ink">Paid</strong>: Paystack confirmed the payment to Venus servers. Only these have receipts.
+              <strong className="text-ink">Paid</strong>: Paystack or M-Pesa confirmed the payment to Venus. Only verified payments have receipts.
             </li>
             <li>
-              <strong className="text-ink">Pending</strong>: a checkout was started and is waiting for Paystack to confirm it.
+              <strong className="text-ink">Pending</strong>: a checkout was started and is waiting for the payment provider to confirm it.
             </li>
             <li>
               <strong className="text-ink">Failed or abandoned</strong>: the checkout was not completed. You can try again from your
               quotations.
             </li>
             <li>
-              <strong className="text-ink">Under review</strong>: Paystack returned details Venus must check by hand. Please{" "}
+              <strong className="text-ink">Under review</strong>: The payment provider returned details Venus must check by hand. Please{" "}
               <Link to="/workspace/support" className="font-semibold text-link underline-offset-4 hover:underline">
                 contact support
               </Link>{" "}
