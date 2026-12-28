@@ -97,11 +97,14 @@ function IntegrationCard({
 }
 
 type ProviderState = { provider: "mpesa"; enabled: boolean; configured: boolean; live: boolean; mode: "live" | "unavailable"; updatedAt: string | null; issues?: string[] };
+type DarajaDiagnostic = { authenticated: boolean; environment: string; checkedAt: string };
 
 function ProviderControls() {
   const [providers, setProviders] = useState<ProviderState[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [diagnostic, setDiagnostic] = useState<DarajaDiagnostic | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const load = async () => {
     setLoading(true); setFailure(null);
@@ -115,6 +118,20 @@ function ProviderControls() {
     finally { setLoading(false); }
   };
   useEffect(() => { void load(); }, []);
+  const testConnection = async () => {
+    setTesting(true); setFailure(null); setDiagnostic(null);
+    try {
+      const supabase = await getSupabase();
+      const { data, error } = await supabase.functions.invoke("payment-provider-admin", { body: { action: "test_connection" } });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error === "provider_not_configured"
+        ? `M-Pesa configuration incomplete: ${(data.issues ?? []).join("; ")}`
+        : data.error);
+      if (typeof data?.daraja?.authenticated !== "boolean") throw new Error("Daraja returned an unexpected diagnostic response.");
+      setDiagnostic(data.daraja as DarajaDiagnostic);
+    } catch (error) { setFailure(error instanceof Error ? error.message : "Daraja connection test failed."); }
+    finally { setTesting(false); }
+  };
   const toggle = async (provider: ProviderState) => {
     setBusy(provider.provider); setFailure(null);
     try {
@@ -128,10 +145,15 @@ function ProviderControls() {
   };
   return <Card><CardHeader><div><CardTitle>Payment provider controls</CardTitle><p className="mt-1 text-sm text-mut">M-Pesa Daraja is the only provider offered for new customer payments. Existing legacy transactions remain available for reconciliation.</p></div></CardHeader><CardContent className="grid gap-3 pt-2">
     {failure ? <Alert tone="danger">{failure}</Alert> : null}
+    {diagnostic ? <Alert tone={diagnostic.authenticated ? "success" : "danger"}>{diagnostic.authenticated ? "Daraja production OAuth authentication succeeded." : "Daraja did not accept the production OAuth credentials."} Checked {formatDateTime(diagnostic.checkedAt)}. This test does not send an STK prompt.</Alert> : null}
     {loading ? <LoadingBlock label="Checking provider configuration" rows={2} /> : providers.map((provider) => <div key={provider.provider} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-3">
       <div><p className="font-medium">M-Pesa Daraja</p><p className="text-xs text-mut">{provider.enabled ? (provider.mode === "live" ? "Enabled · production" : "Enabled · not ready") : "Paused"}</p>{provider.issues?.length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-mut">{provider.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul> : null}</div>
       <div className="flex items-center gap-3"><Badge tone={provider.live ? "success" : "warning"}>{provider.live ? "Live" : provider.configured ? "Ready · paused" : "Not ready"}</Badge><Button size="sm" variant={provider.enabled ? "secondary" : "primary"} loading={busy === provider.provider} disabled={busy !== null || (!provider.enabled && !provider.configured)} onClick={() => void toggle(provider)}>{provider.enabled ? "Disconnect" : "Enable"}</Button></div>
     </div>)}
+    <div className="flex flex-wrap items-center gap-3">
+      <Button size="sm" variant="secondary" loading={testing} disabled={loading || busy !== null || testing || !providers.some((provider) => provider.configured)} onClick={() => void testConnection()}>Test Daraja connection</Button>
+      <p className="text-xs text-mut">Tests production OAuth only. It does not send an STK prompt or charge a customer.</p>
+    </div>
     <p className="text-xs text-mut">Pausing M-Pesa prevents new payment attempts. Historical payment records remain available for reconciliation.</p>
   </CardContent></Card>;
 }
