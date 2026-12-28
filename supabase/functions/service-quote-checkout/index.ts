@@ -23,7 +23,7 @@ Deno.serve(async (req) => {
   let body: { token?: string; provider?: string; phone?: string };
   try { body = await req.json(); } catch { return json(req, { error: "invalid_request" }, 400); }
   const token = String(body.token ?? "");
-  const provider = body.provider === "mpesa" ? "mpesa" : "paystack";
+  const provider = body.provider === "paystack" ? "paystack" : "mpesa";
   if (token.length < 32 || token.length > 128) return json(req, { error: "invalid_payment_link" }, 400);
 
   const admin = serviceClient();

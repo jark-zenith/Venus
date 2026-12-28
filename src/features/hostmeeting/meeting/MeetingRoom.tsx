@@ -89,6 +89,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
   const [reactOpen, setReactOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [endProvider, setEndProvider] = useState<"paystack" | "mpesa">("paystack");
+  const [endMpesaAvailable, setEndMpesaAvailable] = useState(false);
   const [endPhone, setEndPhone] = useState("");
   const [retryProvider, setRetryProvider] = useState<"paystack" | "mpesa">("mpesa");
   const [retryPhone, setRetryPhone] = useState("");
@@ -109,6 +110,20 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
   const isHost = me?.role === "host" || role === "host";
 
   useEffect(() => { client.connect(); return () => client.dispose(); }, [client]);
+  useEffect(() => {
+    let active = true;
+    void api.config().then((config) => {
+      if (!active) return;
+      const ready = config.payments.providers?.mpesa === true;
+      setEndMpesaAvailable(ready);
+      setEndProvider(ready ? "mpesa" : "paystack");
+    }).catch(() => {
+      if (!active) return;
+      setEndMpesaAvailable(false);
+      setEndProvider("paystack");
+    });
+    return () => { active = false; };
+  }, []);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   useEffect(() => { if (client.notice) { setToast(client.notice); client.clearNotice(); const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); } }, [state, client]);
   useEffect(() => {
@@ -515,7 +530,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
                 <p className="text-xs text-[var(--hq-mist)]">The final invoice is calculated at $5/hour, rounded up by the minute.</p>
                 <label className="block text-xs font-medium" htmlFor="meeting-end-provider">Payment method</label>
                 <select id="meeting-end-provider" className="field" value={endProvider} onChange={(event) => setEndProvider(event.target.value as "paystack" | "mpesa")}>
-                  <option value="paystack">Paystack</option><option value="mpesa">M-Pesa</option>
+                  <option value="paystack">Paystack</option><option value="mpesa" disabled={!endMpesaAvailable}>M-Pesa{!endMpesaAvailable ? " · Unavailable" : " · Default"}</option>
                 </select>
                 {endProvider === "mpesa" && <>
                   <label className="block text-xs font-medium" htmlFor="meeting-end-phone">M-Pesa phone number</label>

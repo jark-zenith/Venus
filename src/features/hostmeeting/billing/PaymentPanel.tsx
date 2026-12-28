@@ -54,13 +54,16 @@ export function PaymentPrompt({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
-  const [provider, setProvider] = useState<"paystack" | "mpesa">("paystack");
+  const [provider, setProvider] = useState<"paystack" | "mpesa">("mpesa");
   const [phone, setPhone] = useState("");
   const [pending, setPending] = useState<PaymentIntent | null>(null);
   const amount = choice.plan === "prepaid" ? prepaidMinutesAmount(choice.minutes) : 0;
   const providers = paymentsConfig?.providers ?? { paystack: paymentsConfig?.mode === "paystack", mpesa: false };
-  const available = choice.plan === "metered" ? (providers.paystack || providers.mpesa) : provider === "paystack" ? providers.paystack : providers.mpesa;
-  const paystackMinimumNotMet = choice.plan === "prepaid" && provider === "paystack" && amount < MIN_PAYSTACK_USD;
+  const selectedProvider = providers.mpesa
+    ? (provider === "paystack" && providers.paystack ? "paystack" : "mpesa")
+    : "paystack";
+  const available = choice.plan === "metered" ? (providers.paystack || providers.mpesa) : selectedProvider === "paystack" ? providers.paystack : providers.mpesa;
+  const paystackMinimumNotMet = choice.plan === "prepaid" && selectedProvider === "paystack" && amount < MIN_PAYSTACK_USD;
 
   const confirm = async () => {
     setBusy(true); setError(null);
@@ -73,7 +76,7 @@ export function PaymentPrompt({
         setError("M-Pesa has not confirmed the payment yet. Check your phone for the STK prompt and enter your PIN. Do not start another payment while this one is pending.");
         return;
       }
-      const selectedProvider = choice.plan === "metered" ? "paystack" : provider;
+      const selectedProvider = choice.plan === "metered" ? "paystack" : selectedProvider;
       const intent = await api.paymentIntent({ plan: choice.plan, ...(choice.plan === "prepaid" ? { minutes: choice.minutes } : {}), email, provider: selectedProvider, ...(selectedProvider === "mpesa" ? { phone } : {}) });
       if (choice.plan === "prepaid" && selectedProvider === "paystack") {
         if (!intent.authorizationUrl) throw new Error("Paystack did not return a checkout link. Please try again.");
@@ -123,11 +126,11 @@ export function PaymentPrompt({
         {choice.plan === "prepaid" && !pending && <fieldset className="grid grid-cols-2 gap-2">
           <legend className="label col-span-2">Choose payment method</legend>
           <label className={`rounded-lg border p-3 text-sm ${provider === "paystack" ? "border-[var(--hq-brand)]" : "border-[var(--hq-line)]"}`}>
-            <input type="radio" name="meeting-provider" className="mr-2" checked={provider === "paystack"} onChange={() => setProvider("paystack")} disabled={!providers.paystack} />Paystack
+            <input type="radio" name="meeting-provider" className="mr-2" checked={selectedProvider === "paystack"} onChange={() => setProvider("paystack")} disabled={!providers.paystack} />Paystack
             {!providers.paystack && <span className="mt-1 block text-xs text-[var(--hq-mist)]">Unavailable</span>}
           </label>
           <label className={`rounded-lg border p-3 text-sm ${provider === "mpesa" ? "border-[var(--hq-brand)]" : "border-[var(--hq-line)]"}`}>
-            <input type="radio" name="meeting-provider" className="mr-2" checked={provider === "mpesa"} onChange={() => setProvider("mpesa")} disabled={!providers.mpesa} />M-Pesa
+            <input type="radio" name="meeting-provider" className="mr-2" checked={selectedProvider === "mpesa"} onChange={() => setProvider("mpesa")} disabled={!providers.mpesa} />M-Pesa
             {!providers.mpesa && <span className="mt-1 block text-xs text-[var(--hq-mist)]">Unavailable</span>}
           </label>
           {!providers.mpesa && (paymentsConfig?.providerIssues?.mpesa?.length ?? 0) > 0 && (
@@ -148,7 +151,7 @@ export function PaymentPrompt({
         {error && <p role="alert" className="text-sm text-[var(--hq-danger)]">{error}</p>}
         <div className="flex flex-wrap gap-2 pt-1">
           <button className="btn-primary" onClick={confirm} disabled={busy || blocked || !available || (choice.plan === "prepaid" && (!Number.isInteger(choice.minutes) || choice.minutes < 1 || choice.minutes > MAX_PREPAID_MINUTES)) || paystackMinimumNotMet || (provider === "mpesa" && !pending && phone.trim().length < 9) || !email.trim()}>
-            {busy ? (pending ? "Checking…" : "Preparing…") : pending ? "Check payment status" : choice.plan === "prepaid" ? `Continue with ${provider === "mpesa" ? "M-Pesa" : "Paystack"}` : "Create metered meeting"}
+            {busy ? (pending ? "Checking…" : "Preparing…") : pending ? "Check payment status" : choice.plan === "prepaid" ? `Continue with ${selectedProvider === "mpesa" ? "M-Pesa" : "Paystack"}` : "Create metered meeting"}
           </button>
           <button className="btn-ghost" onClick={onCancel} disabled={busy}>Back</button>
         </div>

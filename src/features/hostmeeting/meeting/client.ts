@@ -462,7 +462,7 @@ export class MeetingClient {
     void api.attendance(this.state.meeting.code).then(({ records }) => { this.attendance = records; this.emit(); })
       .catch((e) => { this.notice = (e as Error).message; this.emit(); });
   }
-  end(provider: "paystack" | "mpesa" = "paystack", phone?: string) {
+  end(provider: "paystack" | "mpesa" = "mpesa", phone?: string) {
     void api.hostAction(this.state.meeting.code, "end", { provider, ...(provider === "mpesa" ? { phone } : {}) })
       .then((result) => {
         this.paymentUrl = result.paymentUrl ?? null;
