@@ -1,4 +1,4 @@
-import { corsHeaders, json, paystackTestSecret, serviceClient, sha256, verifyPaystack } from "../_shared/quote-payments.ts";
+import { corsHeaders, json, serviceClient, sha256 } from "../_shared/quote-payments.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
@@ -28,11 +28,15 @@ Deno.serve(async (req) => {
   }
 
   const { data: attempt, error: attemptError } = await admin.from("service_quote_payment_attempts")
-    .select("id,amount_kes,status,provider,checkout_request_id,receipt_number,gateway_response").eq("installment_id", installment.id).eq("reference", reference).maybeSingle();
+    .select("id,amount_kes,status,provider,checkout_request_id,receipt_number,gateway_response,paid_at").eq("installment_id", installment.id).eq("reference", reference).maybeSingle();
   if (attemptError) return json(req, { error: "could_not_load_payment_attempt" }, 500);
   if (!attempt) return json(req, { error: "payment_attempt_not_found" }, 404);
   if (attempt.provider === "mpesa") {
-    if (installment.status === "paid") {
+    if (attempt.status === "paid" || installment.status === "paid") {
+      const paidAt = attempt.paid_at ?? new Date().toISOString();
+      const { error: installmentUpdateError } = await admin.from("service_quote_installments")
+        .update({ status: "paid", paid_at: paidAt }).eq("id", installment.id).neq("status", "paid");
+      if (installmentUpdateError) return json(req, { error: "could_not_record_payment" }, 500);
       return json(req, { status: "paid", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, receipt_number: attempt.receipt_number, message: "M-Pesa payment confirmed." });
     }
     if (attempt.status === "review_required" || installment.status === "review_required") {
@@ -43,71 +47,24 @@ Deno.serve(async (req) => {
     }
     return json(req, { status: "failed", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "M-Pesa did not confirm this payment. You can start a new attempt." }, 402);
   }
-  if (attempt.status === "review_required") {
-    const { error: installmentReviewError } = await admin.from("service_quote_installments")
-      .update({ status: "review_required" }).eq("id", installment.id).neq("status", "paid");
-    if (installmentReviewError) return json(req, { error: "could_not_flag_payment_for_review" }, 500);
-    return json(req, { status: "review_required", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Payment details require manual review." }, 409);
-  }
-  if (!["pending", "failed", "abandoned", "paid"].includes(attempt.status)) {
-    return json(req, { error: "payment_attempt_not_payable" }, 409);
-  }
-
-  const testSecret = paystackTestSecret();
-  if (!testSecret) return json(req, { error: "paystack_test_mode_not_configured" }, 503);
-
-  try {
-    const verified = await verifyPaystack(reference, attempt.amount_kes, testSecret);
-    if (!verified.success) {
-      if (["failed", "abandoned"].includes(verified.status)) {
-        if (attempt.status === "paid") {
-          return json(req, { status: "pending", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Payment confirmation is being reconciled. Please wait or contact Venus." }, 202);
-        }
-        const nextAttemptStatus = verified.status === "abandoned" ? "abandoned" : "failed";
-        const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts")
-          .update({ status: nextAttemptStatus }).eq("id", attempt.id);
-        if (attemptUpdateError) return json(req, { error: "could_not_record_payment_status" }, 500);
-        const { error: installmentUpdateError } = await admin.from("service_quote_installments")
-          .update({ status: "failed" }).eq("id", installment.id).neq("status", "paid");
-        if (installmentUpdateError) return json(req, { error: "could_not_record_payment_status" }, 500);
-        return json(req, { status: "failed", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Paystack did not confirm a successful payment." }, 402);
-      }
-      if (verified.status === "success") {
-        const message = "Payment verification mismatch: expected KES " + attempt.amount_kes + " but Paystack returned " + verified.currency + " " + verified.amount;
-        const { error: attemptReviewError } = await admin.from("service_quote_payment_attempts")
-          .update({ status: "review_required", gateway_response: message }).eq("id", attempt.id);
-        if (attemptReviewError) return json(req, { error: "could_not_flag_payment_for_review" }, 500);
-        const { error: installmentReviewError } = await admin.from("service_quote_installments")
-          .update({ status: "review_required" }).eq("id", installment.id).neq("status", "paid");
-        if (installmentReviewError) return json(req, { error: "could_not_flag_payment_for_review" }, 500);
-        return json(req, { status: "review_required", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Payment details require manual review." }, 409);
-      }
-      return json(req, { status: "pending", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Payment is not yet confirmed." }, 202);
-    }
-
-    const paidAt = verified.paidAt ?? new Date().toISOString();
-    if (attempt.status !== "paid") {
-      const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts").update({
-        status: "paid",
-        paid_at: paidAt,
-        transaction_id: verified.transactionId,
-        channel: verified.channel,
-        receipt_number: verified.receiptNumber,
-        gateway_response: verified.gatewayResponse,
-      }).eq("id", attempt.id).in("status", ["pending", "failed", "abandoned"]);
-      if (attemptUpdateError) return json(req, { error: "could_not_record_payment" }, 500);
-    }
-
-    // Reconcile the installment even when the attempt was marked paid by an
-    // earlier request whose subsequent installment update failed.
-    const { error: installmentUpdateError } = await admin.from("service_quote_installments").update({
-      status: "paid",
-      paid_at: paidAt,
-    }).eq("id", installment.id).neq("status", "paid");
+  if (attempt.status === "paid") {
+    const paidAt = attempt.paid_at ?? new Date().toISOString();
+    const { error: installmentUpdateError } = await admin.from("service_quote_installments")
+      .update({ status: "paid", paid_at: paidAt }).eq("id", installment.id).neq("status", "paid");
     if (installmentUpdateError) return json(req, { error: "could_not_record_payment" }, 500);
     return json(req, { status: "paid", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Payment confirmed." });
-  } catch (error) {
-    console.error("Paystack verification error", error);
-    return json(req, { error: "verification_unavailable" }, 502);
   }
+  if (attempt.status === "failed" || attempt.status === "abandoned") {
+    const { error: installmentUpdateError } = await admin.from("service_quote_installments")
+      .update({ status: "failed" }).eq("id", installment.id).neq("status", "paid");
+    if (installmentUpdateError) return json(req, { error: "could_not_record_payment_status" }, 500);
+    return json(req, { status: "failed", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "The previous payment attempt did not complete. You can start a new M-Pesa payment." }, 402);
+  }
+  const message = "This is a legacy payment attempt from a disabled provider. Venus must reconcile it manually before another M-Pesa payment can be started.";
+  const { error: attemptReviewError } = await admin.from("service_quote_payment_attempts")
+    .update({ status: "review_required", gateway_response: message }).eq("id", attempt.id).eq("status", "pending");
+  const { error: installmentReviewError } = await admin.from("service_quote_installments")
+    .update({ status: "review_required" }).eq("id", installment.id).neq("status", "paid");
+  if (attemptReviewError || installmentReviewError) return json(req, { error: "could_not_flag_payment_for_review" }, 500);
+  return json(req, { status: "review_required", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message }, 409);
 });

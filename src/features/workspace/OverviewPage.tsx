@@ -179,7 +179,7 @@ function ClientOverview() {
               <li>1. Pick a service and package from the live catalogue.</li>
               <li>2. Describe your requirements and submit your order.</li>
               <li>3. Venus reviews it and sends an approved quotation.</li>
-              <li>4. Pay the 40% deposit securely through Paystack to start.</li>
+              <li>4. Pay the 40% deposit securely through M-Pesa to start.</li>
             </ol>
             <div className="flex flex-wrap gap-2 pt-1">
               <ButtonLink to="/services" size="sm">

@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { Badge, Button, Card, Dialog, EmptyState, ErrorState, Field, IconArrowRight, IconSearch, Input, Select, Skeleton, Textarea, useToast } from "@/components/ui";
+import { Alert, Badge, Button, Card, Dialog, EmptyState, ErrorState, Field, IconArrowRight, IconSearch, Input, Select, Skeleton, Textarea, useToast } from "@/components/ui";
 import { formatKES } from "@/lib/format";
 import { getSupabase } from "@/lib/supabase";
 import { useShopProducts, type ShopProduct } from "./data";
@@ -14,7 +14,7 @@ function conditionLabel(condition: ShopProduct["condition"]) {
   return "Condition confirmed in quotation";
 }
 
-function ProductCard({ product, onEnquire }: { product: ShopProduct; onEnquire: (product: ShopProduct) => void }) {
+function ProductCard({ product, onEnquire, onBuy }: { product: ShopProduct; onEnquire: (product: ShopProduct) => void; onBuy: (product: ShopProduct) => void }) {
   const [imageFailed, setImageFailed] = useState(false);
   const showImage = Boolean(product.imageUrl && !imageFailed);
   return (
@@ -38,7 +38,11 @@ function ProductCard({ product, onEnquire }: { product: ShopProduct; onEnquire: 
           <p className="text-xs text-mut">{product.priceKes === null ? "Pricing" : "Venus price"}</p>
           <p className="mt-1 text-lg font-semibold text-ink">{product.priceKes === null ? "Request current price" : formatKES(product.priceKes)}</p>
           <p className="mt-1 text-xs text-mut">Delivery quoted separately.</p><p className="mt-1 text-xs text-mut">{product.availabilityNote}</p>
-          <Button className="mt-4 w-full" size="sm" onClick={() => onEnquire(product)}>Request a quotation <IconArrowRight size={16} /></Button>
+          <Button className="mt-4 w-full" size="sm" disabled={product.priceKes === null || product.condition === "confirm"} onClick={() => onBuy(product)}>
+            {product.priceKes === null ? "Buy · price pending" : product.condition === "confirm" ? "Buy · details pending" : "Buy with M-Pesa"}
+          </Button>
+          {(product.priceKes === null || product.condition === "confirm") ? <p className="mt-2 text-xs text-mut">Publish a verified price and confirm product condition to enable checkout.</p> : null}
+          <Button className="mt-2 w-full" size="sm" variant="secondary" onClick={() => onEnquire(product)}>Request a quotation <IconArrowRight size={16} /></Button>
         </div>
       </div>
     </Card>
@@ -54,6 +58,14 @@ export function ShopProductCatalogue() {
   const [form, setForm] = useState<EnquiryForm>(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+  const [buyProduct, setBuyProduct] = useState<ShopProduct | null>(null);
+  const [buyForm, setBuyForm] = useState({ name: "", email: "", phone: "", location: "", quantity: 1 });
+  const [buySubmitting, setBuySubmitting] = useState(false);
+  const [buyPending, setBuyPending] = useState(false);
+  const [buyCompleted, setBuyCompleted] = useState(false);
+  const [buyReference, setBuyReference] = useState("");
+  const [buyError, setBuyError] = useState("");
+  const [buyMessage, setBuyMessage] = useState("");
   const categories = useMemo(() => [...new Set((products ?? []).map((product) => product.category))].sort(), [products]);
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -65,6 +77,66 @@ export function ShopProductCatalogue() {
   }, [products, category, query]);
 
   const openEnquiry = (product: ShopProduct) => { setForm(EMPTY_FORM); setFormError(""); setSelected(product); };
+  const openBuy = (product: ShopProduct) => {
+    setBuyProduct(product); setBuyForm({ name: "", email: "", phone: "", location: "", quantity: 1 });
+    setBuyError(""); setBuyMessage(""); setBuyReference(""); setBuyPending(false); setBuyCompleted(false);
+  };
+  const checkBuyStatus = async () => {
+    if (!buyReference) return;
+    setBuySubmitting(true); setBuyError("");
+    try {
+      const client = await getSupabase();
+      const { data, error: verifyError } = await client.functions.invoke("shop-product-verify", { body: { reference: buyReference } });
+      if (verifyError) throw verifyError;
+      if (data?.status === "paid") {
+        setBuyPending(false); setBuyCompleted(true);
+        setBuyMessage("M-Pesa payment confirmed. Your order is awaiting stock confirmation. Delivery is quoted separately.");
+        toast("Electronics Shop payment confirmed.", "success");
+      } else if (data?.status === "failed") {
+        setBuyPending(false); setBuyError("M-Pesa did not confirm this payment. You can start a new attempt.");
+      } else if (data?.status === "review_required") {
+        setBuyPending(false); setBuyError("This payment needs manual reconciliation. Contact Venus before paying again.");
+      } else {
+        setBuyPending(true); setBuyMessage("Waiting for Safaricom confirmation. Do not start another payment while this request is pending.");
+      }
+    } catch (cause) {
+      setBuyError(cause instanceof Error ? cause.message : "Could not check payment status.");
+    } finally { setBuySubmitting(false); }
+  };
+  const submitBuy = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!buyProduct || buySubmitting || buyPending) return;
+    setBuySubmitting(true); setBuyError(""); setBuyMessage("Preparing your M-Pesa prompt…");
+    try {
+      const client = await getSupabase();
+      const { data: auth } = await client.auth.getUser();
+      if (!auth.user || auth.user.is_anonymous) throw new Error("Sign in to your Venus account before buying. You can still request a quotation without signing in.");
+      const { data, error: checkoutError } = await client.functions.invoke("shop-product-checkout", {
+        body: { product_id: buyProduct.id, customer_name: buyForm.name.trim(), customer_email: buyForm.email.trim().toLowerCase(),
+          customer_phone: buyForm.phone.trim(), delivery_location: buyForm.location.trim(), quantity: buyForm.quantity },
+      });
+      if (checkoutError) throw checkoutError;
+      if (data?.error) throw new Error(data.message || data.error);
+      if (data?.status !== "pending" || !data.reference) throw new Error("Safaricom did not return a valid M-Pesa request.");
+      setBuyReference(data.reference); setBuyPending(true);
+      setBuyMessage(data.message || "M-Pesa prompt sent. Enter your PIN on your phone.");
+      for (let attempt = 0; attempt < 30; attempt++) {
+        await new Promise((resolve) => window.setTimeout(resolve, 3000));
+        const { data: status, error: verifyError } = await client.functions.invoke("shop-product-verify", { body: { reference: data.reference } });
+        if (verifyError) throw verifyError;
+        if (status?.status === "paid") {
+          setBuyPending(false); setBuyCompleted(true); setBuyMessage("M-Pesa payment confirmed. Your order is awaiting stock confirmation. Delivery is quoted separately.");
+          toast("Electronics Shop payment confirmed.", "success"); return;
+        }
+        if (status?.status === "failed") { setBuyPending(false); setBuyError("M-Pesa did not confirm this payment. You can start a new attempt."); return; }
+        if (status?.status === "review_required") { setBuyPending(false); setBuyError("This payment needs manual reconciliation. Contact Venus before paying again."); return; }
+      }
+      setBuyMessage("The STK prompt was sent, but confirmation has not arrived yet. Check your phone and use Check payment status. Do not pay again while pending.");
+    } catch (cause) {
+      setBuyError(cause instanceof Error ? cause.message : "Could not start the M-Pesa payment.");
+      setBuyPending(false);
+    } finally { setBuySubmitting(false); }
+  };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selected || submitting) return;
@@ -104,7 +176,7 @@ export function ShopProductCatalogue() {
       {error && !products ? <ErrorState error={error} onRetry={reload} /> : loading && !products ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true">{Array.from({ length: 8 }, (_, index) => <Skeleton key={index} className="h-96 rounded-2xl" />)}</div>
       ) : !products?.length ? <EmptyState title="No electronics are listed yet">Please contact Venus for a product quotation.</EmptyState> :
-        filtered.length ? <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{filtered.map((product) => <li key={product.id}><ProductCard product={product} onEnquire={openEnquiry} /></li>)}</ul> :
+        filtered.length ? <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{filtered.map((product) => <li key={product.id}><ProductCard product={product} onEnquire={openEnquiry} onBuy={openBuy} /></li>)}</ul> :
           <EmptyState title="No products match your search">Try another name or category.</EmptyState>}
 
       <Dialog open={Boolean(selected)} onClose={() => setSelected(null)}
@@ -119,6 +191,28 @@ export function ShopProductCatalogue() {
           <Field label="Additional details" optional>{({ id, describedBy }) => <Textarea id={id} aria-describedby={describedBy} rows={3} value={form.message} onChange={(event) => setForm((current) => ({ ...current, message: event.target.value }))} maxLength={1200} placeholder="Preferred model, colour, quantity or questions." />}</Field>
           {formError ? <p role="alert" className="text-sm text-er">{formError}</p> : null}
           <Button type="submit" disabled={submitting}>{submitting ? "Sending…" : "Send quotation request"}</Button>
+        </form> : null}
+      </Dialog>
+
+      <Dialog open={Boolean(buyProduct)} onClose={() => setBuyProduct(null)}
+        title={buyProduct ? `Buy: ${buyProduct.title}` : "Buy product"}
+        description="Pay the published product price using M-Pesa. Venus confirms stock before dispatch; delivery is quoted and charged separately."
+        footer={<Button variant="secondary" onClick={() => setBuyProduct(null)} disabled={buySubmitting}>Close</Button>}>
+        {buyProduct ? <form onSubmit={submitBuy} className="grid gap-4">
+          <div className="rounded-xl border border-line bg-card p-3">
+            <p className="text-sm font-semibold text-ink">{formatKES((buyProduct.priceKes ?? 0) * buyForm.quantity)}</p>
+            <p className="mt-1 text-xs text-mut">{formatKES(buyProduct.priceKes ?? 0)} per item · Delivery quoted separately.</p>
+          </div>
+          <Field label="Your name">{({ id, describedBy }) => <Input id={id} aria-describedby={describedBy} autoComplete="name" value={buyForm.name} onChange={(event) => setBuyForm((current) => ({ ...current, name: event.target.value }))} required maxLength={120} />}</Field>
+          <Field label="Email address">{({ id, describedBy }) => <Input id={id} aria-describedby={describedBy} type="email" autoComplete="email" value={buyForm.email} onChange={(event) => setBuyForm((current) => ({ ...current, email: event.target.value }))} required maxLength={254} />}</Field>
+          <Field label="M-Pesa phone number">{({ id, describedBy }) => <Input id={id} aria-describedby={describedBy} type="tel" autoComplete="tel" placeholder="0712345678" value={buyForm.phone} onChange={(event) => setBuyForm((current) => ({ ...current, phone: event.target.value }))} required maxLength={24} />}</Field>
+          <Field label="Delivery location" optional>{({ id, describedBy }) => <Input id={id} aria-describedby={describedBy} placeholder="Town or county" value={buyForm.location} onChange={(event) => setBuyForm((current) => ({ ...current, location: event.target.value }))} maxLength={160} />}</Field>
+          <Field label="Quantity">{({ id, describedBy }) => <Input id={id} aria-describedby={describedBy} type="number" min={1} max={10} step={1} value={String(buyForm.quantity)} onChange={(event) => setBuyForm((current) => ({ ...current, quantity: Math.max(1, Math.min(10, Number(event.target.value) || 1)) }))} required />}</Field>
+          {buyMessage ? <p role="status" className="text-sm text-mut">{buyMessage}</p> : null}
+          {buyError ? <p role="alert" className="text-sm text-er">{buyError}</p> : null}
+          {buyCompleted ? <Alert tone="success">Payment confirmed. Venus will confirm stock and contact you about delivery.</Alert> :
+            buyPending ? <Button type="button" variant="secondary" onClick={() => void checkBuyStatus()} loading={buySubmitting}>Check payment status</Button> :
+            <Button type="submit" disabled={buySubmitting}>{buySubmitting ? "Preparing M-Pesa…" : "Send M-Pesa prompt"}</Button>}
         </form> : null}
       </Dialog>
     </section>

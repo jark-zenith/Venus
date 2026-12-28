@@ -21,7 +21,7 @@ export default function ReceiptsPage() {
       <PageHeader
         eyebrow="Orders and payments"
         title="Receipts"
-        description="Receipts are available for payments that Paystack has confirmed. Open one to view or print it."
+        description="Receipts are available for M-Pesa-confirmed payments. Open one to view or print it."
         actions={<RefreshButton onClick={reload} loading={loading && Boolean(data)} />}
       />
       {loading && !data ? (

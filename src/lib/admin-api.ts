@@ -484,6 +484,7 @@ export async function listOpenMilestones(): Promise<AdminMilestone[]> {
 export interface AdminMovieOrder {
   id: string;
   customer_email: string;
+  customer_whatsapp: string | null;
   product_title: string;
   product_type: "movie" | "season";
   amount_kes: number;
@@ -503,7 +504,7 @@ export async function listMovieOrders(limit = 100): Promise<AdminMovieOrder[]> {
   const { data, error } = await client
     .from("movie_shop_orders")
     .select(
-      "id,customer_email,product_title,product_type,amount_kes,status,test_mode,payment_reference,paid_at,created_at,fulfillment_status,delivery_due_at,delivered_at," +
+      "id,customer_email,customer_whatsapp,product_title,product_type,amount_kes,status,test_mode,payment_reference,paid_at,created_at,fulfillment_status,delivery_due_at,delivered_at," +
         "product:movie_shop_products(rights_confirmed,is_test_only)",
     )
     .order("created_at", { ascending: false })
@@ -517,6 +518,24 @@ export async function listMovieOrders(limit = 100): Promise<AdminMovieOrder[]> {
 /** Owner-only on the server; it also re-checks payment, test mode and rights. */
 export function setMovieOrderFulfilment(orderId: string, status: "awaiting_delivery" | "sent"): Promise<unknown> {
   return adminRpc("admin_set_movie_order_fulfilment", { p_order_id: orderId, p_status: status });
+}
+
+export interface AdminShopOrder {
+  id: string; product_title: string; quantity: number; unit_price_kes: number; amount_kes: number;
+  delivery_fee_kes: number; customer_name: string; customer_email: string; customer_phone: string;
+  delivery_location: string | null; status: string; fulfillment_status: string; payment_reference: string;
+  created_at: string; paid_at: string | null; delivered_at: string | null;
+}
+export async function listShopOrders(limit = 100): Promise<AdminShopOrder[]> {
+  const client = await getSupabase();
+  const { data, error } = await client.from("shop_orders")
+    .select("id,product_title,quantity,unit_price_kes,amount_kes,delivery_fee_kes,customer_name,customer_email,customer_phone,delivery_location,status,fulfillment_status,payment_reference,created_at,paid_at,delivered_at")
+    .order("created_at", { ascending: false }).limit(limit);
+  if (error) throw toUserError(error);
+  return (data ?? []) as AdminShopOrder[];
+}
+export function setShopOrderFulfilment(orderId: string, status: "awaiting_delivery" | "sent"): Promise<unknown> {
+  return adminRpc("admin_set_shop_order_fulfilment", { p_order_id: orderId, p_status: status });
 }
 
 // ---------------------------------------------------------------------------

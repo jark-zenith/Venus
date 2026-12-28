@@ -57,6 +57,82 @@ Deno.serve(async (req) => {
       }
       return ack();
     }
+    const { data: movieAttempt } = await admin.from("movie_shop_payment_attempts")
+      .select("id,order_id,amount_kes,status,provider,reference").eq("checkout_request_id", cb.CheckoutRequestID).maybeSingle();
+    if (movieAttempt?.provider === "mpesa") {
+      if (movieAttempt.status !== "pending") return ack();
+      const { data: movieOrder } = await admin.from("movie_shop_orders")
+        .select("id,status,test_mode,amount_kes").eq("id", movieAttempt.order_id).maybeSingle();
+      if (!movieOrder || movieOrder.test_mode || movieOrder.status !== "pending") return ack();
+      if (cb.ResultCode === 0) {
+        const items = (cb.CallbackMetadata?.Item ?? []) as Array<{ Name?: string; Value?: unknown }>;
+        const val = (n: string) => items.find((i) => i.Name === n)?.Value;
+        const amount = Number(val("Amount"));
+        const receipt = String(val("MpesaReceiptNumber") ?? "");
+        if (amount !== Number(movieAttempt.amount_kes) || amount !== Number(movieOrder.amount_kes) || !receipt) {
+          const reason = "M-Pesa amount or receipt mismatch; manual review required";
+          await admin.from("movie_shop_payment_attempts").update({ status: "review_required", gateway_response: reason }).eq("id", movieAttempt.id).eq("status", "pending");
+          await admin.from("movie_shop_orders").update({ status: "review_required" }).eq("id", movieOrder.id).eq("status", "pending");
+          await admin.from("audit_log").insert({ action: "MPESA_MISMATCH", entity: "movie_shop_payment_attempts", entity_id: movieAttempt.id, meta: { expected: movieAttempt.amount_kes, received: amount } });
+          return ack();
+        }
+        const paidAt = new Date().toISOString();
+        const { error: attemptUpdateError } = await admin.from("movie_shop_payment_attempts").update({
+          status: "paid", receipt_number: receipt, channel: "mpesa", paid_at: paidAt,
+          gateway_response: String(cb.ResultDesc ?? "M-Pesa payment confirmed").slice(0, 180),
+        }).eq("id", movieAttempt.id).eq("status", "pending");
+        if (attemptUpdateError) { console.error("Could not update Movie Shop M-Pesa attempt", attemptUpdateError); return ack(); }
+        const { error: orderUpdateError } = await admin.from("movie_shop_orders").update({
+          status: "paid", paid_at: paidAt, fulfillment_status: "awaiting_delivery",
+        }).eq("id", movieOrder.id).eq("status", "pending").eq("test_mode", false);
+        if (orderUpdateError) { console.error("Could not mark Movie Shop order paid", orderUpdateError); return ack(); }
+        await admin.from("audit_log").insert({ action: "PAYMENT_SUCCEEDED", entity: "movie_shop_payment_attempts", entity_id: movieAttempt.id, meta: { provider: "mpesa", receipt } });
+      } else {
+        const reason = String(cb.ResultDesc ?? "M-Pesa payment failed").slice(0, 180);
+        await admin.from("movie_shop_payment_attempts").update({ status: "failed", gateway_response: reason }).eq("id", movieAttempt.id).eq("status", "pending");
+        await admin.from("movie_shop_orders").update({ status: "failed" }).eq("id", movieOrder.id).eq("status", "pending");
+      }
+      return ack();
+    }
+
+    const { data: shopAttempt } = await admin.from("shop_payment_attempts")
+      .select("id,order_id,amount_kes,status,provider,reference").eq("checkout_request_id", cb.CheckoutRequestID).maybeSingle();
+    if (shopAttempt?.provider === "mpesa") {
+      if (shopAttempt.status !== "pending") return ack();
+      const { data: shopOrder } = await admin.from("shop_orders")
+        .select("id,status,amount_kes").eq("id", shopAttempt.order_id).maybeSingle();
+      if (!shopOrder || shopOrder.status !== "pending") return ack();
+      if (cb.ResultCode === 0) {
+        const items = (cb.CallbackMetadata?.Item ?? []) as Array<{ Name?: string; Value?: unknown }>;
+        const val = (n: string) => items.find((i) => i.Name === n)?.Value;
+        const amount = Number(val("Amount"));
+        const receipt = String(val("MpesaReceiptNumber") ?? "");
+        if (amount !== Number(shopAttempt.amount_kes) || amount !== Number(shopOrder.amount_kes) || !receipt) {
+          const reason = "M-Pesa amount or receipt mismatch; manual review required";
+          await admin.from("shop_payment_attempts").update({ status: "review_required", gateway_response: reason }).eq("id", shopAttempt.id).eq("status", "pending");
+          await admin.from("shop_orders").update({ status: "review_required" }).eq("id", shopOrder.id).eq("status", "pending");
+          await admin.from("audit_log").insert({ action: "MPESA_MISMATCH", entity: "shop_payment_attempts", entity_id: shopAttempt.id, meta: { expected: shopAttempt.amount_kes, received: amount } });
+          return ack();
+        }
+        const paidAt = new Date().toISOString();
+        const { error: attemptUpdateError } = await admin.from("shop_payment_attempts").update({
+          status: "paid", receipt_number: receipt, paid_at: paidAt,
+          gateway_response: String(cb.ResultDesc ?? "M-Pesa payment confirmed").slice(0, 180),
+        }).eq("id", shopAttempt.id).eq("status", "pending");
+        if (attemptUpdateError) { console.error("Could not update Electronics Shop M-Pesa attempt", attemptUpdateError); return ack(); }
+        const { error: orderUpdateError } = await admin.from("shop_orders").update({
+          status: "paid", paid_at: paidAt, fulfillment_status: "pending_stock_confirmation", updated_at: paidAt,
+        }).eq("id", shopOrder.id).eq("status", "pending");
+        if (orderUpdateError) { console.error("Could not mark Electronics Shop order paid", orderUpdateError); return ack(); }
+        await admin.from("audit_log").insert({ action: "PAYMENT_SUCCEEDED", entity: "shop_payment_attempts", entity_id: shopAttempt.id, meta: { provider: "mpesa", receipt } });
+      } else {
+        const reason = String(cb.ResultDesc ?? "M-Pesa payment failed").slice(0, 180);
+        await admin.from("shop_payment_attempts").update({ status: "failed", gateway_response: reason }).eq("id", shopAttempt.id).eq("status", "pending");
+        await admin.from("shop_orders").update({ status: "failed", updated_at: new Date().toISOString() }).eq("id", shopOrder.id).eq("status", "pending");
+      }
+      return ack();
+    }
+
     const { data: meetingIntent } = await admin.from("host_meeting_payment_intents").select("id,amount_kes,status,reference,provider")
       .eq("checkout_request_id", cb.CheckoutRequestID).maybeSingle();
     if (!meetingIntent || meetingIntent.provider !== "mpesa" || ["paid", "consumed"].includes(meetingIntent.status)) return ack();

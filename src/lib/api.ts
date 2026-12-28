@@ -313,15 +313,13 @@ export async function getWorkspaceSettings(): Promise<WorkspaceSettings | null> 
 // ---------------------------------------------------------------------------
 // Payments: customers open checkout for their own payable milestone. The
 // service-quote-customer-link Edge Function checks the session, ownership and
-// milestone state, then either returns the customer's in-progress Paystack
-// checkout or issues a fresh tokenised link to /pages/quote-payment, which
-// creates the Paystack transaction server-side. Payments are only ever marked
-// paid by server-side Paystack verification (callback page or webhook).
+// milestone state, then either returns the customer's in-progress M-Pesa STK request or issues
+// a fresh tokenised link to /pages/quote-payment. New payment requests are
+// initiated by service-quote-checkout and confirmed by the Safaricom callback.
 // ---------------------------------------------------------------------------
 
 export interface CheckoutLinkResult {
   checkout_url?: string;
-  authorization_url?: string;
   expires_at?: string;
   status?: string;
   message?: string;
@@ -334,7 +332,7 @@ export type CheckoutOutcome =
 
 const CHECKOUT_PAGE_ORIGINS = ["https://venuswork.co.ke", "https://venus-work.onrender.com"];
 
-/** Only follow redirects to Paystack checkout or the Venus secure payment page. */
+/** Only follow redirects to the Venus secure M-Pesa payment page. */
 export function safeCheckoutUrl(value: unknown, currentOrigin: string): string | null {
   if (typeof value !== "string" || !value) return null;
   let url: URL;
@@ -344,7 +342,6 @@ export function safeCheckoutUrl(value: unknown, currentOrigin: string): string |
     return null;
   }
   if (url.protocol !== "https:" && !(url.protocol === "http:" && url.origin === currentOrigin)) return null;
-  if (url.hostname === "checkout.paystack.com") return url.href;
   const venusOrigin = url.origin === currentOrigin || CHECKOUT_PAGE_ORIGINS.includes(url.origin);
   if (venusOrigin && url.pathname === "/pages/quote-payment" && url.searchParams.has("token")) return url.href;
   return null;
@@ -384,7 +381,7 @@ export async function startInstallmentPayment(installmentId: string, currentOrig
   if (result.status === "paid") {
     return { kind: "paid", message: result.message || "This milestone has already been paid." };
   }
-  const target = safeCheckoutUrl(result.authorization_url, currentOrigin) ?? safeCheckoutUrl(result.checkout_url, currentOrigin);
+  const target = safeCheckoutUrl(result.checkout_url, currentOrigin);
   if (target) return { kind: "redirect", url: target };
   if (result.status === "review_required") {
     return { kind: "notice", message: result.message || "This payment needs a manual check by Venus. Contact support before paying again." };
@@ -441,7 +438,7 @@ function checkoutErrorMessage(code: string | undefined): string {
     case "rate_limited":
       return "Too many payment attempts in the last hour. Please try again later or contact Venus support.";
     case "payment_verification_unavailable":
-      return "Paystack could not be reached to check your last payment. Please try again shortly.";
+      return "We could not check the last M-Pesa payment confirmation yet. Please try again shortly.";
     default:
       return "Checkout could not be opened. Please try again.";
   }

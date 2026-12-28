@@ -197,7 +197,7 @@ export default function SupportPage() {
                 <Link to="/workspace/payments" className="font-semibold text-link hover:underline">
                   your payments
                 </Link>{" "}
-                first: only payments confirmed by Paystack are shown as paid.
+                first: only payments confirmed by M-Pesa are shown as paid.
               </p>
             </CardContent>
           </Card>

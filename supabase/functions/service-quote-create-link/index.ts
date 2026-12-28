@@ -1,4 +1,4 @@
-import { corsHeaders, createToken, json, paystackTestSecret, serviceClient, sha256, siteOrigin, userClient, verifyPaystack } from "../_shared/quote-payments.ts";
+import { corsHeaders, createToken, json, serviceClient, sha256, siteOrigin, userClient } from "../_shared/quote-payments.ts";
 import { hasAal2 } from "../_shared/jwt-aal.js";
 
 Deno.serve(async (req) => {
@@ -34,12 +34,12 @@ Deno.serve(async (req) => {
   if (installment.status === "pending") {
     if (!installment.paystack_reference) return json(req, { error: "payment_reference_missing" }, 409);
     const { data: attempt } = await admin.from("service_quote_payment_attempts")
-      .select("id,provider,status,checkout_request_id").eq("installment_id", installment.id).eq("reference", installment.paystack_reference).maybeSingle();
+      .select("id,provider,status,checkout_request_id,paid_at").eq("installment_id", installment.id).eq("reference", installment.paystack_reference).maybeSingle();
     if (!attempt) {
       await admin.from("service_quote_installments").update({ status: "review_required" }).eq("id", installment.id);
       return json(req, { status: "review_required", message: "The current payment attempt needs manual review." });
     }
-    if (attempt.provider === "mpesa") {
+    if (attempt.provider === "mpesa" && attempt.status === "pending") {
       return json(req, {
         status: "pending",
         provider: "mpesa",
@@ -48,42 +48,26 @@ Deno.serve(async (req) => {
           : "The M-Pesa request is being prepared. Refresh shortly before issuing another payment request.",
       });
     }
-    try {
-      const testSecret = paystackTestSecret();
-      if (!testSecret) return json(req, { error: "paystack_test_mode_not_configured" }, 503);
-      const verified = await verifyPaystack(installment.paystack_reference, installment.amount_kes, testSecret);
-      if (verified.success) {
-        const paidAt = verified.paidAt ?? new Date().toISOString();
-        const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts").update({
-          status: "paid", paid_at: paidAt, transaction_id: verified.transactionId,
-          channel: verified.channel, receipt_number: verified.receiptNumber,
-          gateway_response: verified.gatewayResponse,
-        }).eq("id", attempt.id);
-        const { error: installmentUpdateError } = await admin.from("service_quote_installments").update({ status: "paid", paid_at: paidAt }).eq("id", installment.id);
-        if (attemptUpdateError || installmentUpdateError) return json(req, { error: "could_not_record_verified_payment" }, 500);
-        return json(req, { status: "paid", message: "The current payment has already been verified." });
-      }
-      if (["failed", "abandoned"].includes(verified.status)) {
-        await admin.from("service_quote_payment_attempts").update({
-          status: verified.status === "abandoned" ? "abandoned" : "failed",
-          gateway_response: verified.gatewayResponse ?? verified.status,
-        }).eq("id", attempt.id);
-        await admin.from("service_quote_installments").update({ status: "failed" }).eq("id", installment.id);
-        installment.status = "failed";
-      } else if (verified.status === "success") {
-        const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts").update({
-          status: "review_required",
-          gateway_response: "Payment verification mismatch: expected KES " + installment.amount_kes + " but Paystack returned " + verified.currency + " " + verified.amount,
-        }).eq("id", attempt.id);
-        const { error: installmentUpdateError } = await admin.from("service_quote_installments").update({ status: "review_required" }).eq("id", installment.id);
-        if (attemptUpdateError || installmentUpdateError) return json(req, { error: "could_not_flag_payment_for_review" }, 500);
-        return json(req, { status: "review_required", message: "Paystack returned a successful transaction with mismatched details. Review it before issuing another link." });
-      } else {
-        return json(req, { status: "pending", message: "The existing Paystack transaction is still pending. Use its current checkout link." });
-      }
-    } catch (error) {
-      console.error("Could not verify the existing Paystack attempt before link renewal", error);
-      return json(req, { error: "payment_verification_unavailable" }, 503);
+    if (attempt.status === "paid") {
+      const paidAt = attempt.paid_at ?? new Date().toISOString();
+      const { error: paidError } = await admin.from("service_quote_installments")
+        .update({ status: "paid", paid_at: paidAt }).eq("id", installment.id).neq("status", "paid");
+      if (paidError) return json(req, { error: "could_not_record_verified_payment" }, 500);
+      return json(req, { status: "paid", message: "The current payment has already been verified." });
+    }
+    if (attempt.status === "failed" || attempt.status === "abandoned") {
+      const { error: releaseError } = await admin.from("service_quote_installments")
+        .update({ status: "failed", authorization_url: null }).eq("id", installment.id).eq("status", "pending");
+      if (releaseError) return json(req, { error: "could_not_record_payment_status" }, 500);
+      installment.status = "failed";
+    } else {
+      const message = "This payment attempt needs manual reconciliation. Contact Venus before issuing a new M-Pesa payment link.";
+      const { error: attemptReviewError } = await admin.from("service_quote_payment_attempts")
+        .update({ status: "review_required", gateway_response: message }).eq("id", attempt.id).eq("status", "pending");
+      const { error: installmentReviewError } = await admin.from("service_quote_installments")
+        .update({ status: "review_required" }).eq("id", installment.id).eq("status", "pending");
+      if (attemptReviewError || installmentReviewError) return json(req, { error: "could_not_flag_payment_for_review" }, 500);
+      return json(req, { status: "review_required", message }, 409);
     }
   }
 

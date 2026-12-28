@@ -135,11 +135,11 @@ function RevenueChart({ data, refreshing }: { data: BusinessMetrics; refreshing:
   return (
     <ChartFrame
       title={`Payments collected per ${unit}`}
-      description="Paystack payments verified on the server: service quotation milestones plus live Movie Shop sales (test mode excluded). Amounts in KES."
+      description="M-Pesa payments verified on the server: service quotation milestones, Movie Shop sales and Electronics Shop orders. Amounts in KES."
       loading={refreshing}
       empty={empty}
       emptyTitle="No verified payments in this period"
-      emptyMessage="Payments appear here once Paystack confirms them on the server."
+      emptyMessage="Payments appear here once Safaricom confirms them and Venus records the callback."
       table={<PeriodTable rows={rows} weekly={weekly} caption={`Payments collected per ${unit}, in KES`} />}
     >
       <TimeSeriesChart kind="area" points={points} seriesLabel="Collected" formatValue={formatKESCompact} ariaLabel={`Payments collected per ${unit}`} />

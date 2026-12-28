@@ -38,18 +38,24 @@ jobs:
           for file in assets/js/*.js; do
             node --check "$file"
           done
-      - name: Check Paystack Edge Functions
+      - name: Check payment Edge Functions
         run: |
           deno check supabase/functions/_shared/quote-payments.ts
+          deno check supabase/functions/_shared/mpesa.ts
+          deno check supabase/functions/mpesa-callback/index.ts
+          deno check supabase/functions/mpesa-query/index.ts
+          deno check supabase/functions/mpesa-stk-push/index.ts
+          deno check supabase/functions/payment-provider-admin/index.ts
           deno check supabase/functions/service-quote-create-link/index.ts
           deno check supabase/functions/service-quote-checkout/index.ts
+          deno check supabase/functions/service-quote-customer-link/index.ts
           deno check supabase/functions/service-quote-verify/index.ts
-          deno check supabase/functions/paystack-webhook/index.ts
           deno check supabase/functions/movie-shop-checkout/index.ts
           deno check supabase/functions/movie-shop-verify/index.ts
-          deno check supabase/functions/ivy-assistant/index.ts
-          deno check supabase/functions/service-quote-customer-link/index.ts
+          deno check supabase/functions/shop-product-checkout/index.ts
+          deno check supabase/functions/shop-product-verify/index.ts
           deno check supabase/functions/host-meeting/index.ts
+          deno check supabase/functions/paystack-webhook/index.ts
           deno check supabase/functions/host-meeting-paystack-webhook/index.ts
       - name: Type-check
         run: npm run typecheck

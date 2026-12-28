@@ -34,3 +34,20 @@
 .movie-shop-test-note strong { display:block; margin-bottom:5px; }
 .movie-shop-test-note p { margin:0; color:var(--mut); font-size:13px; }
 @media(max-width:560px){.movie-shop-pricing{grid-template-columns:1fr 1fr;gap:9px}.movie-shop-pricing>div{padding:14px}.movie-shop-pricing strong{font-size:23px}.movie-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.movie-shop-card-body{padding:11px}.movie-shop-card h3{font-size:16px}.movie-shop-synopsis{font-size:12px;min-height:88px}.movie-shop-price-row{align-items:stretch;flex-direction:column}.movie-shop-button{width:100%;padding-inline:8px;font-size:12px}}
+
+.movie-shop-dialog{width:min(520px,calc(100vw - 24px));max-width:520px;padding:0;border:1px solid var(--line);border-radius:18px;background:var(--bg);color:var(--ink);box-shadow:0 24px 80px rgba(0,0,0,.24)}
+.movie-shop-dialog::backdrop{background:rgba(10,16,28,.62);backdrop-filter:blur(3px)}
+.movie-shop-dialog form{display:grid;gap:12px;padding:22px}
+.movie-shop-dialog-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.movie-shop-dialog-heading h2{margin:4px 0 0;font-size:24px;letter-spacing:-.03em}
+.movie-shop-dialog-close{width:36px;height:36px;border:1px solid var(--line);border-radius:50%;background:var(--card);color:var(--ink);font-size:22px;cursor:pointer}
+.movie-shop-dialog label{margin-top:4px;font-size:13px;font-weight:700}
+.movie-shop-dialog input{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+.movie-shop-dialog-summary,.movie-shop-dialog-note{margin:0;color:var(--mut);font-size:13px;line-height:1.5}
+.movie-shop-dialog-message{margin:0;min-height:20px;color:var(--mut);font-size:13px;line-height:1.5}
+.movie-shop-dialog-message[data-kind="success"]{color:#18804a}
+.movie-shop-dialog-message[data-kind="error"]{color:#b42318}
+.movie-shop-dialog-actions{display:flex;flex-wrap:wrap;gap:9px}
+.movie-shop-button-secondary{border-color:var(--line);background:var(--card);color:var(--ink)}
+.movie-shop-dialog button:disabled{opacity:.6;cursor:wait}
+@media(max-width:560px){.movie-shop-dialog form{padding:17px}.movie-shop-dialog-actions{display:grid}.movie-shop-dialog-actions button{width:100%}}

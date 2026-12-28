@@ -9,3 +9,5 @@ export function MovieOrdersPage() {
 export function SalesPage() {
   return <CommercePage initialTab="payments" />;
 }
+
+export function ShopOrdersPage() { return <CommercePage initialTab="shop" />; }
