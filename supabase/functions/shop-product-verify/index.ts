@@ -28,9 +28,9 @@ Deno.serve(async (req) => {
   });
   if (order.status === "review_required" || attempt.status === "review_required") return json(req, {
     status: "review_required", ...details, message: "Payment details need manual review. Contact Venus before trying again.",
-  }, 409);
+  });
   if (order.status === "failed" || attempt.status === "failed") return json(req, {
     status: "failed", ...details, message: "M-Pesa did not confirm this payment. You can start a new attempt.",
-  }, 402);
+  });
   return json(req, { status: "pending", ...details, message: "Waiting for Safaricom's M-Pesa callback confirmation." }, 202);
 });

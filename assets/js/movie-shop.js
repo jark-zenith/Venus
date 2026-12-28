@@ -17,17 +17,18 @@
     if (count) count.textContent = "";
   }
   function poster(path) {
-    if (!path) return "";
-    if (/^https?:\/\//i.test(path)) return path;
+    if (!path) return null;
+    if (/^https?:\/\//i.test(path)) return { url: path, original: path };
     const bucket = client.storage.from("movie-posters");
-    return bucket.getPublicUrl(path, { transform: { width: 420, height: 630, quality: 72 } }).data?.publicUrl
-      || bucket.getPublicUrl(path).data?.publicUrl || "";
+    const original = bucket.getPublicUrl(path).data?.publicUrl || "";
+    const url = bucket.getPublicUrl(path, { transform: { width: 420, height: 630, quality: 72 } }).data?.publicUrl || original;
+    return { url, original };
   }
   function render(p) {
     const genres = Array.isArray(p.genres) ? p.genres.join(" · ") : String(p.genres || "");
-    const src = poster(p.poster_path);
+    const posterInfo = poster(p.poster_path);
     return '<article class="movie-shop-card">' +
-      (src ? '<img class="movie-shop-poster" src="' + esc(src) + '" alt="' + esc(p.title) + ' poster" loading="lazy" decoding="async" fetchpriority="low" width="420" height="630">' : '<div class="movie-shop-poster-placeholder">🎬</div>') +
+      (posterInfo?.url ? '<img class="movie-shop-poster" src="' + esc(posterInfo.url) + '" data-original="' + esc(posterInfo.original) + '" alt="' + esc(p.title) + ' poster" loading="lazy" decoding="async" fetchpriority="low" width="420" height="630">' : '<div class="movie-shop-poster-placeholder">🎬</div>') +
       '<div class="movie-shop-card-body"><div class="movie-shop-badges"><span class="movie-shop-badge">' + esc(p.year || "Movie") + '</span>' +
       (p.product_type === "season" ? '<span class="movie-shop-badge">Season</span>' : '') + '</div><h3>' + esc(p.title) + '</h3>' +
       '<p class="movie-shop-meta">' + esc(genres || "Movie") + (p.run_time_minutes ? " · " + esc(p.run_time_minutes) + " min" : "") + '</p>' +
@@ -145,6 +146,13 @@
       if (count) count.textContent = products.length + (products.length === 1 ? " title" : " titles");
       if (!products.length) { catalog.innerHTML = '<p class="movie-shop-empty">No movies are available right now. Please check back shortly.</p>'; return; }
       catalog.innerHTML = products.map(render).join("");
+      catalog.querySelectorAll(".movie-shop-poster[data-original]").forEach((image) => {
+        image.addEventListener("error", () => {
+          const original = image.dataset.original;
+          if (original && image.src !== original) image.src = original;
+          else image.replaceWith(Object.assign(document.createElement("div"), { className: "movie-shop-poster-placeholder", textContent: "🎬" }));
+        }, { once: true });
+      });
       showNotice("");
     } catch (e) { loadError(e?.message || "The Movie Shop could not load. Please try again."); }
   }

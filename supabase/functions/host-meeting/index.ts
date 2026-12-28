@@ -94,21 +94,6 @@ function safeReturnUrl(value: unknown, plan: string) {
   url.search = ""; url.hash = "";
   return url.toString();
 }
-async function paystackInitialize(email: string, amountMinor: number, reference: string, returnUrl: string) {
-  if (!PAYSTACK_SECRET) throw new Error("Paystack test mode is not configured. Meeting payments remain unavailable.");
-  const res = await fetch("https://api.paystack.co/transaction/initialize", {
-    method: "POST",
-    headers: { authorization: "Bearer " + PAYSTACK_SECRET, "content-type": "application/json" },
-    body: JSON.stringify({
-      email, amount: amountMinor, currency: "USD", reference,
-      callback_url: returnUrl + (returnUrl.includes("?") ? "&" : "?") + "payment_reference=" + encodeURIComponent(reference),
-      metadata: { service: "venus-host-meeting", reference },
-    }),
-  });
-  const body = await res.json();
-  if (!res.ok || !body.status || !body.data?.authorization_url) throw new Error(clean(body.message, 240) || "Paystack could not initialize this payment.");
-  return body.data as { authorization_url: string; access_code: string; reference: string };
-}
 async function verifyPaystack(reference: string) {
   if (!PAYSTACK_SECRET) throw new Error("Paystack test mode is not configured.");
   const res = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference), {

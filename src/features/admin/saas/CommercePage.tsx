@@ -429,7 +429,7 @@ function RefundDialog({ payment, onClose, onDone }: { payment: PaymentReportRow;
       }
     >
       <div className="grid gap-4">
-        <Alert tone="warning">Record a refund only after it has been processed in the Paystack dashboard. This does not move money.</Alert>
+        <Alert tone="warning">Record a refund only after it has been processed through the M-Pesa/Safaricom channel. This does not move money.</Alert>
         <Field label="Amount refunded (KES)" hint={`Up to ${formatKES(maximum)} remains refundable.`} error={errors.amount}>
           {({ id, describedBy, invalid }) => (
             <Input id={id} inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value.replace(/[^0-9]/g, ""))} aria-describedby={describedBy} aria-invalid={invalid} />
@@ -439,7 +439,7 @@ function RefundDialog({ payment, onClose, onDone }: { payment: PaymentReportRow;
           {({ id, describedBy, invalid }) => <Input id={id} value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} aria-describedby={describedBy} aria-invalid={invalid} />}
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Paystack refund reference" optional error={errors.providerReference}>
+          <Field label="M-Pesa refund receipt/reference" optional error={errors.providerReference}>
             {({ id, describedBy, invalid }) => (
               <Input id={id} value={providerReference} maxLength={120} onChange={(event) => setProviderReference(event.target.value)} aria-describedby={describedBy} aria-invalid={invalid} />
             )}
@@ -544,8 +544,8 @@ function MovieTab() {
 
   return (
     <section aria-label="Movie Shop orders" className="grid gap-4">
-      <Alert tone="warning" title="Movie Shop purchases are disabled">
-        The current catalogue is test-only and distribution rights have not been confirmed, so customers cannot buy titles. Orders listed here are test transactions unless marked live. Fulfilment can only move forward for live, paid orders of titles with confirmed rights, and the server checks this again.
+      <Alert tone="info" title="Movie Shop is open for M-Pesa purchases">
+        Published titles with confirmed distribution rights can be bought at the listed price. Successful M-Pesa callbacks appear here; compose the delivery email and mark the order sent only after the authorized movie or delivery link has actually been sent. The delivery target is 24 hours from order creation.
       </Alert>
       <div className="flex justify-end">
         <RefreshAction loading={orders.loading} onClick={orders.reload} />
@@ -583,6 +583,8 @@ function MovieTab() {
                   <TD>
                     <p className="text-ink">{order.product_title}</p>
                     <p className="break-all text-xs text-mut">{order.customer_email}</p>
+                    {order.customer_whatsapp ? <p className="text-xs text-mut">{order.customer_whatsapp}</p> : null}
+                    <a className="mt-1 inline-flex text-xs text-link" href={`mailto:${encodeURIComponent(order.customer_email)}?subject=${encodeURIComponent("Your Venus Movie Shop order: " + order.product_title)}&body=${encodeURIComponent("Hello,\n\nYour M-Pesa payment for " + order.product_title + " is confirmed.\n\n[Insert the authorized delivery link or attach the authorized movie here.]\n\nThank you,\nVenus")}`}>Compose delivery email</a>
                   </TD>
                   <TD numeric>{formatKES(order.amount_kes)}</TD>
                   <TD>

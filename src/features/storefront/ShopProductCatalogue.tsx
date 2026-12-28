@@ -62,6 +62,7 @@ export function ShopProductCatalogue() {
   const [buyForm, setBuyForm] = useState({ name: "", email: "", phone: "", location: "", quantity: 1 });
   const [buySubmitting, setBuySubmitting] = useState(false);
   const [buyPending, setBuyPending] = useState(false);
+  const [buyCompleted, setBuyCompleted] = useState(false);
   const [buyReference, setBuyReference] = useState("");
   const [buyError, setBuyError] = useState("");
   const [buyMessage, setBuyMessage] = useState("");
@@ -78,7 +79,7 @@ export function ShopProductCatalogue() {
   const openEnquiry = (product: ShopProduct) => { setForm(EMPTY_FORM); setFormError(""); setSelected(product); };
   const openBuy = (product: ShopProduct) => {
     setBuyProduct(product); setBuyForm({ name: "", email: "", phone: "", location: "", quantity: 1 });
-    setBuyError(""); setBuyMessage(""); setBuyReference(""); setBuyPending(false);
+    setBuyError(""); setBuyMessage(""); setBuyReference(""); setBuyPending(false); setBuyCompleted(false);
   };
   const checkBuyStatus = async () => {
     if (!buyReference) return;
@@ -88,7 +89,7 @@ export function ShopProductCatalogue() {
       const { data, error: verifyError } = await client.functions.invoke("shop-product-verify", { body: { reference: buyReference } });
       if (verifyError) throw verifyError;
       if (data?.status === "paid") {
-        setBuyPending(false);
+        setBuyPending(false); setBuyCompleted(true);
         setBuyMessage("M-Pesa payment confirmed. Your order is awaiting stock confirmation. Delivery is quoted separately.");
         toast("Electronics Shop payment confirmed.", "success");
       } else if (data?.status === "failed") {
@@ -124,7 +125,7 @@ export function ShopProductCatalogue() {
         const { data: status, error: verifyError } = await client.functions.invoke("shop-product-verify", { body: { reference: data.reference } });
         if (verifyError) throw verifyError;
         if (status?.status === "paid") {
-          setBuyPending(false); setBuyMessage("M-Pesa payment confirmed. Your order is awaiting stock confirmation. Delivery is quoted separately.");
+          setBuyPending(false); setBuyCompleted(true); setBuyMessage("M-Pesa payment confirmed. Your order is awaiting stock confirmation. Delivery is quoted separately.");
           toast("Electronics Shop payment confirmed.", "success"); return;
         }
         if (status?.status === "failed") { setBuyPending(false); setBuyError("M-Pesa did not confirm this payment. You can start a new attempt."); return; }
@@ -193,10 +194,10 @@ export function ShopProductCatalogue() {
         </form> : null}
       </Dialog>
 
-      <Dialog open={Boolean(buyProduct)} onClose={() => { if (!buyPending) setBuyProduct(null); }}
+      <Dialog open={Boolean(buyProduct)} onClose={() => setBuyProduct(null)}
         title={buyProduct ? `Buy: ${buyProduct.title}` : "Buy product"}
         description="Pay the published product price using M-Pesa. Venus confirms stock before dispatch; delivery is quoted and charged separately."
-        footer={<Button variant="secondary" onClick={() => { if (!buyPending) setBuyProduct(null); }} disabled={buySubmitting || buyPending}>Close</Button>}>
+        footer={<Button variant="secondary" onClick={() => setBuyProduct(null)} disabled={buySubmitting}>Close</Button>}>
         {buyProduct ? <form onSubmit={submitBuy} className="grid gap-4">
           <div className="rounded-xl border border-line bg-card p-3">
             <p className="text-sm font-semibold text-ink">{formatKES((buyProduct.priceKes ?? 0) * buyForm.quantity)}</p>
@@ -209,7 +210,8 @@ export function ShopProductCatalogue() {
           <Field label="Quantity">{({ id, describedBy }) => <Input id={id} aria-describedby={describedBy} type="number" min={1} max={10} step={1} value={String(buyForm.quantity)} onChange={(event) => setBuyForm((current) => ({ ...current, quantity: Math.max(1, Math.min(10, Number(event.target.value) || 1)) }))} required />}</Field>
           {buyMessage ? <p role="status" className="text-sm text-mut">{buyMessage}</p> : null}
           {buyError ? <p role="alert" className="text-sm text-er">{buyError}</p> : null}
-          {buyPending ? <Button type="button" variant="secondary" onClick={() => void checkBuyStatus()} loading={buySubmitting}>Check payment status</Button> :
+          {buyCompleted ? <Alert tone="success">Payment confirmed. Venus will confirm stock and contact you about delivery.</Alert> :
+            buyPending ? <Button type="button" variant="secondary" onClick={() => void checkBuyStatus()} loading={buySubmitting}>Check payment status</Button> :
             <Button type="submit" disabled={buySubmitting}>{buySubmitting ? "Preparing M-Pesa…" : "Send M-Pesa prompt"}</Button>}
         </form> : null}
       </Dialog>

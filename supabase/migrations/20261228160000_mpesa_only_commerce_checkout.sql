@@ -89,24 +89,42 @@ create policy "Admins can read shop payment attempts"
 grant select on public.shop_orders, public.shop_payment_attempts to authenticated;
 
 create or replace function public.admin_set_shop_order_fulfilment(p_order_id uuid, p_status text)
-returns public.shop_orders
-language plpgsql security definer set search_path = public, private
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
 as $$
-declare v_order public.shop_orders;
+declare
+  v_actor uuid := (select auth.uid());
+  v_order public.shop_orders;
 begin
-  if auth.uid() is null or not private.is_admin() then raise exception 'Administrator access required' using errcode = '42501'; end if;
-  if p_status not in ('awaiting_delivery', 'sent') then raise exception 'Invalid fulfilment status' using errcode = '22023'; end if;
+  if v_actor is null or not private.is_admin() then
+    raise exception 'Administrator access required' using errcode = '42501';
+  end if;
+  if p_status not in ('awaiting_delivery', 'sent') then
+    raise exception 'Invalid fulfilment status' using errcode = '22023';
+  end if;
   select * into v_order from public.shop_orders where id = p_order_id for update;
   if not found then raise exception 'Shop order not found' using errcode = 'P0002'; end if;
-  if v_order.status <> 'paid' then raise exception 'Only paid shop orders can be fulfilled' using errcode = '23514'; end if;
-  if p_status = 'awaiting_delivery' and v_order.fulfillment_status <> 'pending_stock_confirmation' then raise exception 'Stock can only be confirmed for an order awaiting stock confirmation' using errcode = '23514'; end if;
-  if p_status = 'sent' and v_order.fulfillment_status <> 'awaiting_delivery' then raise exception 'Only orders awaiting delivery can be marked sent' using errcode = '23514'; end if;
-  update public.shop_orders set fulfillment_status = p_status,
-    delivered_at = case when p_status = 'sent' then now() else delivered_at end, updated_at = now()
-    where id = p_order_id returning * into v_order;
+  if v_order.status <> 'paid' then
+    raise exception 'Only paid shop orders can be fulfilled' using errcode = '23514';
+  end if;
+  if p_status = 'awaiting_delivery' and v_order.fulfillment_status <> 'pending_stock_confirmation' then
+    raise exception 'Stock can only be confirmed for an order awaiting stock confirmation' using errcode = '23514';
+  end if;
+  if p_status = 'sent' and v_order.fulfillment_status <> 'awaiting_delivery' then
+    raise exception 'Only orders awaiting delivery can be marked sent' using errcode = '23514';
+  end if;
+  update public.shop_orders
+  set fulfillment_status = p_status,
+      delivered_at = case when p_status = 'sent' then now() else delivered_at end,
+      updated_at = now()
+  where id = p_order_id returning * into v_order;
   insert into public.audit_log(actor_id, action, entity, entity_id, meta)
-  values (auth.uid(), 'SHOP_ORDER_FULFILMENT_UPDATED', 'shop_orders', p_order_id::text, jsonb_build_object('fulfillment_status', p_status));
-  return v_order;
+  values (v_actor, 'SHOP_ORDER_FULFILMENT_UPDATED', 'shop_orders', p_order_id::text,
+    jsonb_build_object('fulfillment_status', p_status));
+  return jsonb_build_object('ok', true, 'order_id', v_order.id,
+    'fulfillment_status', v_order.fulfillment_status, 'delivered_at', v_order.delivered_at);
 end;
 $$;
 grant execute on function public.admin_set_shop_order_fulfilment(uuid, text) to authenticated;
