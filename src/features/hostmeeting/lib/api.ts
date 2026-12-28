@@ -9,9 +9,9 @@ export interface MeetingBilling { plan: "prepaid" | "metered" | "none"; hours: n
 export interface PaymentIntent {
   intentId: string; plan: "prepaid" | "metered"; hours: number | null; amountUsd: number;
   status: "requires_payment" | "paid"; provider: "paystack" | "none" | "mock";
-  reference?: string; authorizationUrl?: string;
+  reference?: string; authorizationUrl?: string; amountKes?: number; fxRate?: number; fxDate?: string; message?: string;
 }
-export interface PaymentsConfig { mode: "disabled" | "paystack" | "mock" | string; usdPerHour: number; maxPrepaidHours: number; }
+export interface PaymentsConfig { mode: "disabled" | "paystack" | "mock" | string; usdPerHour: number; maxPrepaidHours: number; providers?: { paystack: boolean; mpesa: boolean }; }
 export interface CreateMeetingInput {
   title: string; roomId: string; password: string; capacity: number; atmosphere: string; appearance: string; branding: string;
   lobby: boolean; entry: "individual" | "together"; inPerson: boolean;
@@ -59,9 +59,9 @@ export const api = {
   config: () => call<ServerConfig>("config"),
   create: (input: CreateMeetingInput) => call<{ meeting: MeetingPublic; hostKey: string; url: string }>("create", input as unknown as Record<string, unknown>),
   get: (code: string) => call<{ meeting: MeetingPublic; url: string }>("get", { code }),
-  paymentIntent: (body: { plan: "prepaid" | "metered"; hours?: number; email: string }) =>
+  paymentIntent: (body: { plan: "prepaid" | "metered"; hours?: number; email: string; provider?: "paystack" | "mpesa"; phone?: string }) =>
     call<PaymentIntent>("payment-intent", { ...body, returnUrl: `${window.location.origin}${body.plan === "prepaid" ? "/host-meeting/new" : "/host-meeting"}` }),
-  verifyPayment: (reference: string) => call<{ intentId: string; status: "paid"; reference: string }>("verify-payment", { reference }),
+  verifyPayment: (reference: string) => call<{ intentId: string; status: "paid" | "pending" | "failed"; reference: string; amountKes?: number }>("verify-payment", { reference }),
   access: async (code: string, cred: { password?: string; hostKey?: string }) => {
     const result = await call<{ participant: MeetingParticipant; role: "host" | "guest"; meeting: MeetingPublic; state: "waiting" | "admitted" }>("access", { code, ...cred });
     return { ...result, token: result.participant.id };

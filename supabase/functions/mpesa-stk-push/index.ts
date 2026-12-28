@@ -27,7 +27,16 @@ Deno.serve(async (req) => {
     return json(req, { error: "not_allowed" }, 403);
   }
 
+  if (Deno.env.get("MPESA_ENV") !== "production" || Deno.env.get("MPESA_TRANSACTION_TYPE") !== "CustomerBuyGoodsOnline") {
+    return json(req, { error: "daraja_buy_goods_not_configured" }, 503);
+  }
+  const shortcode = Deno.env.get("MPESA_SHORTCODE") ?? "";
+  if (!shortcode || (Deno.env.get("MPESA_PARTYB") ?? "") !== shortcode || !Deno.env.get("MPESA_PASSKEY")) {
+    return json(req, { error: "daraja_till_configuration_incomplete" }, 503);
+  }
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const { data: providerSetting } = await admin.from("payment_provider_settings").select("enabled").eq("provider", "mpesa").maybeSingle();
+  if (providerSetting?.enabled !== true) return json(req, { error: "mpesa_provider_disabled" }, 503);
   const since = new Date(Date.now() - 2 * 60 * 1000).toISOString();
   const { data: inflight } = await admin.from("payments").select("id").eq("contract_id", contractId)
     .in("status", ["initiated", "pending"]).gte("created_at", since).limit(1);
@@ -39,7 +48,6 @@ Deno.serve(async (req) => {
   if (insertError || !pay) return json(req, { error: "server_error" }, 500);
 
   try {
-    const shortcode = Deno.env.get("MPESA_SHORTCODE")!;
     const ts = timestamp();
     const callback = `${Deno.env.get("MPESA_CALLBACK_URL")}?token=${Deno.env.get("MPESA_CALLBACK_TOKEN")}`;
     const res = await fetch(`${BASE}/mpesa/stkpush/v1/processrequest`, {
@@ -49,10 +57,10 @@ Deno.serve(async (req) => {
         BusinessShortCode: shortcode,
         Password: password(shortcode, Deno.env.get("MPESA_PASSKEY")!, ts),
         Timestamp: ts,
-        TransactionType: Deno.env.get("MPESA_TRANSACTION_TYPE") ?? "CustomerPayBillOnline",
+        TransactionType: "CustomerBuyGoodsOnline",
         Amount: contract.amount_kes,
         PartyA: phone,
-        PartyB: Deno.env.get("MPESA_PARTYB") ?? shortcode,
+        PartyB: shortcode,
         PhoneNumber: phone,
         CallBackURL: callback,
         AccountReference: `VENUS-${pay.id.slice(0, 8)}`,
