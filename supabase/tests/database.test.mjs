@@ -67,7 +67,10 @@ describe("Venus database migrations and access rules", () => {
         `insert into public.movie_shop_products (slug, title, price_kes, rights_confirmed, is_test_only)
          values ('licensed-title', 'Licensed Title', 300, true, false) returning id`,
       )).rows[0].id;
-      const seeded = (await db.query("select id from public.movie_shop_products where is_test_only limit 1")).rows[0].id;
+      const seeded = (await db.query(
+        `insert into public.movie_shop_products (slug, title, price_kes, rights_confirmed, is_test_only)
+         values ('test-only-title', 'Test-only Title', 50, true, true) returning id`,
+      )).rows[0].id;
       paidOrder = (await db.query(
         `insert into public.movie_shop_orders (product_id, user_id, customer_email, product_title, product_type, amount_kes, status, test_mode, payment_reference, paid_at)
          values ($1, $2, 'amina@example.com', 'Licensed Title', 'movie', 300, 'paid', false, 'VENUSM-live-0000000000000000000001', now()) returning id`,
