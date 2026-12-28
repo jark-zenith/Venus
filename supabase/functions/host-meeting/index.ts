@@ -121,13 +121,24 @@ async function verifyPaystack(reference: string) {
   return body.data as { status: string; amount: number; currency: string; reference: string; id: number; gateway_response: string };
 }
 
-function mpesaProductionReady(): boolean {
+function mpesaReadinessIssues(): string[] {
   const shortcode = Deno.env.get("MPESA_SHORTCODE") ?? "";
-  return Deno.env.get("MPESA_ENV") === "production"
-    && Deno.env.get("MPESA_TRANSACTION_TYPE") === "CustomerBuyGoodsOnline"
-    && Boolean(shortcode && Deno.env.get("MPESA_PARTYB") === shortcode && Deno.env.get("MPESA_PASSKEY")
-      && Deno.env.get("MPESA_CONSUMER_KEY") && Deno.env.get("MPESA_CONSUMER_SECRET")
-      && Deno.env.get("MPESA_CALLBACK_URL") && Deno.env.get("MPESA_CALLBACK_TOKEN"));
+  const checks: Array<[string, boolean]> = [
+    ["MPESA_ENV must be production", Deno.env.get("MPESA_ENV") === "production"],
+    ["MPESA_TRANSACTION_TYPE must be CustomerBuyGoodsOnline", Deno.env.get("MPESA_TRANSACTION_TYPE") === "CustomerBuyGoodsOnline"],
+    ["MPESA_CONSUMER_KEY is missing", Boolean(Deno.env.get("MPESA_CONSUMER_KEY"))],
+    ["MPESA_CONSUMER_SECRET is missing", Boolean(Deno.env.get("MPESA_CONSUMER_SECRET"))],
+    ["MPESA_SHORTCODE is missing", Boolean(shortcode)],
+    ["MPESA_PARTYB must match MPESA_SHORTCODE", Boolean(shortcode && Deno.env.get("MPESA_PARTYB") === shortcode)],
+    ["MPESA_PASSKEY is missing", Boolean(Deno.env.get("MPESA_PASSKEY"))],
+    ["MPESA_CALLBACK_URL is missing", Boolean(Deno.env.get("MPESA_CALLBACK_URL"))],
+    ["MPESA_CALLBACK_TOKEN is missing", Boolean(Deno.env.get("MPESA_CALLBACK_TOKEN"))],
+  ];
+  return checks.filter(([, passed]) => !passed).map(([issue]) => issue);
+}
+
+function mpesaProductionReady(): boolean {
+  return mpesaReadinessIssues().length === 0;
 }
 
 async function providerIsEnabled(provider: "paystack" | "mpesa"): Promise<boolean> {
@@ -328,7 +339,7 @@ Deno.serve(async (req) => {
       const iceServers: Array<{ urls: string[]; username?: string; credential?: string }> = [{ urls: ["stun:stun.l.google.com:19302"] }];
       if (turnConfigured) iceServers.push({ urls: turnUrls, username: turnUsername, credential: turnCredential });
       return response({ publicUrl: APP_URL, iceServers, turnConfigured, maxUploadMb: 25,
-        payments: { mode: PAYSTACK_SECRET ? "paystack" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS, providers: { paystack: PAYSTACK_SECRET ? await providerIsEnabled("paystack") : false, mpesa: await providerIsEnabled("mpesa") && mpesaProductionReady() } } });
+        payments: { mode: PAYSTACK_SECRET ? "paystack" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS, providers: { paystack: PAYSTACK_SECRET ? await providerIsEnabled("paystack") : false, mpesa: await providerIsEnabled("mpesa") && mpesaProductionReady() }, providerIssues: { mpesa: mpesaReadinessIssues() } } });
     }
 
     if (action === "get") {
@@ -349,20 +360,14 @@ Deno.serve(async (req) => {
         : null;
       const hours = minutes === null ? null : Number((minutes / 60).toFixed(6));
       const email = clean(body.email, 254).toLowerCase();
-      const provider = plan === "metered" ? "paystack" : body.provider === "mpesa" ? "mpesa" : "paystack";
+      const provider = body.provider === "paystack" ? "paystack" : "mpesa";
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return response({ error: "Enter a valid billing email." }, 400);
       if (!plan || (plan === "prepaid" && (!Number.isInteger(minutes) || minutes! < 1 || minutes! > MAX_PREPAID_MINUTES))) return response({ error: "Choose a valid meeting duration between 1 and 480 minutes." }, 400);
-      if (plan === "metered") {
-        const paystackEnabled = await providerIsEnabled("paystack");
-        const mpesaEnabled = await providerIsEnabled("mpesa");
-        if (!paystackEnabled && !mpesaEnabled) return response({ error: "Enable Paystack or M-Pesa in Venus Admin before creating a metered meeting." }, 503);
-      } else {
-        if (!await providerIsEnabled(provider)) return response({ error: `${provider === "mpesa" ? "M-Pesa" : "Paystack"} is disabled in Venus Admin.` }, 503);
-        if (provider === "paystack" && !PAYSTACK_SECRET) return response({ error: "Paystack is not configured for meeting payments." }, 402);
-        if (provider === "mpesa" && (!Deno.env.get("MPESA_CONSUMER_KEY") || !Deno.env.get("MPESA_CONSUMER_SECRET"))) return response({ error: "Daraja credentials are not configured." }, 503);
-      }
+      if (!await providerIsEnabled(provider)) return response({ error: `${provider === "mpesa" ? "M-Pesa" : "Paystack"} is disabled in Venus Admin.` }, 503);
+      if (provider === "paystack" && !PAYSTACK_SECRET) return response({ error: "Paystack is not configured for meeting payments." }, 402);
+      if (provider === "mpesa" && !mpesaProductionReady()) return response({ error: "M-Pesa production configuration is not ready." }, 503);
       const phone = provider === "mpesa" ? String(body.phone ?? "") : "";
-      if (provider === "mpesa" && !normalizeMsisdn(phone)) return response({ error: "Enter a valid Kenyan M-Pesa number." }, 400);
+      if (plan === "prepaid" && provider === "mpesa" && !normalizeMsisdn(phone)) return response({ error: "Enter a valid Kenyan M-Pesa number." }, 400);
       const amountMinor = plan === "prepaid" ? Math.round(minutes! * USD_PER_HOUR * 100 / 60) : 0;
       if (plan === "prepaid" && provider === "paystack" && amountMinor < MIN_PAYSTACK_AMOUNT_MINOR) {
         return response({ error: `Paystack USD payments require at least $2.00. Choose at least ${MIN_PAYSTACK_MINUTES} minutes or use M-Pesa.` }, 400);

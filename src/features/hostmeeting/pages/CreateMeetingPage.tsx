@@ -228,7 +228,7 @@ export default function CreateMeetingPage() {
         <div>
           <label className="label" htmlFor="meeting-email">Billing email</label>
           <input id="meeting-email" className="field" type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" />
-          <p className="mt-1.5 text-xs text-[var(--hq-mist)]">Used for your Paystack receipt and any metered meeting invoice.</p>
+          <p className="mt-1.5 text-xs text-[var(--hq-mist)]">Used for your payment receipt and any metered meeting invoice.</p>
         </div>
         <div>
           <p className="label">Meeting room</p>

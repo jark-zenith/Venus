@@ -11,7 +11,7 @@ export interface PaymentIntent {
   status: "requires_payment" | "paid"; provider: "paystack" | "mpesa" | "none" | "mock";
   reference?: string; authorizationUrl?: string; amountKes?: number; fxRate?: number; fxDate?: string; message?: string;
 }
-export interface PaymentsConfig { mode: "disabled" | "paystack" | "mock" | string; usdPerHour: number; maxPrepaidHours: number; providers?: { paystack: boolean; mpesa: boolean }; }
+export interface PaymentsConfig { mode: "disabled" | "paystack" | "mock" | string; usdPerHour: number; maxPrepaidHours: number; providers?: { paystack: boolean; mpesa: boolean }; providerIssues?: { mpesa: string[] }; }
 export interface CreateMeetingInput {
   title: string; roomId: string; password: string; capacity: number; atmosphere: string; appearance: string; branding: string;
   lobby: boolean; entry: "individual" | "together"; inPerson: boolean;

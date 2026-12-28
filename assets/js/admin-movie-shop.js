@@ -76,7 +76,7 @@
 
   function movieForm(product = null) {
     const genres = Array.isArray(product?.genres) ? product.genres.join(", ") : "";
-    return '<section class="cd"><div class="ch"><div><h2>' + (product ? "Edit listing" : "Add a movie or season") + '</h2><p class="mu">Manage public enquiry listings. Customers submit contact details; confirm distribution rights and terms before any sale.</p></div></div>' +
+    return '<section class="cd"><div class="ch"><div><h2>' + (product ? "Edit listing" : "Add a movie or season") + '</h2><p class="mu">Manage published Movie Shop listings. The designated test-only title keeps its test checkout flag when edited; test payments never deliver movie files.</p></div></div>' +
       '<form id="venus-movie-form" class="admin-service-form">' +
       '<div class="admin-service-grid">' +
       '<label>URL slug<input name="slug" required maxlength="120" pattern="[a-z0-9-]+" value="' + escapeHtml(product?.slug || "") + '" ' + (product ? "readonly" : "") + ' placeholder="rise-of-the-guardians-2012"></label>' +
@@ -93,6 +93,7 @@
       '<label>Description<textarea name="synopsis" rows="4" maxlength="1200" required>' + escapeHtml(product?.synopsis || "") + '</textarea></label>' +
       '<label>Poster image<input name="poster_file" type="file" accept="image/jpeg,image/png,image/webp"><small class="mu">JPEG, PNG or WebP · Maximum 5 MB</small></label>' +
       '<input name="poster_path" type="hidden" value="' + escapeHtml(product?.poster_path || "") + '">' +
+      '<input name="is_test_only" type="hidden" value="' + (product?.is_test_only ? "true" : "false") + '">' +
       (product?.poster_path ? '<p class="mu">Current poster: ' + escapeHtml(product.poster_path) + '</p>' : '') +
       '<div class="movie-admin-flags">' +
       '<label class="admin-service-active"><input name="is_published" type="checkbox" ' + (product?.is_published ? "checked" : "") + '> Publish in the public Movie Shop</label>' +
@@ -103,7 +104,7 @@
   }
 
   async function renderMovies(root) {
-    root.innerHTML = '<div class="ch"><div><h1>Movie Shop</h1><p class="mu">Manage movies and seasons as enquiry listings. No trial sales or online checkout are enabled.</p></div><span class="sp"></span><button class="b" id="venus-movie-refresh" type="button">Refresh</button><button class="b p" id="venus-movie-new" type="button">Add listing</button></div><section class="cd"><p class="mu">Loading Movie Shop catalogue…</p></section>';
+    root.innerHTML = '<div class="ch"><div><h1>Movie Shop</h1><p class="mu">Manage the published Movie Shop catalogue. Rise of the Guardians is the isolated test-checkout listing; test payments never deliver movie files.</p></div><span class="sp"></span><button class="b" id="venus-movie-refresh" type="button">Refresh</button><button class="b p" id="venus-movie-new" type="button">Add listing</button></div><section class="cd"><p class="mu">Loading Movie Shop catalogue…</p></section>';
     const { data, error } = await client.from("movie_shop_products").select("*").order("created_at", { ascending: false });
     if (error) {
       root.innerHTML = '<div><h1>Movie Shop</h1></div><section class="cd"><p>Could not load Movie Shop catalogue: ' + escapeHtml(error.message) + '</p><p class="mu">Apply the Movie Shop database migration before using this section.</p></section>';
@@ -149,6 +150,7 @@
       const value = (name) => String(form.elements[name]?.value ?? "").trim();
       const isPublished = form.elements.is_published.checked;
       const rightsConfirmed = form.elements.rights_confirmed.checked;
+      const isTestOnly = value("is_test_only") === "true";
       const productType = value("product_type");
       const episodeCount = Number(value("episode_count")) || null;
       if (productType === "season" && (!episodeCount || episodeCount < 1)) {
@@ -183,7 +185,7 @@
           trailer_url: trailerUrl || null,
           price_kes: Number(value("price_kes")),
           episode_count: productType === "season" ? episodeCount : null,
-          is_published: isPublished, is_test_only: false, rights_confirmed: rightsConfirmed,
+          is_published: isPublished, is_test_only: isTestOnly, rights_confirmed: rightsConfirmed,
         };
         const { error } = await client.from("movie_shop_products").upsert(payload, { onConflict: "slug" });
         if (error) throw error;

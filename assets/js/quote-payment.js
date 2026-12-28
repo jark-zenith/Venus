@@ -47,15 +47,16 @@
     const wrap = document.createElement("div"); wrap.className = "payment-method-options";
     const methodLabel = document.createElement("label"); methodLabel.textContent = "Choose payment method"; methodLabel.htmlFor = "quote-payment-provider";
     const method = document.createElement("select"); method.id = "quote-payment-provider"; method.className = "page-input";
-    [["paystack", "Paystack · Card / mobile money"], ["mpesa", "M-Pesa · STK Push"]].forEach(([value, label]) => {
+    [["mpesa", "M-Pesa · STK Push · Preferred"], ["paystack", "Paystack · Card / mobile money"]].forEach(([value, label]) => {
       const option = document.createElement("option"); option.value = value; option.textContent = label; method.appendChild(option);
     });
+    method.value = "mpesa";
     const phoneLabel = document.createElement("label"); phoneLabel.textContent = "M-Pesa phone number"; phoneLabel.htmlFor = "quote-mpesa-phone";
     const phone = document.createElement("input"); phone.id = "quote-mpesa-phone"; phone.className = "page-input";
     phone.type = "tel"; phone.inputMode = "tel"; phone.autocomplete = "tel"; phone.placeholder = "0712345678";
-    phone.hidden = true;
+    phone.hidden = method.value !== "mpesa";
     method.addEventListener("change", () => { phone.hidden = method.value !== "mpesa"; phoneLabel.hidden = phone.hidden; });
-    phoneLabel.hidden = true;
+    phoneLabel.hidden = phone.hidden;
     const note = document.createElement("small"); note.textContent = "For M-Pesa, enter the Kenyan number that should receive the PIN prompt. Never share your PIN with Venus.";
     const button = document.createElement("button"); button.type = "button"; button.className = "page-button"; button.textContent = "Continue to payment";
     button.addEventListener("click", () => void startCheckout(method.value, phone.value));
@@ -76,7 +77,7 @@
     } catch (error) { setState(error.message || "We could not verify this payment yet.", "error"); showRetry("Check payment status", verifyPayment); }
   }
 
-  async function startCheckout(provider = "paystack", phone = "") {
+  async function startCheckout(provider = "mpesa", phone = "") {
     if (!token) { setState("This payment link is incomplete. Please ask Venus for a new payment link.", "error"); return; }
     setState(provider === "mpesa" ? "Preparing your M-Pesa prompt…" : "Preparing secure Paystack checkout…"); actions.innerHTML = "";
     try {

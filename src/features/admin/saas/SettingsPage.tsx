@@ -57,11 +57,11 @@ function Settings() {
         <CardHeader>
           <div>
             <CardTitle>Movie Shop</CardTitle>
-            <p className="mt-1 text-sm text-mut">Purchases stay disabled until distribution rights are confirmed for each title.</p>
+            <p className="mt-1 text-sm text-mut">All nine current titles are published with rights confirmed. Rise of the Guardians is the isolated Paystack test-checkout listing; its test payments do not deliver movie files. Other titles currently use purchase enquiries while live payment and fulfilment are configured.</p>
           </div>
         </CardHeader>
         <CardContent className="text-sm leading-relaxed text-mut">
-          The current catalogue is test-only. There is deliberately no switch here to enable sales. Movie Shop purchases remain disabled until a dedicated title and distribution-rights management workflow is available and rights are confirmed for every title.
+          The catalogue contains nine published titles with rights confirmed. Rise of the Guardians is the single test-only listing for payment verification; test payments never trigger movie-file delivery. The remaining titles currently use purchase enquiries while live payment and fulfilment are configured.
         </CardContent>
       </Card>
     </div>
