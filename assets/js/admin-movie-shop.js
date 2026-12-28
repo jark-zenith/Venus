@@ -93,7 +93,7 @@
       '<label>Description<textarea name="synopsis" rows="4" maxlength="1200" required>' + escapeHtml(product?.synopsis || "") + '</textarea></label>' +
       '<label>Poster image<input name="poster_file" type="file" accept="image/jpeg,image/png,image/webp"><small class="mu">JPEG, PNG or WebP · Maximum 5 MB</small></label>' +
       '<input name="poster_path" type="hidden" value="' + escapeHtml(product?.poster_path || "") + '">' +
-      '<input name=\"is_test_only\" type=\"hidden\" value=\"' + (product?.is_test_only ? \"true\" : \"false\") + '\">' +
+      '<input name="is_test_only" type="hidden" value="' + (product?.is_test_only ? "true" : "false") + '">' +
       (product?.poster_path ? '<p class="mu">Current poster: ' + escapeHtml(product.poster_path) + '</p>' : '') +
       '<div class="movie-admin-flags">' +
       '<label class="admin-service-active"><input name="is_published" type="checkbox" ' + (product?.is_published ? "checked" : "") + '> Publish in the public Movie Shop</label>' +
