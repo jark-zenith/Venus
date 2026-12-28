@@ -22,6 +22,41 @@ Deno.serve(async (req) => {
   const { data: pay } = await admin.from("payments").select("id,contract_id,amount_kes,status")
     .eq("checkout_request_id", cb.CheckoutRequestID).maybeSingle();
   if (!pay) {
+    const { data: quoteAttempt } = await admin.from("service_quote_payment_attempts")
+      .select("id,installment_id,amount_kes,status,provider,reference")
+      .eq("checkout_request_id", cb.CheckoutRequestID).maybeSingle();
+    if (quoteAttempt?.provider === "mpesa") {
+      if (quoteAttempt.status !== "pending") return ack();
+      if (cb.ResultCode === 0) {
+        const items: any[] = cb.CallbackMetadata?.Item ?? [];
+        const val = (n: string) => items.find((i) => i.Name === n)?.Value;
+        const amount = Number(val("Amount"));
+        const receipt = String(val("MpesaReceiptNumber") ?? "");
+        if (amount !== Number(quoteAttempt.amount_kes) || !receipt) {
+          const reason = "M-Pesa amount or receipt mismatch; manual review required";
+          await admin.from("service_quote_payment_attempts").update({ status: "review_required", gateway_response: reason }).eq("id", quoteAttempt.id).eq("status", "pending");
+          await admin.from("service_quote_installments").update({ status: "review_required" }).eq("id", quoteAttempt.installment_id).neq("status", "paid");
+          await admin.from("audit_log").insert({ action: "MPESA_MISMATCH", entity: "service_quote_payment_attempts", entity_id: quoteAttempt.id, meta: { expected: quoteAttempt.amount_kes, received: amount } });
+          return ack();
+        }
+        const paidAt = new Date().toISOString();
+        const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts").update({
+          status: "paid", receipt_number: receipt, channel: "mpesa", paid_at: paidAt,
+          gateway_response: String(cb.ResultDesc ?? "M-Pesa payment confirmed").slice(0, 180),
+        }).eq("id", quoteAttempt.id).eq("status", "pending");
+        if (attemptUpdateError) { console.error("Could not update M-Pesa quote attempt", attemptUpdateError); return ack(); }
+        const { error: installmentUpdateError } = await admin.from("service_quote_installments").update({
+          status: "paid", paid_at: paidAt,
+        }).eq("id", quoteAttempt.installment_id).eq("status", "pending").eq("paystack_reference", quoteAttempt.reference);
+        if (installmentUpdateError) console.error("Could not update M-Pesa quote installment", installmentUpdateError);
+        await admin.from("audit_log").insert({ action: "PAYMENT_SUCCEEDED", entity: "service_quote_payment_attempts", entity_id: quoteAttempt.id, meta: { provider: "mpesa", receipt } });
+      } else {
+        const status = "failed";
+        await admin.from("service_quote_payment_attempts").update({ status, gateway_response: String(cb.ResultDesc ?? "M-Pesa payment failed").slice(0, 180) }).eq("id", quoteAttempt.id).eq("status", "pending");
+        await admin.from("service_quote_installments").update({ status: "failed" }).eq("id", quoteAttempt.installment_id).eq("status", "pending").eq("paystack_reference", quoteAttempt.reference);
+      }
+      return ack();
+    }
     const { data: meetingIntent } = await admin.from("host_meeting_payment_intents").select("id,amount_kes,status,reference,provider")
       .eq("checkout_request_id", cb.CheckoutRequestID).maybeSingle();
     if (!meetingIntent || meetingIntent.provider !== "mpesa" || ["paid", "consumed"].includes(meetingIntent.status)) return ack();
@@ -42,7 +77,7 @@ Deno.serve(async (req) => {
       if (updateError) console.error("Could not reconcile meeting M-Pesa payment", updateError);
       await admin.from("audit_log").insert({ action: "PAYMENT_SUCCEEDED", entity: "host_meeting_payment_intents", entity_id: meetingIntent.id, meta: { provider: "mpesa", receipt } });
     } else {
-      const status = cb.ResultCode === 1032 ? "cancelled" : cb.ResultCode === 1037 ? "timeout" : "failed";
+      const status = "failed";
       await admin.from("host_meeting_payment_intents").update({ status, gateway_response: String(cb.ResultDesc ?? "M-Pesa payment failed").slice(0, 180) }).eq("id", meetingIntent.id).eq("status", "pending");
     }
     return ack();

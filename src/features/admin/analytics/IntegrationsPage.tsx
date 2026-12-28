@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle, DetailRow, ErrorState, IconRefresh, LoadingBlock, PageHeader } from "@/components/ui";
 import { getIntegrationActivity, type IntegrationActivity } from "@/lib/admin-api";
+import { getSupabase } from "@/lib/supabase";
 import { formatDateTime, formatNumber, relativeTime } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { RequireOwner } from "../shared/access";
@@ -40,6 +41,7 @@ function Integrations() {
 
       {data ? (
         <>
+          <ProviderControls />
           <div className="grid gap-6 lg:grid-cols-2">
             <Paystack data={data} />
             <Mpesa data={data} />
@@ -93,6 +95,46 @@ function IntegrationCard({
       </CardContent>
     </Card>
   );
+}
+
+type ProviderState = { provider: "paystack" | "mpesa"; enabled: boolean; configured: boolean; live: boolean; mode: "live" | "test" | "unavailable"; updatedAt: string | null };
+
+function ProviderControls() {
+  const [providers, setProviders] = useState<ProviderState[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const load = async () => {
+    setLoading(true); setFailure(null);
+    try {
+      const supabase = await getSupabase();
+      const { data, error } = await supabase.functions.invoke("payment-provider-admin", { body: { action: "get" } });
+      if (error) throw error;
+      if (!Array.isArray(data?.providers)) throw new Error(data?.error || "Provider status is unavailable.");
+      setProviders(data.providers as ProviderState[]);
+    } catch (error) { setFailure(error instanceof Error ? error.message : "Provider settings could not be loaded."); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { void load(); }, []);
+  const toggle = async (provider: ProviderState) => {
+    setBusy(provider.provider); setFailure(null);
+    try {
+      const supabase = await getSupabase();
+      const { data, error } = await supabase.functions.invoke("payment-provider-admin", { body: { action: "set", provider: provider.provider, enabled: !provider.enabled } });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error === "provider_not_configured" ? "This provider is not fully configured yet." : data.error);
+      await load();
+    } catch (error) { setFailure(error instanceof Error ? error.message : "Provider setting could not be changed."); }
+    finally { setBusy(null); }
+  };
+  return <Card><CardHeader><div><CardTitle>Payment provider controls</CardTitle><p className="mt-1 text-sm text-mut">Enable or pause payment providers. Both can remain enabled; customers choose at supported checkout.</p></div></CardHeader><CardContent className="grid gap-3 pt-2">
+    {failure ? <Alert tone="danger">{failure}</Alert> : null}
+    {loading ? <LoadingBlock label="Checking provider configuration" rows={2} /> : providers.map((provider) => <div key={provider.provider} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-3">
+      <div><p className="font-medium">{provider.provider === "mpesa" ? "M-Pesa Daraja" : "Paystack"}</p><p className="text-xs text-mut">{provider.enabled ? (provider.mode === "live" ? "Enabled · production" : provider.mode === "test" ? "Enabled · test mode" : "Enabled · not configured") : "Paused"}</p></div>
+      <div className="flex items-center gap-3"><Badge tone={provider.live ? "success" : "warning"}>{provider.live ? "Live" : provider.mode === "test" ? "Test mode" : provider.configured ? "Ready · paused" : "Not ready"}</Badge><Button size="sm" variant={provider.enabled ? "secondary" : "primary"} loading={busy === provider.provider} disabled={busy !== null || (!provider.enabled && !provider.configured)} onClick={() => void toggle(provider)}>{provider.enabled ? "Disconnect" : "Enable"}</Button></div>
+    </div>)}
+    <p className="text-xs text-mut">Disconnecting a provider prevents new payment attempts through the provider; existing payments remain available for reconciliation.</p>
+  </CardContent></Card>;
 }
 
 function Paystack({ data }: { data: IntegrationActivity }) {
