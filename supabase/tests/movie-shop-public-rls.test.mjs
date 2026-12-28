@@ -13,24 +13,21 @@ describe("public Movie Shop access and enquiry limits", () => {
   before(async () => {
     db = await createDatabase();
     testOnlyProductId = (await db.query(
-      "select id from public.movie_shop_products where slug = 'rise-of-the-guardians-2012' and is_test_only = true limit 1",
+      "insert into public.movie_shop_products (slug, title, price_kes, rights_confirmed, is_test_only, is_published) values ('security-test-only', 'Security Test Only', 300, true, true, true) returning id",
     )).rows[0].id;
-    await db.query("update public.movie_shop_products set is_published = true where id = $1", [testOnlyProductId]);
     hiddenTestOnlyProductId = (await db.query(
       "insert into public.movie_shop_products (slug, title, price_kes, rights_confirmed, is_test_only, is_published) values ('security-hidden-test-only', 'Security Hidden Test Only', 300, false, true, true) returning id",
     )).rows[0].id;
     publicMovieId = (await db.query(
       "insert into public.movie_shop_products (slug, title, price_kes, rights_confirmed, is_test_only, is_published) values ('security-public-movie', 'Security Public Movie', 300, true, false, true) returning id",
     )).rows[0].id;
-    shopProduct = (await db.query(
-      "select id, title from public.shop_products where is_published = true limit 1",
-    )).rows[0];
+    shopProduct = (await db.query("select id, title from public.shop_products where is_published = true limit 1")).rows[0];
   });
 
-  it("exposes only the designated published movie test listing", async () => {
+  it("exposes published rights-confirmed non-test movies and hides test-only listings", async () => {
     const visible = await rpc(db, null, "select id from public.movie_shop_products where is_published = true");
-    assert.ok(visible.some((row) => row.id === testOnlyProductId));
     assert.ok(visible.some((row) => row.id === publicMovieId));
+    assert.ok(visible.every((row) => row.id !== testOnlyProductId));
     assert.ok(visible.every((row) => row.id !== hiddenTestOnlyProductId));
   });
 
