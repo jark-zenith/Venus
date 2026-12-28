@@ -38,11 +38,10 @@ Deno.serve(async (req) => {
   });
   const { data: { user }, error: authError } = await userClient.auth.getUser();
   if (authError || !user || user.is_anonymous) return json({ error: "unauthorized" }, 401);
-  // admin_users is the existing database-backed administrator allow-list.
-  const { data: adminRow, error: adminError } = await userClient.from("admin_users")
-    .select("user_id").eq("user_id", user.id).maybeSingle();
-  if (adminError) return json({ error: "access_check_failed" }, 500);
-  if (!adminRow) return json({ error: "admin_access_required" }, 403);
+  // Match the exact owner gate used by RequireOwner in the admin application.
+  const { data: access, error: accessError } = await userClient.rpc("my_staff_access");
+  if (accessError) return json({ error: "access_check_failed" }, 500);
+  if (access?.is_owner !== true) return json({ error: "owner_access_required" }, 403);
   let body: { action?: string; provider?: string; enabled?: boolean };
   try { body = await req.json(); } catch { return json({ error: "invalid_request" }, 400); }
   const action = String(body.action ?? "get");
