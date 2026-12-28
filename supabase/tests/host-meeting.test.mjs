@@ -46,7 +46,7 @@ describe("Host Meeting Supabase schema and access controls", () => {
     createIntentId = (await db.query(
       `insert into public.host_meeting_payment_intents
         (user_id, customer_email, plan, hours, amount_minor, currency, reference, return_url, status)
-       values ($1, 'host@example.com', 'prepaid', 1, 500, 'USD', 'VENUSHM-create-test-reference-0000001',
+       values ($1, 'host@example.com', 'prepaid', 0.5, 250, 'USD', 'VENUSHM-create-test-reference-0000001',
         'https://venus-work.onrender.com/host-meeting/new', 'paid') returning id`,
       [host],
     )).rows[0].id;
@@ -139,11 +139,13 @@ describe("Host Meeting Supabase schema and access controls", () => {
     const sql = `select public.create_host_meeting(
       $1::uuid, $2::uuid, 'xyz-abcd-fgh', 'Atomic room', 'executive-boardroom',
       decode('00','hex'), decode('01','hex'), decode('02','hex'), decode('03','hex'),
-      8, 'golden', 'venus', '', true, 'individual', false, 'prepaid', 1
+      8, 'golden', 'venus', '', true, 'individual', false, 'prepaid', 0.5
     ) as meeting`;
     const created = (await db.query(sql, [createIntentId, host])).rows[0].meeting;
     assert.equal(created.code, "xyz-abcd-fgh");
     assert.equal(created.host_user_id, host);
+    assert.equal(Number(created.billing_hours), 0.5);
+    assert.equal(Number(created.billing_amount_minor), 250);
     const intent = await db.query("select status, meeting_id from public.host_meeting_payment_intents where id = $1", [createIntentId]);
     assert.equal(intent.rows[0].status, "consumed");
     assert.equal(intent.rows[0].meeting_id, created.id);

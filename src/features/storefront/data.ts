@@ -2,6 +2,7 @@ import { fetchActiveServices, type Service } from "@/lib/catalog";
 import { toUserError } from "@/lib/errors";
 import { getSupabase } from "@/lib/supabase";
 import { useAsync } from "@/lib/useAsync";
+import { getCachedPublicData } from "@/lib/public-cache";
 
 /**
  * Storefront data helpers. The catalogue is read live from
@@ -9,17 +10,10 @@ import { useAsync } from "@/lib/useAsync";
  * for a few minutes so moving between storefront pages does not refetch it.
  */
 
-const CATALOGUE_TTL_MS = 5 * 60 * 1000;
-let catalogueCache: { loadedAt: number; promise: Promise<Service[]> } | null = null;
+const PUBLIC_CATALOGUE_TTL_MS = 60 * 1000;
 
 export function loadCatalogue(): Promise<Service[]> {
-  if (catalogueCache && Date.now() - catalogueCache.loadedAt < CATALOGUE_TTL_MS) return catalogueCache.promise;
-  const promise = fetchActiveServices();
-  catalogueCache = { loadedAt: Date.now(), promise };
-  promise.catch(() => {
-    if (catalogueCache?.promise === promise) catalogueCache = null;
-  });
-  return promise;
+  return getCachedPublicData("service-catalog:active", fetchActiveServices, PUBLIC_CATALOGUE_TTL_MS);
 }
 
 export function useCatalogue() {
@@ -59,28 +53,30 @@ export function serviceShowcaseImage(service: Pick<Service, "title" | "category"
 }
 
 export async function fetchShopProducts(limit = 60): Promise<ShopProduct[]> {
-  const client = await getSupabase();
-  const { data, error } = await client
-    .from("shop_products")
-    .select("id,slug,title,category,brand,model,description,specifications,condition,image_url,venus_price_kes,availability_note")
-    .eq("is_published", true)
-    .order("sort_order", { ascending: true })
-    .limit(limit);
-  if (error) throw toUserError(error, "The Venus electronics catalogue could not be loaded.");
-  return (data ?? []).map((row) => ({
-    id: String(row.id),
-    slug: String(row.slug),
-    title: String(row.title),
-    category: String(row.category),
-    brand: typeof row.brand === "string" ? row.brand : null,
-    model: typeof row.model === "string" ? row.model : null,
-    description: String(row.description ?? ""),
-    specifications: Array.isArray(row.specifications) ? row.specifications.filter((value): value is string => typeof value === "string") : [],
-    condition: row.condition === "new" || row.condition === "refurbished" || row.condition === "used" ? row.condition : "confirm",
-    imageUrl: productImageFor(row),
-    priceKes: typeof row.venus_price_kes === "number" ? row.venus_price_kes : null,
-    availabilityNote: String(row.availability_note ?? "Availability is confirmed with the supplier after you request a quotation."),
-  }));
+  return getCachedPublicData(`shop-products:published:${limit}`, async () => {
+    const client = await getSupabase();
+    const { data, error } = await client
+      .from("shop_products")
+      .select("id,slug,title,category,brand,model,description,specifications,condition,image_url,venus_price_kes,availability_note")
+      .eq("is_published", true)
+      .order("sort_order", { ascending: true })
+      .limit(limit);
+    if (error) throw toUserError(error, "The Venus electronics catalogue could not be loaded.");
+    return (data ?? []).map((row) => ({
+      id: String(row.id),
+      slug: String(row.slug),
+      title: String(row.title),
+      category: String(row.category),
+      brand: typeof row.brand === "string" ? row.brand : null,
+      model: typeof row.model === "string" ? row.model : null,
+      description: String(row.description ?? ""),
+      specifications: Array.isArray(row.specifications) ? row.specifications.filter((value): value is string => typeof value === "string") : [],
+      condition: row.condition === "new" || row.condition === "refurbished" || row.condition === "used" ? row.condition : "confirm",
+      imageUrl: productImageFor(row),
+      priceKes: typeof row.venus_price_kes === "number" ? row.venus_price_kes : null,
+      availabilityNote: String(row.availability_note ?? "Availability is confirmed with the supplier after you request a quotation."),
+    }));
+  }, PUBLIC_CATALOGUE_TTL_MS);
 }
 
 export function useShopProducts() {
@@ -191,17 +187,18 @@ export interface MovieListing {
 }
 
 export async function fetchMoviePreview(limit = 6): Promise<{ listings: MovieListing[]; total: number }> {
-  const client = await getSupabase();
-  const { data, error, count } = await client
-    .from("movie_shop_products")
-    .select("id,title,product_type,release_year,genres,age_rating,runtime_minutes,episode_count,price_kes,poster_path", {
-      count: "exact",
-    })
-    .eq("is_published", true)
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  if (error) throw toUserError(error, "The Movie Shop catalogue could not be loaded.");
-  const listings = (data ?? []).map((row) => {
+  return getCachedPublicData(`movie-preview:published:${limit}`, async () => {
+    const client = await getSupabase();
+    const { data, error, count } = await client
+      .from("movie_shop_products")
+      .select("id,title,product_type,release_year,genres,age_rating,runtime_minutes,episode_count,price_kes,poster_path", {
+        count: "exact",
+      })
+      .eq("is_published", true)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error) throw toUserError(error, "The Movie Shop catalogue could not be loaded.");
+    const listings = (data ?? []).map((row) => {
     const value = row as Record<string, unknown>;
     const posterPath = typeof value.poster_path === "string" && value.poster_path ? value.poster_path : null;
     return {
@@ -217,7 +214,8 @@ export async function fetchMoviePreview(limit = 6): Promise<{ listings: MovieLis
       posterUrl: posterPath ? client.storage.from("movie-posters").getPublicUrl(posterPath).data.publicUrl : null,
     } satisfies MovieListing;
   });
-  return { listings, total: count ?? listings.length };
+    return { listings, total: count ?? listings.length };
+  }, PUBLIC_CATALOGUE_TTL_MS);
 }
 
 /** Link to a service's package page, optionally preselecting a package. */

@@ -5,7 +5,7 @@ import { roomById, ROOMS, floorLabel } from "../data/rooms";
 import { generatePassword } from "../lib/password";
 import { api, type MeetingPublic, type PaymentIntent, type PaymentsConfig } from "../lib/api";
 import { PaymentPrompt, PlanPicker, type PlanChoice } from "../billing/PaymentPanel";
-import { formatUsd, prepaidAmount, USD_PER_HOUR } from "../billing/pricing";
+import { formatDurationMinutes, formatUsd, prepaidMinutesAmount, USD_PER_HOUR, MAX_PREPAID_MINUTES } from "../billing/pricing";
 import { addHistory, saveHostKey, saveHostPassword } from "../lib/prefs";
 import { InvitationCard, CopyButton } from "../components/Invitation";
 import { PRESETS, type Atmosphere } from "../three/atmosphere";
@@ -27,7 +27,7 @@ type MeetingDraft = {
   entry: "individual" | "together";
   inPerson: boolean;
 };
-type PendingPayment = { reference: string; hours: number; intentId: string };
+type PendingPayment = { reference: string; minutes: number; intentId: string };
 
 function Toggle({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint: string }) {
   return (
@@ -58,7 +58,7 @@ export default function CreateMeetingPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [created, setCreated] = useState<{ meeting: MeetingPublic; hostKey: string; password: string } | null>(null);
-  const [plan, setPlan] = useState<PlanChoice>({ plan: "prepaid", hours: 1 });
+  const [plan, setPlan] = useState<PlanChoice>({ plan: "prepaid", minutes: 60 });
   const [paymentsConfig, setPaymentsConfig] = useState<PaymentsConfig | null>(null);
   const [paying, setPaying] = useState(false);
   const [paidDraft, setPaidDraft] = useState<{ draft: MeetingDraft; pending: PendingPayment } | null>(null);
@@ -85,8 +85,21 @@ export default function CreateMeetingPage() {
         setErr("The payment return could not be matched to your meeting setup. Please contact Venus support before paying again.");
       } else {
         setBusy(true);
-        void api.verifyPayment(reference).then(() => {
+        void api.verifyPayment(reference).then((verified) => {
           if (!live) return;
+          if (verified.status !== "paid") {
+            setErr(verified.status === "pending"
+              ? "Payment has not been confirmed yet. Check your payment provider and then refresh this page."
+              : "The payment could not be verified. Please contact Venus support before trying again.");
+            return;
+          }
+          const minutes = Number.isInteger(Number(pending.minutes))
+            ? Number(pending.minutes)
+            : Math.round(Number(pending.hours) * 60);
+          if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_PREPAID_MINUTES) {
+            setErr("The prepaid meeting duration is invalid. Please contact Venus support before paying again.");
+            return;
+          }
           const draft: MeetingDraft = {
             title: typeof safeDraft.title === "string" ? safeDraft.title : "",
             email: typeof safeDraft.email === "string" ? safeDraft.email : "",
@@ -99,7 +112,7 @@ export default function CreateMeetingPage() {
             entry: safeDraft.entry === "together" ? "together" : "individual",
             inPerson: Boolean(safeDraft.inPerson),
           };
-          const hours = Math.max(1, Number(pending.hours) || 1);
+
           setTitle(draft.title);
           setEmail(draft.email);
           setCapacity(draft.capacity);
@@ -108,9 +121,9 @@ export default function CreateMeetingPage() {
           setLobby(draft.lobby);
           setTogether(draft.entry === "together");
           setInPerson(draft.inPerson);
-          setPlan({ plan: "prepaid", hours });
+          setPlan({ plan: "prepaid", minutes });
           setPassword("");
-          setPaidDraft({ draft, pending: { reference, hours, intentId: pending.intentId } });
+          setPaidDraft({ draft, pending: { reference, minutes, intentId: pending.intentId } });
           setErr(null);
         }).catch((error) => { if (live) setErr((error as Error).message); })
           .finally(() => { if (live) setBusy(false); });
@@ -128,7 +141,7 @@ export default function CreateMeetingPage() {
       const out = await api.create({
         ...paidDraft.draft,
         password,
-        billing: { plan: "prepaid", hours: paidDraft.pending.hours, intentId: paidDraft.pending.intentId },
+        billing: { plan: "prepaid", minutes: paidDraft.pending.minutes, intentId: paidDraft.pending.intentId },
       });
       saveHostKey(out.meeting.code, out.hostKey);
       saveHostPassword(out.meeting.code, password);
@@ -165,7 +178,7 @@ export default function CreateMeetingPage() {
     try {
       const out = await api.create({
         title, roomId, password, capacity, atmosphere, appearance: room.style, branding, lobby, entry: together ? "together" : "individual", inPerson,
-        billing: plan.plan === "prepaid" ? { plan: "prepaid", hours: plan.hours, intentId: intent.intentId } : { plan: "metered", intentId: intent.intentId },
+        billing: plan.plan === "prepaid" ? { plan: "prepaid", minutes: plan.minutes, intentId: intent.intentId } : { plan: "metered", intentId: intent.intentId },
       });
       saveHostKey(out.meeting.code, out.hostKey);
       saveHostPassword(out.meeting.code, password);
@@ -251,11 +264,11 @@ export default function CreateMeetingPage() {
           <Toggle checked={together} onChange={setTogether} label="Everyone walks in together" hint="Guests wait until you start the meeting. Off: people take a seat as they arrive." />
           <Toggle checked={inPerson} onChange={setInPerson} label="We are all in one room" hint="In-person mode: speakers start off on every device to prevent echo. You can change it during the meeting." />
         </div>
-        {paidDraft ? <p className="rounded-xl border border-[var(--hq-line)] px-3 py-3 text-sm">Payment confirmed · {formatUsd(prepaidAmount(paidDraft.pending.hours))} prepaid for {paidDraft.pending.hours} hour{paidDraft.pending.hours === 1 ? "" : "s"}.</p> : <PlanPicker value={plan} onChange={setPlan} />}
+        {paidDraft ? <p className="rounded-xl border border-[var(--hq-line)] px-3 py-3 text-sm">Payment confirmed · {formatUsd(prepaidMinutesAmount(paidDraft.pending.minutes))} prepaid for {formatDurationMinutes(paidDraft.pending.minutes)}.</p> : <PlanPicker value={plan} onChange={setPlan} />}
         {err && <p role="alert" className="rounded-lg border border-[var(--hq-danger)]/50 bg-[var(--hq-danger)]/10 px-3 py-2 text-sm text-[var(--hq-danger)]">{err}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <button className="btn-primary w-full sm:w-auto" disabled={busy}>
-            {busy ? "Creating…" : paidDraft ? "Create paid meeting" : plan.plan === "prepaid" ? `Continue to payment · ${formatUsd(prepaidAmount(plan.hours))}` : `Continue · ${formatUsd(USD_PER_HOUR)}/hour as you go`}
+            {busy ? "Creating…" : paidDraft ? "Create paid meeting" : plan.plan === "prepaid" ? `Continue to payment · ${formatUsd(prepaidMinutesAmount(plan.minutes))}` : `Continue · ${formatUsd(USD_PER_HOUR)}/hour as you go`}
           </button>
           {paymentsConfig?.mode === "mock" && <span className="text-xs text-[var(--hq-mist)]">Test mode: no money is charged.</span>}
         </div>

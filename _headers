@@ -62,9 +62,26 @@
 
 /login
   X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache, must-revalidate
 
 /signup
   X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache, must-revalidate
+
+/
+  Cache-Control: no-cache, must-revalidate
+
+/index.html
+  Cache-Control: no-cache, must-revalidate
+
+/assets/js/supabase-config.js
+  Cache-Control: no-cache, must-revalidate
+
+/assets/js/*
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
+/assets/css/*
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

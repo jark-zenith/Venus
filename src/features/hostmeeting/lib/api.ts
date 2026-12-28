@@ -5,9 +5,9 @@ export interface MeetingPublic {
   capacity: number; lobby: boolean; entry: "individual" | "together"; inPerson: boolean; createdAt: number; startedAt: number | null; endedAt: number | null;
   billing: MeetingBilling;
 }
-export interface MeetingBilling { plan: "prepaid" | "metered" | "none"; hours: number | null; amountUsd: number; endsAt: number | null; }
+export interface MeetingBilling { plan: "prepaid" | "metered" | "none"; hours: number | null; minutes: number | null; amountUsd: number; endsAt: number | null; }
 export interface PaymentIntent {
-  intentId: string; plan: "prepaid" | "metered"; hours: number | null; amountUsd: number;
+  intentId: string; plan: "prepaid" | "metered"; hours: number | null; minutes: number | null; amountUsd: number;
   status: "requires_payment" | "paid"; provider: "paystack" | "mpesa" | "none" | "mock";
   reference?: string; authorizationUrl?: string; amountKes?: number; fxRate?: number; fxDate?: string; message?: string;
 }
@@ -15,7 +15,7 @@ export interface PaymentsConfig { mode: "disabled" | "paystack" | "mock" | strin
 export interface CreateMeetingInput {
   title: string; roomId: string; password: string; capacity: number; atmosphere: string; appearance: string; branding: string;
   lobby: boolean; entry: "individual" | "together"; inPerson: boolean;
-  billing?: { plan: "prepaid" | "metered"; hours?: number; intentId: string };
+  billing?: { plan: "prepaid" | "metered"; minutes?: number; hours?: number; intentId: string };
 }
 export interface ServerConfig { publicUrl: string; iceServers: RTCIceServer[]; turnConfigured: boolean; maxUploadMb: number; payments: PaymentsConfig; }
 export interface MeetingParticipant {
@@ -59,7 +59,7 @@ export const api = {
   config: () => call<ServerConfig>("config"),
   create: (input: CreateMeetingInput) => call<{ meeting: MeetingPublic; hostKey: string; url: string }>("create", input as unknown as Record<string, unknown>),
   get: (code: string) => call<{ meeting: MeetingPublic; url: string }>("get", { code }),
-  paymentIntent: (body: { plan: "prepaid" | "metered"; hours?: number; email: string; provider?: "paystack" | "mpesa"; phone?: string }) =>
+  paymentIntent: (body: { plan: "prepaid" | "metered"; minutes?: number; hours?: number; email: string; provider?: "paystack" | "mpesa"; phone?: string }) =>
     call<PaymentIntent>("payment-intent", { ...body, returnUrl: `${window.location.origin}${body.plan === "prepaid" ? "/host-meeting/new" : "/host-meeting"}` }),
   verifyPayment: (reference: string) => call<{ intentId: string; status: "paid" | "pending" | "failed" | "review_required"; reference: string; amountKes?: number }>("verify-payment", { reference }),
   access: async (code: string, cred: { password?: string; hostKey?: string }) => {

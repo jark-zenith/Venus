@@ -113,46 +113,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [access, setAccess] = useState<StaffAccess>(NO_ACCESS);
   const [error, setError] = useState<string | null>(null);
   const loadedFor = useRef<string | null>(null);
+  const loadingFor = useRef<{ userId: string; generation: number; promise: Promise<void> } | null>(null);
+  const loadGeneration = useRef(0);
 
-  const loadAccount = useCallback(async (next: Session | null) => {
+  const loadAccount = useCallback((next: Session | null): Promise<void> => {
     if (!next?.user || next.user.is_anonymous === true) {
+      loadGeneration.current += 1;
+      loadingFor.current = null;
       loadedFor.current = null;
       setProfile(null);
       setAccess(NO_ACCESS);
       setStatus("signed_out");
-      return;
+      return Promise.resolve();
     }
+
+    const userId = next.user.id;
+    const inFlight = loadingFor.current;
+    if (inFlight?.userId === userId) return inFlight.promise;
 
     // Never carry a previous account's profile or staff permissions across
     // an account switch while the new identity is being loaded.
-    if (loadedFor.current !== next.user.id) {
+    if (loadedFor.current !== userId) {
       loadedFor.current = null;
       setProfile(null);
       setAccess(NO_ACCESS);
       setError(null);
     }
 
-    try {
-      const client = await getSupabase();
-      const [profileResult, accessResult] = await Promise.all([
-        client.from("profiles").select("first_name,last_name,account_type").eq("id", next.user.id).maybeSingle(),
-        loadAccess(client, next.user.id),
-      ]);
-      if (profileResult.error) setError(toUserError(profileResult.error, "We could not load your Venus profile.").message);
-      else setError(null);
-      setProfile((profileResult.data as Profile | null) ?? null);
-      setAccess(accessResult);
-      loadedFor.current = next.user.id;
-      setStatus("signed_in");
-    } catch (failure) {
-      // A failed lookup for a newly selected account must fail closed.
-      if (loadedFor.current !== next.user.id) {
-        setProfile(null);
-        setAccess(NO_ACCESS);
+    const generation = ++loadGeneration.current;
+    const promise = (async () => {
+      try {
+        const client = await getSupabase();
+        const [profileResult, accessResult] = await Promise.all([
+          client.from("profiles").select("first_name,last_name,account_type").eq("id", userId).maybeSingle(),
+          loadAccess(client, userId),
+        ]);
+        if (generation !== loadGeneration.current) return;
+        if (profileResult.error) setError(toUserError(profileResult.error, "We could not load your Venus profile.").message);
+        else setError(null);
+        setProfile((profileResult.data as Profile | null) ?? null);
+        setAccess(accessResult);
+        loadedFor.current = userId;
+        setStatus("signed_in");
+      } catch (failure) {
+        // A failed lookup for a newly selected account must fail closed.
+        if (generation !== loadGeneration.current) return;
+        if (loadedFor.current !== userId) {
+          setProfile(null);
+          setAccess(NO_ACCESS);
+        }
+        setError(toUserError(failure).message);
+        setStatus("signed_in");
       }
-      setError(toUserError(failure).message);
-      setStatus("signed_in");
-    }
+    })();
+    const entry = { userId, generation, promise };
+    loadingFor.current = entry;
+    void promise.finally(() => {
+      if (loadingFor.current === entry) loadingFor.current = null;
+    }).catch(() => {});
+    return promise;
   }, []);
 
   useEffect(() => {

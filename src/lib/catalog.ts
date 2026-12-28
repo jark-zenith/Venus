@@ -1,5 +1,6 @@
 import { toUserError } from "./errors";
 import { getSupabase } from "./supabase";
+import { getCachedPublicData } from "./public-cache";
 
 /** Service catalogue loaded live from public.service_catalog (no hardcoded copy). */
 
@@ -76,13 +77,15 @@ export async function fetchCatalogueForEditing(): Promise<Service[]> {
 
 export async function fetchService(key: string): Promise<Service | null> {
   if (!/^[a-z0-9-]{2,60}$/.test(key)) return null;
-  const client = await getSupabase();
-  const { data, error } = await client
-    .from("service_catalog")
-    .select(SERVICE_COLUMNS)
-    .eq("service_key", key)
-    .eq("is_active", true)
-    .maybeSingle();
-  if (error) throw toUserError(error, "This service could not be loaded.");
-  return data ? parseService(data as Record<string, unknown>) : null;
+  return getCachedPublicData(`service-detail:active:${key}`, async () => {
+    const client = await getSupabase();
+    const { data, error } = await client
+      .from("service_catalog")
+      .select(SERVICE_COLUMNS)
+      .eq("service_key", key)
+      .eq("is_active", true)
+      .maybeSingle();
+    if (error) throw toUserError(error, "This service could not be loaded.");
+    return data ? parseService(data as Record<string, unknown>) : null;
+  }, 60_000);
 }
