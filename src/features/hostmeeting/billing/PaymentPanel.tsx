@@ -130,6 +130,11 @@ export function PaymentPrompt({
             <input type="radio" name="meeting-provider" className="mr-2" checked={provider === "mpesa"} onChange={() => setProvider("mpesa")} disabled={!providers.mpesa} />M-Pesa
             {!providers.mpesa && <span className="mt-1 block text-xs text-[var(--hq-mist)]">Unavailable</span>}
           </label>
+          {!providers.mpesa && (paymentsConfig?.providerIssues?.mpesa?.length ?? 0) > 0 && (
+            <p className="col-span-2 rounded-lg border border-[var(--hq-line)] p-3 text-xs text-[var(--hq-mist)]">
+              M-Pesa is enabled in Venus but its Daraja production checks are not passing yet: {paymentsConfig?.providerIssues?.mpesa?.join("; ")}. Update the matching settings in Supabase Edge Function Secrets, then refresh this page.
+            </p>
+          )}
         </fieldset>}
         {choice.plan === "prepaid" && provider === "mpesa" && !pending && <div>
           <label className="label" htmlFor="meeting-mpesa-phone">M-Pesa phone number</label>
