@@ -178,8 +178,8 @@ async function startMeetingMpesa(intent: any, phoneInput: string) {
       PartyB: partyB,
       PhoneNumber: phone,
       CallBackURL: callback,
-      AccountReference: `VENUS${intent.id.replace(/-/g, "").slice(0, 8)}`,
-      TransactionDesc: "Venus meeting hosting",
+      AccountReference: `VENUS${intent.id.replace(/-/g, "").slice(0, 7)}`,
+      TransactionDesc: "VENUS MEETING",
     }),
   });
   const result = await res.json().catch(() => ({}));

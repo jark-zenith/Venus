@@ -65,8 +65,8 @@ Deno.serve(async (req) => {
         PartyB: shortcode,
         PhoneNumber: phone,
         CallBackURL: callback,
-        AccountReference: `VENUS-${pay.id.slice(0, 8)}`,
-        TransactionDesc: "Venus contract payment",
+        AccountReference: `VEN${pay.id.slice(0, 9)}`,
+        TransactionDesc: "VENUS PAY",
       }),
     });
     const d = await res.json();

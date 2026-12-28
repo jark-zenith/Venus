@@ -140,7 +140,7 @@ Deno.serve(async (req) => {
           BusinessShortCode: shortcode, Password: password(shortcode, passkey, ts), Timestamp: ts,
           TransactionType: "CustomerBuyGoodsOnline", Amount: claimed.amount_kes,
           PartyA: phone, PartyB: partyB, PhoneNumber: phone, CallBackURL: callbackUrl,
-          AccountReference: reference.slice(0, 12), TransactionDesc: `Venus ${claimed.stage} milestone`,
+          AccountReference: reference.slice(0, 12), TransactionDesc: "VENUS SERVICE",
         }),
       });
       const payload = await response.json().catch(() => ({}));
