@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { Badge, Button, Card, Dialog, EmptyState, ErrorState, Field, IconArrowRight, IconSearch, Input, Select, Skeleton, Textarea, useToast } from "@/components/ui";
+import { Alert, Badge, Button, Card, Dialog, EmptyState, ErrorState, Field, IconArrowRight, IconSearch, Input, Select, Skeleton, Textarea, useToast } from "@/components/ui";
 import { formatKES } from "@/lib/format";
 import { getSupabase } from "@/lib/supabase";
 import { useShopProducts, type ShopProduct } from "./data";

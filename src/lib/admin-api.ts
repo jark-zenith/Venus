@@ -484,6 +484,7 @@ export async function listOpenMilestones(): Promise<AdminMilestone[]> {
 export interface AdminMovieOrder {
   id: string;
   customer_email: string;
+  customer_whatsapp: string | null;
   product_title: string;
   product_type: "movie" | "season";
   amount_kes: number;
@@ -503,7 +504,7 @@ export async function listMovieOrders(limit = 100): Promise<AdminMovieOrder[]> {
   const { data, error } = await client
     .from("movie_shop_orders")
     .select(
-      "id,customer_email,product_title,product_type,amount_kes,status,test_mode,payment_reference,paid_at,created_at,fulfillment_status,delivery_due_at,delivered_at," +
+      "id,customer_email,customer_whatsapp,product_title,product_type,amount_kes,status,test_mode,payment_reference,paid_at,created_at,fulfillment_status,delivery_due_at,delivered_at," +
         "product:movie_shop_products(rights_confirmed,is_test_only)",
     )
     .order("created_at", { ascending: false })

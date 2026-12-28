@@ -493,7 +493,7 @@ function ShopTab() {
           <p className="mt-1 text-sm text-mut">M-Pesa callbacks confirm product payments. Confirm stock before arranging delivery; delivery is charged separately.</p></div>
         <RefreshAction loading={orders.loading} onClick={orders.reload} />
       </div>
-      {error ? <Alert variant="error">{error}</Alert> : null}
+      {error ? <Alert tone="danger">{error}</Alert> : null}
       {orders.error ? <ErrorState error={orders.error} onRetry={orders.reload} /> : null}
       {!orders.loading && !rows.length ? <EmptyState title="No electronics orders yet">Paid Electronics Shop orders will appear here after M-Pesa confirms them.</EmptyState> : null}
       {rows.length ? <Table>
@@ -508,8 +508,8 @@ function ShopTab() {
               <div className="text-xs text-mut"><a href={"tel:" + encodeURIComponent(order.customer_phone)}>{order.customer_phone}</a></div>
               {order.delivery_location ? <div className="text-xs text-mut">{order.delivery_location}</div> : null}</TD>
             <TD><div className="font-semibold text-ink">{formatKES(order.amount_kes)}</div><div className="text-xs text-mut">Delivery separate</div></TD>
-            <TD><StatusBadge status={order.status} /></TD>
-            <TD><StatusBadge status={order.fulfillment_status} /></TD>
+            <TD><StatusBadge status={order.status} label={label(paymentStatusLabels, order.status)} /></TD>
+            <TD><StatusBadge status={order.fulfillment_status} label={label(fulfilmentLabels, order.fulfillment_status)} /></TD>
             <TD>{next ? <Button size="sm" variant="secondary" disabled={busy === order.id} loading={busy === order.id} onClick={() => void advance(order, next)}>
               {next === "awaiting_delivery" ? "Confirm stock" : "Mark delivered"}
             </Button> : <span className="text-xs text-mut">{order.delivered_at ? "Delivered " + formatDateTime(order.delivered_at) : "No action"}</span>}</TD>
@@ -583,7 +583,7 @@ function MovieTab() {
                   <TD>
                     <p className="text-ink">{order.product_title}</p>
                     <p className="break-all text-xs text-mut">{order.customer_email}</p>
-                    {order.customer_whatsapp ? <p className="text-xs text-mut">{order.customer_whatsapp}</p> : null}
+                    {order.customer_whatsapp ? <a className="text-xs text-link" href={`tel:${encodeURIComponent(order.customer_whatsapp)}`}>M-Pesa: {order.customer_whatsapp}</a> : null}
                     <a className="mt-1 inline-flex text-xs text-link" href={`mailto:${encodeURIComponent(order.customer_email)}?subject=${encodeURIComponent("Your Venus Movie Shop order: " + order.product_title)}&body=${encodeURIComponent("Hello,\n\nYour M-Pesa payment for " + order.product_title + " is confirmed.\n\n[Insert the authorized delivery link or attach the authorized movie here.]\n\nThank you,\nVenus")}`}>Compose delivery email</a>
                   </TD>
                   <TD numeric>{formatKES(order.amount_kes)}</TD>
