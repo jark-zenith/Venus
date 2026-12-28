@@ -343,8 +343,16 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
       <div className="hidden">
         {participants.filter((p) => p.id !== me?.id).map((p) => { const s = streamOf(p, "mic"); return s ? <AudioEl key={p.id + s.id} stream={s} muted={client.speakersOff} /> : null; })}
         {presStream && <VideoEl key={presStream.id} stream={presStream} onVideo={onScreenVideo} />}
-        <video ref={sharedVideoRef} className="hidden" muted playsInline autoPlay loop />
       </div>
+      <video
+        ref={sharedVideoRef}
+        className={fit && pres?.kind === "file" && pres.mime.startsWith("video/")
+          ? "absolute left-1/2 top-1/2 z-20 max-h-[calc(100vh-14rem)] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg"
+          : "pointer-events-none absolute -left-[9999px] top-0 h-px w-px opacity-0"}
+        muted playsInline autoPlay loop
+        controls={Boolean(fit && pres?.kind === "file" && pres.mime.startsWith("video/"))}
+        onClick={(event) => event.stopPropagation()}
+      />
 
       {/* Header */}
       <header className="absolute left-3 top-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-3 md:left-5 md:top-5">
@@ -392,8 +400,8 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
       )}
       {fit && pres && (
         <div className="absolute inset-0 z-10 grid place-items-center bg-black/90 p-4 pb-28 pt-24" onClick={() => setFit(false)}>
-          {pres.kind === "file" ? (pres.mime.startsWith("video/") && sharedVideoUrl
-            ? <video src={sharedVideoUrl} className="max-h-full max-w-full rounded-lg" autoPlay muted playsInline controls loop onClick={(event) => event.stopPropagation()} />
+          {pres.kind === "file" ? (pres.mime.startsWith("video/")
+            ? sharedVideoUrl ? null : <p className="text-[var(--hq-mist)]">Loading shared video…</p>
             : <div ref={fitHost} className="max-h-full max-w-full [&>canvas]:max-h-[calc(100vh-14rem)] [&>canvas]:max-w-full [&>canvas]:rounded-lg [&>canvas]:shadow-2xl" />)
             : presStream ? <VideoEl stream={presStream} className="max-h-full max-w-full rounded-lg" />
               : <p className="text-[var(--hq-mist)]">Waiting for the shared screen…</p>}
