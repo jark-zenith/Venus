@@ -360,20 +360,14 @@ Deno.serve(async (req) => {
         : null;
       const hours = minutes === null ? null : Number((minutes / 60).toFixed(6));
       const email = clean(body.email, 254).toLowerCase();
-      const provider = plan === "metered" ? "paystack" : body.provider === "mpesa" ? "mpesa" : "paystack";
+      const provider = body.provider === "paystack" ? "paystack" : "mpesa";
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return response({ error: "Enter a valid billing email." }, 400);
       if (!plan || (plan === "prepaid" && (!Number.isInteger(minutes) || minutes! < 1 || minutes! > MAX_PREPAID_MINUTES))) return response({ error: "Choose a valid meeting duration between 1 and 480 minutes." }, 400);
-      if (plan === "metered") {
-        const paystackEnabled = await providerIsEnabled("paystack");
-        const mpesaEnabled = await providerIsEnabled("mpesa");
-        if (!paystackEnabled && !mpesaEnabled) return response({ error: "Enable Paystack or M-Pesa in Venus Admin before creating a metered meeting." }, 503);
-      } else {
-        if (!await providerIsEnabled(provider)) return response({ error: `${provider === "mpesa" ? "M-Pesa" : "Paystack"} is disabled in Venus Admin.` }, 503);
-        if (provider === "paystack" && !PAYSTACK_SECRET) return response({ error: "Paystack is not configured for meeting payments." }, 402);
-        if (provider === "mpesa" && (!Deno.env.get("MPESA_CONSUMER_KEY") || !Deno.env.get("MPESA_CONSUMER_SECRET"))) return response({ error: "Daraja credentials are not configured." }, 503);
-      }
+      if (!await providerIsEnabled(provider)) return response({ error: `${provider === "mpesa" ? "M-Pesa" : "Paystack"} is disabled in Venus Admin.` }, 503);
+      if (provider === "paystack" && !PAYSTACK_SECRET) return response({ error: "Paystack is not configured for meeting payments." }, 402);
+      if (provider === "mpesa" && !mpesaProductionReady()) return response({ error: "M-Pesa production configuration is not ready." }, 503);
       const phone = provider === "mpesa" ? String(body.phone ?? "") : "";
-      if (provider === "mpesa" && !normalizeMsisdn(phone)) return response({ error: "Enter a valid Kenyan M-Pesa number." }, 400);
+      if (plan === "prepaid" && provider === "mpesa" && !normalizeMsisdn(phone)) return response({ error: "Enter a valid Kenyan M-Pesa number." }, 400);
       const amountMinor = plan === "prepaid" ? Math.round(minutes! * USD_PER_HOUR * 100 / 60) : 0;
       if (plan === "prepaid" && provider === "paystack" && amountMinor < MIN_PAYSTACK_AMOUNT_MINOR) {
         return response({ error: `Paystack USD payments require at least $2.00. Choose at least ${MIN_PAYSTACK_MINUTES} minutes or use M-Pesa.` }, 400);

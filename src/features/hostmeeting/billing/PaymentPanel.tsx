@@ -44,7 +44,7 @@ export function PlanPicker({ value, onChange }: { value: PlanChoice; onChange: (
   );
 }
 
-/** Creates a provider-specific prepaid checkout, or a deferred Paystack invoice for metered meetings. */
+/** Creates a provider-specific prepaid checkout or a deferred metered invoice. */
 export function PaymentPrompt({
   choice, email, onEmailChange, paymentsConfig, onPaid, onCancel,
 }: {
@@ -76,7 +76,7 @@ export function PaymentPrompt({
         setError("M-Pesa has not confirmed the payment yet. Check your phone for the STK prompt and enter your PIN. Do not start another payment while this one is pending.");
         return;
       }
-      const selectedProvider = choice.plan === "metered" ? "paystack" : effectiveProvider;
+      const selectedProvider = choice.plan === "metered" ? (providers.mpesa ? "mpesa" : "paystack") : effectiveProvider;
       const intent = await api.paymentIntent({ plan: choice.plan, ...(choice.plan === "prepaid" ? { minutes: choice.minutes } : {}), email, provider: selectedProvider, ...(selectedProvider === "mpesa" ? { phone } : {}) });
       if (choice.plan === "prepaid" && selectedProvider === "paystack") {
         if (!intent.authorizationUrl) throw new Error("Paystack did not return a checkout link. Please try again.");
