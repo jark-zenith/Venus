@@ -24,11 +24,11 @@
     "tailwind-merge": "3.7.3",
     "three": "0.187.0",
     "use-webmcp-tool": "0.1.0",
-    "ws": "8.23.3"
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",
-    "@supabase/supabase-js": "2.120.0",
+    "@supabase/supabase-js": "2.121.0",
     "@tailwindcss/vite": "4.1.17",
     "@types/node": "22.19.0",
     "@types/react": "19.3.4",
