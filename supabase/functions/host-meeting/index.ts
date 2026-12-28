@@ -338,7 +338,7 @@ Deno.serve(async (req) => {
       const turnConfigured = turnUrls.length > 0 && Boolean(turnUsername && turnCredential);
       const iceServers: Array<{ urls: string[]; username?: string; credential?: string }> = [{ urls: ["stun:stun.l.google.com:19302"] }];
       if (turnConfigured) iceServers.push({ urls: turnUrls, username: turnUsername, credential: turnCredential });
-      return response({ publicUrl: APP_URL, iceServers, turnConfigured, maxUploadMb: 25,
+      return response({ publicUrl: APP_URL, iceServers, turnConfigured, maxUploadMb: 50,
         payments: { mode: PAYSTACK_SECRET ? "paystack" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS, providers: { paystack: PAYSTACK_SECRET ? await providerIsEnabled("paystack") : false, mpesa: await providerIsEnabled("mpesa") && mpesaProductionReady() }, providerIssues: { mpesa: mpesaReadinessIssues() } } });
     }
 
@@ -710,7 +710,7 @@ Deno.serve(async (req) => {
       const fileName = clean(body.fileName, 160);
       const mimeType = clean(body.mimeType, 80);
       const sizeBytes = Number(body.sizeBytes);
-      if (!storagePath.startsWith(meeting.id + "/") || !fileName || !["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"].includes(mimeType) || !Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 26214400) {
+      if (!storagePath.startsWith(meeting.id + "/") || !fileName || !["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm", "video/quicktime"].includes(mimeType) || !Number.isInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 52428800) {
         return response({ error: "That upload is not valid for this meeting." }, 400);
       }
       const { data: file, error } = await admin.from("host_meeting_files").insert({
@@ -727,7 +727,7 @@ Deno.serve(async (req) => {
         .eq("id", fileId).eq("meeting_id", meeting.id).maybeSingle();
       if (error) throw error;
       if (!file) return response({ error: "File not available." }, 404);
-      const { data: signed, error: signedError } = await admin.storage.from("host-meeting-files").createSignedUrl(file.storage_path, 300);
+      const { data: signed, error: signedError } = await admin.storage.from("host-meeting-files").createSignedUrl(file.storage_path, 28800);
       if (signedError) throw signedError;
       return response({ url: signed.signedUrl, mimeType: file.mime_type });
     }

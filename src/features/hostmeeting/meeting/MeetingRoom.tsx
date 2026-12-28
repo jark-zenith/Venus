@@ -12,11 +12,12 @@ import { getHostPassword, type Identity } from "../lib/prefs";
 import { useStage } from "../components/useStage";
 import { Fallback3D } from "../components/Fallback3D";
 import { CopyButton, invitationText } from "../components/Invitation";
+import { meetingUrl } from "../lib/config";
 import { Link, navigate } from "../lib/router";
 import { VenusMark } from "../components/Brand";
 import { HostSpendTimer, NO_BILLING } from "../billing/HostSpendTimer";
 
-const REACTIONS = ["👍", "👏", "😂", "❤️", "🎉", "🤔", "🙌", "✅"];
+const REACTIONS = ["👍", "👏", "❤️", "😂", "🎉"];
 type Panel = "chat" | "people" | "attendance" | null;
 
 interface Props {
@@ -105,6 +106,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
   const [joinedAt] = useState(Date.now());
   const fitHost = useRef<HTMLDivElement>(null);
   const docCanvas = useRef<HTMLCanvasElement>(document.createElement("canvas"));
+  const sharedVideoRef = useRef<HTMLVideoElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const me = state.me;
   const isHost = me?.role === "host" || role === "host";
@@ -198,12 +200,21 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
   const pres = state.presentation;
   const presStream = pres?.kind === "screen" ? (pres.by === me?.id ? client.screenStream : (pres.streamId ? client.rtc.remoteStreams.get(pres.streamId) ?? null : null)) : null;
   const [presError, setPresError] = useState<string | null>(null);
+  const [sharedVideoUrl, setSharedVideoUrl] = useState<string | null>(null);
   useEffect(() => {
     const scene = sceneRef.current;
     setPresError(null);
-    if (!pres) { scene?.setScreen(null); return; }
+    if (!pres) { scene?.setScreen(null); setSharedVideoUrl(null); return; }
     if (pres.kind === "file" && pres.fileId) {
       let live = true;
+      if (pres.mime.startsWith("video/")) {
+        setSharedVideoUrl(null);
+        api.fileUrl(pres.fileId, meeting.code)
+          .then((url) => { if (live) setSharedVideoUrl(url); })
+          .catch(() => live && setPresError("The shared video could not be loaded."));
+        return () => { live = false; };
+      }
+      setSharedVideoUrl(null);
       renderToCanvas(docCanvas.current, pres.fileId, meeting.code, pres.mime, pres.page)
         .then((aspect) => {
           if (!live) return;
@@ -213,7 +224,26 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
         .catch(() => live && setPresError("The shared document could not be displayed."));
       return () => { live = false; };
     }
-  }, [pres?.kind, pres?.fileId, pres?.page, sceneReady]); // eslint-disable-line react-hooks/exhaustive-deps
+    setSharedVideoUrl(null);
+  }, [pres?.kind, pres?.fileId, pres?.page, pres?.mime, sceneReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const video = sharedVideoRef.current;
+    if (!video || !sharedVideoUrl) return;
+    video.src = sharedVideoUrl;
+    video.load();
+    const apply = () => sceneRef.current?.setScreen(video, video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9);
+    const failed = () => setPresError("This video format could not be played by your browser.");
+    video.addEventListener("loadedmetadata", apply);
+    video.addEventListener("error", failed);
+    void video.play().catch(() => setPresError("Video autoplay was blocked. Open Fit and press Play."));
+    return () => {
+      video.removeEventListener("loadedmetadata", apply);
+      video.removeEventListener("error", failed);
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [sharedVideoUrl, sceneReady]);
   // Without WebGL there is no virtual screen, so shared content opens in the 2D view.
   useEffect(() => { if (stageError && pres) setFit(true); }, [stageError, pres?.kind, pres?.fileId]); // eslint-disable-line react-hooks/exhaustive-deps
   const onScreenVideo = useCallback((v: HTMLVideoElement | null) => {
@@ -228,7 +258,8 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
   const onFile = async (f: File | undefined) => {
     if (!f) return;
     if (/\.(pptx?|key|odp)$/i.test(f.name)) { setUploadMsg("PowerPoint/Keynote files can't be rendered in the browser. Export the deck as PDF (File → Save as / Export → PDF) and present that — or share your screen."); return; }
-    if (!["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"].includes(f.type)) { setUploadMsg("Present a PDF or an image (PNG, JPEG, WebP, GIF)."); return; }
+    if (f.size > 50 * 1024 * 1024) { setUploadMsg("Files must be 50 MB or smaller."); return; }
+    if (!["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm", "video/quicktime"].includes(f.type)) { setUploadMsg("Present a PDF, image (PNG, JPEG, WebP, GIF), or video (MP4, WebM, MOV)."); return; }
     setUploadMsg(`Uploading ${f.name}…`);
     try {
       const pages = await countPages(f).catch((e) => { console.warn("[VenusHQ] PDF page count failed", e); return 1; });
@@ -313,6 +344,15 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
         {participants.filter((p) => p.id !== me?.id).map((p) => { const s = streamOf(p, "mic"); return s ? <AudioEl key={p.id + s.id} stream={s} muted={client.speakersOff} /> : null; })}
         {presStream && <VideoEl key={presStream.id} stream={presStream} onVideo={onScreenVideo} />}
       </div>
+      <video
+        ref={sharedVideoRef}
+        className={fit && pres?.kind === "file" && pres.mime.startsWith("video/")
+          ? "absolute left-1/2 top-1/2 z-20 max-h-[calc(100vh-14rem)] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg"
+          : "pointer-events-none absolute -left-[9999px] top-0 h-px w-px opacity-0"}
+        muted playsInline autoPlay loop
+        controls={Boolean(fit && pres?.kind === "file" && pres.mime.startsWith("video/"))}
+        onClick={(event) => event.stopPropagation()}
+      />
 
       {/* Header */}
       <header className="absolute left-3 top-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-3 md:left-5 md:top-5">
@@ -360,8 +400,11 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
       )}
       {fit && pres && (
         <div className="absolute inset-0 z-10 grid place-items-center bg-black/90 p-4 pb-28 pt-24" onClick={() => setFit(false)}>
-          {pres.kind === "file" ? <div ref={fitHost} className="max-h-full max-w-full [&>canvas]:max-h-[calc(100vh-14rem)] [&>canvas]:max-w-full [&>canvas]:rounded-lg [&>canvas]:shadow-2xl" />
-            : presStream ? <VideoEl stream={presStream} className="max-h-full max-w-full rounded-lg" /> : <p className="text-[var(--hq-mist)]">Waiting for the shared screen…</p>}
+          {pres.kind === "file" ? (pres.mime.startsWith("video/")
+            ? sharedVideoUrl ? null : <p className="text-[var(--hq-mist)]">Loading shared video…</p>
+            : <div ref={fitHost} className="max-h-full max-w-full [&>canvas]:max-h-[calc(100vh-14rem)] [&>canvas]:max-w-full [&>canvas]:rounded-lg [&>canvas]:shadow-2xl" />)
+            : presStream ? <VideoEl stream={presStream} className="max-h-full max-w-full rounded-lg" />
+              : <p className="text-[var(--hq-mist)]">Waiting for the shared screen…</p>}
         </div>
       )}
 
@@ -412,6 +455,24 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
           )}
           {panel === "people" && (
             <div className="flex-1 overflow-y-auto p-3">
+              <div className="mb-4 space-y-2 rounded-xl border border-[var(--hq-line)] p-3">
+                <p className="eyebrow">Invite participants</p>
+                <div className="space-y-1">
+                  <p className="text-[11px] text-[var(--hq-mist)]">Meeting link</p>
+                  <code className="block break-all rounded-lg bg-[var(--hq-ink)] px-2 py-2 text-xs">{meetingUrl(meeting.code)}</code>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-[11px] text-[var(--hq-mist)]">Meeting code</p>
+                  <code className="block rounded-lg bg-[var(--hq-ink)] px-2 py-2 text-xs">{meeting.code}</code>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <CopyButton text={meetingUrl(meeting.code)} label="Copy link" className="btn-ghost !py-1.5 text-xs" />
+                  <CopyButton text={meeting.code} label="Copy code" className="btn-ghost !py-1.5 text-xs" />
+                  {isHost && hostPw
+                    ? <CopyButton text={invitationText(meeting.title, meeting.code, hostPw)} label="Copy full invitation" className="btn-primary col-span-2 !py-1.5 text-xs" />
+                    : <p className="col-span-2 text-[11px] text-[var(--hq-mist)]">{isHost ? "The password is only available in the session where the meeting was created. Use the original invitation if this page was refreshed." : "Ask the host for the meeting password before sharing this invitation."}</p>}
+                </div>
+              </div>
               {isHost && (
                 <div className="mb-4 space-y-2 rounded-xl border border-[var(--hq-line)] p-3">
                   <p className="eyebrow">Host controls</p>
@@ -419,7 +480,6 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
                     <button className="btn-ghost !py-1.5 text-xs" onClick={() => client.muteAll()}>Mute everyone</button>
                     <button className="btn-ghost !py-1.5 text-xs" onClick={() => client.lowerHands()}>Lower all hands</button>
                     {!state.started && <button className="btn-primary col-span-2 !py-1.5 text-xs" onClick={() => client.start()}>Take my seat and start the meeting</button>}
-                    {hostPw ? <CopyButton text={invitationText(meeting.title, meeting.code, hostPw)} label="Copy invitation" className="btn-ghost col-span-2 !py-1.5 text-xs" /> : <p className="col-span-2 text-[11px] text-[var(--hq-mist)]">For security, the meeting password is not saved to browser storage. Use the invitation you copied when the meeting was created.</p>}
                   </div>
                   <label className="mt-1 flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5 accent-[var(--vhq-blue)]" checked={state.inPerson} onChange={(e) => client.setInPerson(e.target.checked)} /><span><strong>In-person mode</strong> — everyone is in one physical room. Turns off every device's speaker to prevent echo and feedback; microphones still work.</span></label>
                   {state.waiting.length > 0 && (
@@ -477,7 +537,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
           <CtrlButton label="Leave" icon={ICONS.leave} danger onClick={() => setLeaveOpen(true)} />
         </div>
       </nav>
-      <input ref={fileInput} type="file" className="hidden" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif,.ppt,.pptx" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
+      <input ref={fileInput} type="file" className="hidden" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
 
       {/* The wall screen: opened by clicking the screen in the room */}
       {screenMenu && phase.kind === "in" && (
@@ -488,7 +548,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
             <div className="mt-5 flex flex-col gap-2">
               <button className="btn-primary" autoFocus onClick={() => { setScreenMenu(false); void client.shareScreen(!client.screenStream); }}>{client.screenStream ? "Stop sharing my screen" : "Share my laptop screen"}</button>
               <button className="btn-ghost" onClick={() => { setScreenMenu(false); pickFile(); }}>Upload a file from this device</button>
-              <p className="text-[11px] text-[var(--hq-mist)]">PDF or image (PNG, JPEG, WebP, GIF). Export slide decks as PDF first.</p>
+              <p className="text-[11px] text-[var(--hq-mist)]">PDFs, images (PNG/JPEG/WebP/GIF), and videos (MP4/WebM/MOV), up to 50 MB. Export slide decks as PDF first.</p>
               <button className="btn-ghost" onClick={() => { setScreenMenu(false); if (!focus) toggleFocus(); }}>Focus on the screen</button>
               {canPresentCtl && !client.screenStream && <button className="btn-ghost text-[var(--hq-danger)]" onClick={() => { setScreenMenu(false); client.stopPresenting(); }}>Clear the screen</button>}
               <button className="btn-ghost" onClick={() => setScreenMenu(false)}>Close</button>

@@ -178,8 +178,26 @@ describe("Host Meeting Supabase schema and access controls", () => {
   });
 
   it("keeps meeting uploads in a private, size-limited bucket", async () => {
-    const bucket = await db.query("select public, file_size_limit from storage.buckets where id = 'host-meeting-files'");
+    const bucket = await db.query("select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'host-meeting-files'");
     assert.equal(bucket.rows[0].public, false);
-    assert.equal(Number(bucket.rows[0].file_size_limit), 26214400);
+    assert.equal(Number(bucket.rows[0].file_size_limit), 52428800);
+    assert.deepEqual(bucket.rows[0].allowed_mime_types.sort(), [
+      "application/pdf", "image/gif", "image/jpeg", "image/png", "image/webp",
+      "video/mp4", "video/quicktime", "video/webm",
+    ]);
+    const video = await db.query(
+      `insert into public.host_meeting_files
+        (meeting_id, participant_id, storage_path, file_name, mime_type, size_bytes)
+       values ($1, $2, $3, 'shared-demo.mp4', 'video/mp4', 1048576)
+       returning mime_type`,
+      [meetingId, hostParticipantId, meetingId + "/shared-demo.mp4"],
+    );
+    assert.equal(video.rows[0].mime_type, "video/mp4");
+    await rejects(db.query(
+      `insert into public.host_meeting_files
+        (meeting_id, participant_id, storage_path, file_name, mime_type, size_bytes)
+       values ($1, $2, $3, 'too-large.mp4', 'video/mp4', 52428801)`,
+      [meetingId, hostParticipantId, meetingId + "/too-large.mp4"],
+    ), /violates check constraint/);
   });
 });
