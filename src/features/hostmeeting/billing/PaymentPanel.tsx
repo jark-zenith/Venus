@@ -126,11 +126,11 @@ export function PaymentPrompt({
         {choice.plan === "prepaid" && !pending && <fieldset className="grid grid-cols-2 gap-2">
           <legend className="label col-span-2">Choose payment method</legend>
           <label className={`rounded-lg border p-3 text-sm ${effectiveProvider === "paystack" ? "border-[var(--hq-brand)]" : "border-[var(--hq-line)]"}`}>
-            <input type="radio" name="meeting-provider" className="mr-2" checked={selectedProvider === "paystack"} onChange={() => setProvider("paystack")} disabled={!providers.paystack} />Paystack
+            <input type="radio" name="meeting-provider" className="mr-2" checked={effectiveProvider === "paystack"} onChange={() => setProvider("paystack")} disabled={!providers.paystack} />Paystack
             {!providers.paystack && <span className="mt-1 block text-xs text-[var(--hq-mist)]">Unavailable</span>}
           </label>
           <label className={`rounded-lg border p-3 text-sm ${effectiveProvider === "mpesa" ? "border-[var(--hq-brand)]" : "border-[var(--hq-line)]"}`}>
-            <input type="radio" name="meeting-provider" className="mr-2" checked={selectedProvider === "mpesa"} onChange={() => setProvider("mpesa")} disabled={!providers.mpesa} />M-Pesa
+            <input type="radio" name="meeting-provider" className="mr-2" checked={effectiveProvider === "mpesa"} onChange={() => setProvider("mpesa")} disabled={!providers.mpesa} />M-Pesa
             {!providers.mpesa && <span className="mt-1 block text-xs text-[var(--hq-mist)]">Unavailable</span>}
           </label>
           {!providers.mpesa && (paymentsConfig?.providerIssues?.mpesa?.length ?? 0) > 0 && (
@@ -151,7 +151,7 @@ export function PaymentPrompt({
         {error && <p role="alert" className="text-sm text-[var(--hq-danger)]">{error}</p>}
         <div className="flex flex-wrap gap-2 pt-1">
           <button className="btn-primary" onClick={confirm} disabled={busy || blocked || !available || (choice.plan === "prepaid" && (!Number.isInteger(choice.minutes) || choice.minutes < 1 || choice.minutes > MAX_PREPAID_MINUTES)) || paystackMinimumNotMet || (effectiveProvider === "mpesa" && !pending && phone.trim().length < 9) || !email.trim()}>
-            {busy ? (pending ? "Checking…" : "Preparing…") : pending ? "Check payment status" : choice.plan === "prepaid" ? `Continue with ${selectedProvider === "mpesa" ? "M-Pesa" : "Paystack"}` : "Create metered meeting"}
+            {busy ? (pending ? "Checking…" : "Preparing…") : pending ? "Check payment status" : choice.plan === "prepaid" ? `Continue with ${effectiveProvider === "mpesa" ? "M-Pesa" : "Paystack"}` : "Create metered meeting"}
           </button>
           <button className="btn-ghost" onClick={onCancel} disabled={busy}>Back</button>
         </div>
