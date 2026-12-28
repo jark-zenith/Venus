@@ -38,7 +38,7 @@ export function PlanPicker({ value, onChange }: { value: PlanChoice; onChange: (
           <input type="radio" name="plan" className="accent-[var(--hq-brand)]" checked={!isPrepaid} onChange={() => onChange({ plan: "metered", hours: value.hours })} />
           <span className="font-medium">Pay after the meeting</span>
         </span>
-        <span className="text-xs text-[var(--hq-mist)]">No upfront charge. Venus calculates time used and provides a Paystack checkout link when the host ends the meeting.</span>
+        <span className="text-xs text-[var(--hq-mist)]">No upfront charge. Venus calculates time used at $5/hour; the host chooses Paystack or M-Pesa when ending the meeting.</span>
       </label>
     </fieldset>
   );
@@ -59,7 +59,7 @@ export function PaymentPrompt({
   const [pending, setPending] = useState<PaymentIntent | null>(null);
   const amount = choice.plan === "prepaid" ? prepaidAmount(choice.hours) : 0;
   const providers = paymentsConfig?.providers ?? { paystack: paymentsConfig?.mode === "paystack", mpesa: false };
-  const available = choice.plan === "metered" ? providers.paystack : provider === "paystack" ? providers.paystack : providers.mpesa;
+  const available = choice.plan === "metered" ? (providers.paystack || providers.mpesa) : provider === "paystack" ? providers.paystack : providers.mpesa;
 
   const confirm = async () => {
     setBusy(true); setError(null);
@@ -68,6 +68,7 @@ export function PaymentPrompt({
         const status = await api.verifyPayment(pending.reference);
         if (status.status === "paid") { onPaid({ ...pending, status: "paid" }); return; }
         if (status.status === "failed") { setPending(null); throw new Error("M-Pesa did not complete this payment. You can start a new attempt."); }
+        if (status.status === "review_required") { setError("M-Pesa payment needs manual review. Please contact Venus support before trying again."); return; }
         setError("M-Pesa has not confirmed the payment yet. Check your phone for the STK prompt and enter your PIN. Do not start another payment while this one is pending.");
         return;
       }
@@ -88,6 +89,7 @@ export function PaymentPrompt({
           const status = await api.verifyPayment(intent.reference);
           if (status.status === "paid") { onPaid({ ...intent, status: "paid" }); return; }
           if (status.status === "failed") { setPending(null); throw new Error("M-Pesa did not complete this payment. You can start a new attempt."); }
+          if (status.status === "review_required") { setError("M-Pesa payment needs manual review. Please contact Venus support before trying again."); return; }
         }
         setError("The STK prompt was sent, but confirmation has not arrived yet. Check your phone and use Check payment status. Do not pay again while this request is pending.");
         return;
@@ -110,7 +112,7 @@ export function PaymentPrompt({
         <p className="text-sm text-[var(--hq-mist)]">
           {choice.plan === "prepaid"
             ? `Pay ${formatUsd(amount)} now for ${choice.hours} ${choice.hours === 1 ? "hour" : "hours"} at ${formatUsd(USD_PER_HOUR)} per hour.`
-            : `No upfront charge. The final amount is calculated at ${formatUsd(USD_PER_HOUR)} per hour, rounded up by the minute. Metered settlement currently uses Paystack.`}
+            : `No upfront charge. The final amount is calculated at ${formatUsd(USD_PER_HOUR)} per hour, rounded up by the minute. At the end, choose Paystack or M-Pesa for settlement.`}
         </p>
         <div>
           <label className="label" htmlFor="meeting-billing-email">Billing email</label>

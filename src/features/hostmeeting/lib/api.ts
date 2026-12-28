@@ -61,7 +61,7 @@ export const api = {
   get: (code: string) => call<{ meeting: MeetingPublic; url: string }>("get", { code }),
   paymentIntent: (body: { plan: "prepaid" | "metered"; hours?: number; email: string; provider?: "paystack" | "mpesa"; phone?: string }) =>
     call<PaymentIntent>("payment-intent", { ...body, returnUrl: `${window.location.origin}${body.plan === "prepaid" ? "/host-meeting/new" : "/host-meeting"}` }),
-  verifyPayment: (reference: string) => call<{ intentId: string; status: "paid" | "pending" | "failed"; reference: string; amountKes?: number }>("verify-payment", { reference }),
+  verifyPayment: (reference: string) => call<{ intentId: string; status: "paid" | "pending" | "failed" | "review_required"; reference: string; amountKes?: number }>("verify-payment", { reference }),
   access: async (code: string, cred: { password?: string; hostKey?: string }) => {
     const result = await call<{ participant: MeetingParticipant; role: "host" | "guest"; meeting: MeetingPublic; state: "waiting" | "admitted" }>("access", { code, ...cred });
     return { ...result, token: result.participant.id };
@@ -70,7 +70,7 @@ export const api = {
     call<{ participant: MeetingParticipant }>("identify", { code, name, avatar }),
   history: (code: string) => call<{ participants: Array<Record<string, unknown>>; messages: Array<Record<string, unknown>>; meeting: MeetingPublic }>("history", { code }),
   hostAction: (code: string, kind: string, extra: Record<string, unknown> = {}) =>
-    call<{ ok: boolean; paymentUrl?: string }>("host-action", { code, kind, ...extra }),
+    call<{ ok: boolean; paymentUrl?: string | null; paymentProvider?: "paystack" | "mpesa"; paymentReference?: string; amountKes?: number; fxRate?: number; fxDate?: string; paymentStatus?: "pending" | "paid" | "failed" | "review_required"; paymentMessage?: string }>("host-action", { code, kind, ...extra }),
   chat: (code: string, text: string) => call<{ ok: boolean }>("chat", { code, text }),
   attendance: (code: string) => call<{ records: Array<{ name: string; role: string; joinedAt: number; leftAt: number | null }> }>("attendance", { code }),
   leave: (code: string) => call<{ ok: boolean }>("leave", { code }),

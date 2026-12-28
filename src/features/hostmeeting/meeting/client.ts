@@ -31,6 +31,12 @@ export class MeetingClient {
   mediaError: string | null = null;
   personalSpeakerOff = false;
   paymentUrl: string | null = null;
+  paymentProvider: "paystack" | "mpesa" | null = null;
+  paymentReference: string | null = null;
+  paymentAmountKes: number | null = null;
+  paymentFxRate: number | null = null;
+  paymentFxDate: string | null = null;
+  paymentMessage: string | null = null;
   private listeners = new Set<Listener>();
   private closedByUs = false;
   private channels: Channel[] = [];
@@ -151,8 +157,14 @@ export class MeetingClient {
       this.scheduleExpiry(this.state.meeting.billing.endsAt);
       this.emit();
     });
-    on("ended", ({ by, paymentUrl }) => {
+    on("ended", ({ by, paymentUrl, paymentProvider, paymentReference, amountKes, fxRate, fxDate, paymentMessage }) => {
       this.paymentUrl = this.state.me?.role === "host" && typeof paymentUrl === "string" ? paymentUrl : null;
+      this.paymentProvider = paymentProvider === "mpesa" ? "mpesa" : paymentProvider === "paystack" ? "paystack" : null;
+      this.paymentReference = typeof paymentReference === "string" ? paymentReference : null;
+      this.paymentAmountKes = Number.isFinite(Number(amountKes)) ? Number(amountKes) : null;
+      this.paymentFxRate = Number.isFinite(Number(fxRate)) ? Number(fxRate) : null;
+      this.paymentFxDate = typeof fxDate === "string" ? fxDate : null;
+      this.paymentMessage = typeof paymentMessage === "string" ? paymentMessage : null;
       this.teardown();
       sessionStorage.removeItem(`venushq.realtime-token.${this.state.meeting.code}`);
       this.state.phase = { kind: "closed", reason: "ended", message: `Meeting ended by ${by ?? "the host"}.` };
@@ -450,7 +462,20 @@ export class MeetingClient {
     void api.attendance(this.state.meeting.code).then(({ records }) => { this.attendance = records; this.emit(); })
       .catch((e) => { this.notice = (e as Error).message; this.emit(); });
   }
-  end() { void api.hostAction(this.state.meeting.code, "end").catch((e) => { this.notice = (e as Error).message; this.emit(); }); }
+  end(provider: "paystack" | "mpesa" = "paystack", phone?: string) {
+    void api.hostAction(this.state.meeting.code, "end", { provider, ...(provider === "mpesa" ? { phone } : {}) })
+      .then((result) => {
+        this.paymentUrl = result.paymentUrl ?? null;
+        this.paymentProvider = result.paymentProvider ?? null;
+        this.paymentReference = result.paymentReference ?? null;
+        this.paymentAmountKes = result.amountKes ?? null;
+        this.paymentFxRate = result.fxRate ?? null;
+        this.paymentFxDate = result.fxDate ?? null;
+        this.paymentMessage = result.paymentMessage ?? null;
+        this.emit();
+      })
+      .catch((e) => { this.notice = (e as Error).message; this.emit(); });
+  }
   clearNotice() { this.notice = null; }
 
   private scheduleExpiry(endsAt: number | null) {

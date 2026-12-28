@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
     if (quoteAttempt?.provider === "mpesa") {
       if (quoteAttempt.status !== "pending") return ack();
       if (cb.ResultCode === 0) {
-        const items: any[] = cb.CallbackMetadata?.Item ?? [];
+        const items = (cb.CallbackMetadata?.Item ?? []) as Array<{ Name?: string; Value?: unknown }>;
         const val = (n: string) => items.find((i) => i.Name === n)?.Value;
         const amount = Number(val("Amount"));
         const receipt = String(val("MpesaReceiptNumber") ?? "");
@@ -40,15 +40,15 @@ Deno.serve(async (req) => {
           return ack();
         }
         const paidAt = new Date().toISOString();
+        const { error: installmentUpdateError } = await admin.from("service_quote_installments").update({
+          status: "paid", paid_at: paidAt,
+        }).eq("id", quoteAttempt.installment_id).in("status", ["pending", "paid"]).eq("paystack_reference", quoteAttempt.reference);
+        if (installmentUpdateError) { console.error("Could not update M-Pesa quote installment", installmentUpdateError); return ack(); }
         const { error: attemptUpdateError } = await admin.from("service_quote_payment_attempts").update({
           status: "paid", receipt_number: receipt, channel: "mpesa", paid_at: paidAt,
           gateway_response: String(cb.ResultDesc ?? "M-Pesa payment confirmed").slice(0, 180),
         }).eq("id", quoteAttempt.id).eq("status", "pending");
         if (attemptUpdateError) { console.error("Could not update M-Pesa quote attempt", attemptUpdateError); return ack(); }
-        const { error: installmentUpdateError } = await admin.from("service_quote_installments").update({
-          status: "paid", paid_at: paidAt,
-        }).eq("id", quoteAttempt.installment_id).eq("status", "pending").eq("paystack_reference", quoteAttempt.reference);
-        if (installmentUpdateError) console.error("Could not update M-Pesa quote installment", installmentUpdateError);
         await admin.from("audit_log").insert({ action: "PAYMENT_SUCCEEDED", entity: "service_quote_payment_attempts", entity_id: quoteAttempt.id, meta: { provider: "mpesa", receipt } });
       } else {
         const status = "failed";
@@ -61,8 +61,8 @@ Deno.serve(async (req) => {
       .eq("checkout_request_id", cb.CheckoutRequestID).maybeSingle();
     if (!meetingIntent || meetingIntent.provider !== "mpesa" || ["paid", "consumed"].includes(meetingIntent.status)) return ack();
     if (cb.ResultCode === 0) {
-      const items = cb.CallbackMetadata?.Item ?? [];
-      const val = (n: string) => items.find((i: any) => i.Name === n)?.Value;
+      const items = (cb.CallbackMetadata?.Item ?? []) as Array<{ Name?: string; Value?: unknown }>;
+      const val = (n: string) => items.find((i) => i.Name === n)?.Value;
       const amount = Number(val("Amount"));
       const receipt = String(val("MpesaReceiptNumber") ?? "");
       if (amount !== Number(meetingIntent.amount_kes) || !receipt) {

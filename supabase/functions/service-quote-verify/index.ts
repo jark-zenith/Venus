@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
   if (attemptError) return json(req, { error: "could_not_load_payment_attempt" }, 500);
   if (!attempt) return json(req, { error: "payment_attempt_not_found" }, 404);
   if (attempt.provider === "mpesa") {
-    if (attempt.status === "paid" && installment.status === "paid") {
+    if (installment.status === "paid") {
       return json(req, { status: "paid", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, receipt_number: attempt.receipt_number, message: "M-Pesa payment confirmed." });
     }
     if (attempt.status === "review_required" || installment.status === "review_required") {
