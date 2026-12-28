@@ -88,10 +88,9 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
   const [panel, setPanel] = useState<Panel>(null);
   const [reactOpen, setReactOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
-  const [endProvider, setEndProvider] = useState<"paystack" | "mpesa">("paystack");
   const [endMpesaAvailable, setEndMpesaAvailable] = useState(false);
+  const [endMpesaIssues, setEndMpesaIssues] = useState<string[]>([]);
   const [endPhone, setEndPhone] = useState("");
-  const [retryProvider, setRetryProvider] = useState<"paystack" | "mpesa">("mpesa");
   const [retryPhone, setRetryPhone] = useState("");
   const [meteredPaymentStatus, setMeteredPaymentStatus] = useState<"checking" | "pending" | "paid" | "failed" | "review_required">("checking");
   const [fit, setFit] = useState(false);
@@ -116,11 +115,11 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
       if (!active) return;
       const ready = config.payments.providers?.mpesa === true;
       setEndMpesaAvailable(ready);
-      setEndProvider(ready ? "mpesa" : "paystack");
+      setEndMpesaIssues(config.payments.providerIssues?.mpesa ?? []);
     }).catch(() => {
       if (!active) return;
       setEndMpesaAvailable(false);
-      setEndProvider("paystack");
+      setEndMpesaIssues(["Could not check Daraja readiness. Refresh the meeting and try again."]);
     });
     return () => { active = false; };
   }, []);
@@ -277,21 +276,14 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
               <p className="mt-2 text-sm" role="status">{meteredPaymentStatus === "paid" ? "Payment confirmed. Thank you." : meteredPaymentStatus === "failed" ? "M-Pesa did not complete this payment. You can retry below." : meteredPaymentStatus === "review_required" ? "Payment received a mismatched callback and needs manual review. Please contact Venus support; do not pay again." : meteredPaymentStatus === "checking" ? "Checking M-Pesa payment status…" : (client.paymentMessage || "STK prompt sent. Enter your PIN on your phone; confirmation will appear here.")}</p>
               {meteredPaymentStatus === "failed" && (
                 <div className="mt-3 space-y-2">
-                  <label className="block text-xs font-medium" htmlFor="meeting-retry-provider">Retry payment with</label>
-                  <select id="meeting-retry-provider" className="field" value={retryProvider} onChange={(event) => setRetryProvider(event.target.value as "paystack" | "mpesa")}>
-                    <option value="mpesa">M-Pesa</option><option value="paystack">Paystack</option>
-                  </select>
-                  {retryProvider === "mpesa" && <>
-                    <label className="block text-xs font-medium" htmlFor="meeting-retry-phone">M-Pesa phone number</label>
-                    <input id="meeting-retry-phone" className="field" type="tel" inputMode="tel" autoComplete="tel" placeholder="0712345678" value={retryPhone} onChange={(event) => setRetryPhone(event.target.value)} />
-                  </>}
-                  <button className="btn-primary w-full" disabled={retryProvider === "mpesa" && retryPhone.trim().length < 9} onClick={() => client.end(retryProvider, retryPhone)}>Retry payment</button>
+                  <p className="text-xs font-medium">Retry with M-Pesa</p>
+                  <label className="block text-xs font-medium" htmlFor="meeting-retry-phone">M-Pesa phone number</label>
+                  <input id="meeting-retry-phone" className="field" type="tel" inputMode="tel" autoComplete="tel" placeholder="0712345678" value={retryPhone} onChange={(event) => setRetryPhone(event.target.value)} />
+                  {!endMpesaAvailable && <ul className="list-disc space-y-1 pl-5 text-xs text-[var(--hq-mist)]">{endMpesaIssues.map((issue) => <li key={issue}>{issue}</li>)}</ul>}
+                  <button className="btn-primary w-full" disabled={!endMpesaAvailable || retryPhone.trim().length < 9} onClick={() => client.end("mpesa", retryPhone)}>Retry with M-Pesa</button>
                 </div>
               )}
             </div>
-          )}
-          {phase.reason === "ended" && client.paymentUrl && (
-            <a className="btn-primary mt-4 inline-flex" href={client.paymentUrl} target="_blank" rel="noreferrer">Pay meeting invoice with Paystack</a>
           )}
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             {(phase.reason === "left" || phase.reason === "error") && <button className="btn-primary" onClick={() => (phase.reason === "error" ? onExpired() : window.location.reload())}>Rejoin</button>}
@@ -528,21 +520,20 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
             {isHost && meeting.billing.plan === "metered" && (
               <div className="mt-4 space-y-2 rounded-xl border border-[var(--hq-line)] p-3">
                 <p className="text-xs text-[var(--hq-mist)]">The final invoice is calculated at $5/hour, rounded up by the minute.</p>
-                <label className="block text-xs font-medium" htmlFor="meeting-end-provider">Payment method</label>
-                <select id="meeting-end-provider" className="field" value={endProvider} onChange={(event) => setEndProvider(event.target.value as "paystack" | "mpesa")}>
-                  <option value="paystack">Paystack</option><option value="mpesa" disabled={!endMpesaAvailable}>M-Pesa{!endMpesaAvailable ? " · Unavailable" : " · Default"}</option>
-                </select>
-                {endProvider === "mpesa" && <>
-                  <label className="block text-xs font-medium" htmlFor="meeting-end-phone">M-Pesa phone number</label>
-                  <input id="meeting-end-phone" className="field" type="tel" inputMode="tel" autoComplete="tel" placeholder="0712345678" value={endPhone} onChange={(event) => setEndPhone(event.target.value)} />
-                  <p className="text-[11px] text-[var(--hq-mist)]">The STK PIN prompt will be sent when the meeting ends. Never share your PIN with Venus.</p>
-                </>}
+                <p className="text-xs font-medium">Payment method: M-Pesa only</p>
+                <label className="block text-xs font-medium" htmlFor="meeting-end-phone">M-Pesa phone number</label>
+                <input id="meeting-end-phone" className="field" type="tel" inputMode="tel" autoComplete="tel" placeholder="0712345678" value={endPhone} onChange={(event) => setEndPhone(event.target.value)} />
+                <p className="text-[11px] text-[var(--hq-mist)]">The STK PIN prompt will be sent when the meeting ends. Never share your PIN with Venus.</p>
+                {!endMpesaAvailable && <div role="alert" className="rounded-lg border border-[var(--hq-line)] p-3 text-xs text-[var(--hq-mist)]">
+                  M-Pesa is not ready. Fix these Daraja settings before ending this metered meeting:
+                  <ul className="mt-2 list-disc space-y-1 pl-5">{endMpesaIssues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
+                </div>}
               </div>
             )}
             <div className="mt-5 flex flex-col gap-2">
               <button className="btn-ghost" onClick={() => setLeaveOpen(false)} autoFocus>Stay</button>
               <button className="btn-ghost" onClick={() => { setLeaveOpen(false); client.leave(); }}>Leave</button>
-              {isHost && <button className="btn-danger" disabled={meeting.billing.plan === "metered" && endProvider === "mpesa" && endPhone.trim().length < 9} onClick={() => { setLeaveOpen(false); client.end(meeting.billing.plan === "metered" ? endProvider : "paystack", endPhone); }}>End for everyone</button>}
+              {isHost && <button className="btn-danger" disabled={meeting.billing.plan === "metered" && (!endMpesaAvailable || endPhone.trim().length < 9)} onClick={() => { setLeaveOpen(false); client.end("mpesa", endPhone); }}>End for everyone</button>}
             </div>
           </div>
         </div>
