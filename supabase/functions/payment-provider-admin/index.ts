@@ -1,5 +1,4 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { mpesaConfigurationIssues } from "../_shared/mpesa.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": Deno.env.get("SITE_ORIGIN") ?? "https://venuswork.co.ke",
@@ -13,6 +12,25 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const url = Deno.env.get("SUPABASE_URL")!;
 const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
 const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
+
+function mpesaConfigurationIssues(): string[] {
+  const shortcode = Deno.env.get("MPESA_SHORTCODE") ?? "";
+  const callbackUrl = Deno.env.get("MPESA_CALLBACK_URL") ?? "";
+  let callbackIsHttps = false;
+  try { callbackIsHttps = new URL(callbackUrl).protocol === "https:"; } catch { /* reported below */ }
+  const checks: Array<[string, boolean]> = [
+    ["MPESA_ENV must be production", Deno.env.get("MPESA_ENV") === "production"],
+    ["MPESA_TRANSACTION_TYPE must be CustomerBuyGoodsOnline", Deno.env.get("MPESA_TRANSACTION_TYPE") === "CustomerBuyGoodsOnline"],
+    ["MPESA_CONSUMER_KEY is missing", Boolean(Deno.env.get("MPESA_CONSUMER_KEY"))],
+    ["MPESA_CONSUMER_SECRET is missing", Boolean(Deno.env.get("MPESA_CONSUMER_SECRET"))],
+    ["MPESA_SHORTCODE is missing", Boolean(shortcode)],
+    ["MPESA_PARTYB must match MPESA_SHORTCODE", Boolean(shortcode && Deno.env.get("MPESA_PARTYB") === shortcode)],
+    ["MPESA_PASSKEY is missing", Boolean(Deno.env.get("MPESA_PASSKEY"))],
+    ["MPESA_CALLBACK_URL must be a valid HTTPS URL", callbackIsHttps],
+    ["MPESA_CALLBACK_TOKEN is missing", Boolean(Deno.env.get("MPESA_CALLBACK_TOKEN"))],
+  ];
+  return checks.filter(([, passed]) => !passed).map(([issue]) => issue);
+}
 
 async function checkDarajaOAuth(): Promise<boolean> {
   const base = Deno.env.get("MPESA_ENV") === "production"
