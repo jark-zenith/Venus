@@ -1,5 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { accessToken, mpesaConfigurationIssues } from "../_shared/mpesa.ts";
+import { mpesaConfigurationIssues } from "../_shared/mpesa.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": Deno.env.get("SITE_ORIGIN") ?? "https://venuswork.co.ke",
@@ -13,6 +13,21 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const url = Deno.env.get("SUPABASE_URL")!;
 const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
 const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
+
+async function checkDarajaOAuth(): Promise<boolean> {
+  const base = Deno.env.get("MPESA_ENV") === "production"
+    ? "https://api.safaricom.co.ke"
+    : "https://sandbox.safaricom.co.ke";
+  const key = Deno.env.get("MPESA_CONSUMER_KEY")!;
+  const secret = Deno.env.get("MPESA_CONSUMER_SECRET")!;
+  const response = await fetch(`${base}/oauth/v1/generate?grant_type=client_credentials`, {
+    headers: { Authorization: "Basic " + btoa(`${key}:${secret}`) },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) return false;
+  const payload = await response.json().catch(() => ({}));
+  return typeof payload.access_token === "string" && payload.access_token.length > 0;
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
@@ -38,21 +53,20 @@ Deno.serve(async (req) => {
   if (action === "test_connection") {
     if (!ready) return json({ error: "provider_not_configured", issues }, 409);
     try {
-      const token = await accessToken();
-      if (!token) return json({ error: "daraja_authentication_failed" }, 502);
+      const authenticated = await checkDarajaOAuth();
       return json({
         daraja: {
-          authenticated: true,
-          environment: "production",
+          authenticated,
+          environment: Deno.env.get("MPESA_ENV"),
           checkedAt: new Date().toISOString(),
         },
-      });
+      }, authenticated ? 200 : 502);
     } catch {
       return json({
-        error: "daraja_authentication_failed",
+        error: "daraja_connection_unreachable",
         daraja: {
           authenticated: false,
-          environment: "production",
+          environment: Deno.env.get("MPESA_ENV"),
           checkedAt: new Date().toISOString(),
         },
       }, 502);
