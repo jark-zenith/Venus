@@ -38,13 +38,13 @@ export function PlanPicker({ value, onChange }: { value: PlanChoice; onChange: (
           <input type="radio" name="plan" className="accent-[var(--hq-brand)]" checked={!isPrepaid} onChange={() => onChange({ plan: "metered", hours: value.hours })} />
           <span className="font-medium">Pay after the meeting</span>
         </span>
-        <span className="text-xs text-[var(--hq-mist)]">No upfront charge. Venus calculates time used and provides a Paystack checkout link when the host ends the meeting.</span>
+        <span className="text-xs text-[var(--hq-mist)]">No upfront charge. Venus calculates time used at $5/hour; the host chooses Paystack or M-Pesa when ending the meeting.</span>
       </label>
     </fieldset>
   );
 }
 
-/** Creates a Paystack checkout for prepaid meetings, or a deferred invoice for metered meetings. */
+/** Creates a provider-specific prepaid checkout, or a deferred Paystack invoice for metered meetings. */
 export function PaymentPrompt({
   choice, email, onEmailChange, paymentsConfig, onPaid, onCancel,
 }: {
@@ -54,26 +54,51 @@ export function PaymentPrompt({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
+  const [provider, setProvider] = useState<"paystack" | "mpesa">("paystack");
+  const [phone, setPhone] = useState("");
+  const [pending, setPending] = useState<PaymentIntent | null>(null);
   const amount = choice.plan === "prepaid" ? prepaidAmount(choice.hours) : 0;
+  const providers = paymentsConfig?.providers ?? { paystack: paymentsConfig?.mode === "paystack", mpesa: false };
+  const available = choice.plan === "metered" ? (providers.paystack || providers.mpesa) : provider === "paystack" ? providers.paystack : providers.mpesa;
 
   const confirm = async () => {
     setBusy(true); setError(null);
     try {
-      const intent = await api.paymentIntent({ plan: choice.plan, ...(choice.plan === "prepaid" ? { hours: choice.hours } : {}), email });
-      if (choice.plan === "prepaid") {
+      if (pending?.reference) {
+        const status = await api.verifyPayment(pending.reference);
+        if (status.status === "paid") { onPaid({ ...pending, status: "paid" }); return; }
+        if (status.status === "failed") { setPending(null); throw new Error("M-Pesa did not complete this payment. You can start a new attempt."); }
+        if (status.status === "review_required") { setError("M-Pesa payment needs manual review. Please contact Venus support before trying again."); return; }
+        setError("M-Pesa has not confirmed the payment yet. Check your phone for the STK prompt and enter your PIN. Do not start another payment while this one is pending.");
+        return;
+      }
+      const selectedProvider = choice.plan === "metered" ? "paystack" : provider;
+      const intent = await api.paymentIntent({ plan: choice.plan, ...(choice.plan === "prepaid" ? { hours: choice.hours } : {}), email, provider: selectedProvider, ...(selectedProvider === "mpesa" ? { phone } : {}) });
+      if (choice.plan === "prepaid" && selectedProvider === "paystack") {
         if (!intent.authorizationUrl) throw new Error("Paystack did not return a checkout link. Please try again.");
         sessionStorage.setItem("venus-hm-pending-payment", JSON.stringify({ intentId: intent.intentId, plan: intent.plan, hours: intent.hours, reference: intent.reference }));
         window.location.assign(intent.authorizationUrl);
         return;
       }
+      if (choice.plan === "prepaid" && selectedProvider === "mpesa") {
+        setPending(intent);
+        setError(intent.message || "M-Pesa prompt sent. Enter your PIN on your phone.");
+        if (!intent.reference) throw new Error("Daraja did not return a payment reference. Contact Venus before retrying.");
+        for (let attempt = 0; attempt < 30; attempt++) {
+          await new Promise((resolve) => window.setTimeout(resolve, 3000));
+          const status = await api.verifyPayment(intent.reference);
+          if (status.status === "paid") { onPaid({ ...intent, status: "paid" }); return; }
+          if (status.status === "failed") { setPending(null); throw new Error("M-Pesa did not complete this payment. You can start a new attempt."); }
+          if (status.status === "review_required") { setError("M-Pesa payment needs manual review. Please contact Venus support before trying again."); return; }
+        }
+        setError("The STK prompt was sent, but confirmation has not arrived yet. Check your phone and use Check payment status. Do not pay again while this request is pending.");
+        return;
+      }
       onPaid(intent);
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
-      if (status === 402) setBlocked(true);
-      const message = (e as Error).message || "Could not prepare meeting checkout."; 
-      setError(message.toLowerCase().includes("deactivated")
-        ? "Paystack has deactivated the test integration. No payment was taken. Venus must reactivate its test integration before prepaid checkout can continue."
-        : message);
+      if (status === 402 || status === 503) setBlocked(true);
+      setError((e as Error).message || "Could not prepare meeting checkout.");
     } finally { setBusy(false); }
   };
 
@@ -86,20 +111,37 @@ export function PaymentPrompt({
         </div>
         <p className="text-sm text-[var(--hq-mist)]">
           {choice.plan === "prepaid"
-            ? `Pay ${formatUsd(amount)} now for ${choice.hours} ${choice.hours === 1 ? "hour" : "hours"} at ${formatUsd(USD_PER_HOUR)} per hour. Paystack will return you to Venus after payment.`
-            : `No upfront charge. The final amount is calculated at ${formatUsd(USD_PER_HOUR)} per hour, rounded up by the minute, and a Paystack payment link is issued when the host ends the meeting.`}
+            ? `Pay ${formatUsd(amount)} now for ${choice.hours} ${choice.hours === 1 ? "hour" : "hours"} at ${formatUsd(USD_PER_HOUR)} per hour.`
+            : `No upfront charge. The final amount is calculated at ${formatUsd(USD_PER_HOUR)} per hour, rounded up by the minute. At the end, choose Paystack or M-Pesa for settlement.`}
         </p>
         <div>
           <label className="label" htmlFor="meeting-billing-email">Billing email</label>
           <input id="meeting-billing-email" className="field" type="email" required maxLength={254} value={email} onChange={(event) => onEmailChange(event.target.value)} autoComplete="email" />
-          <p className="mt-1 text-xs text-[var(--hq-mist)]">Paystack uses this address for the transaction receipt.</p>
+          <p className="mt-1 text-xs text-[var(--hq-mist)]">Used for your payment receipt.</p>
         </div>
-        {paymentsConfig?.mode !== "paystack" && <p className="rounded-lg border border-[var(--hq-line)] px-3 py-2 text-xs text-[var(--hq-mist)]">Paystack is not configured on the meeting backend yet. No payment will be attempted.</p>}
-        {blocked && <p className="rounded-lg border border-[var(--hq-line)] px-3 py-2 text-xs text-[var(--hq-mist)]">Payments are unavailable on this server.</p>}
+        {choice.plan === "prepaid" && !pending && <fieldset className="grid grid-cols-2 gap-2">
+          <legend className="label col-span-2">Choose payment method</legend>
+          <label className={`rounded-lg border p-3 text-sm ${provider === "paystack" ? "border-[var(--hq-brand)]" : "border-[var(--hq-line)]"}`}>
+            <input type="radio" name="meeting-provider" className="mr-2" checked={provider === "paystack"} onChange={() => setProvider("paystack")} disabled={!providers.paystack} />Paystack
+            {!providers.paystack && <span className="mt-1 block text-xs text-[var(--hq-mist)]">Unavailable</span>}
+          </label>
+          <label className={`rounded-lg border p-3 text-sm ${provider === "mpesa" ? "border-[var(--hq-brand)]" : "border-[var(--hq-line)]"}`}>
+            <input type="radio" name="meeting-provider" className="mr-2" checked={provider === "mpesa"} onChange={() => setProvider("mpesa")} disabled={!providers.mpesa} />M-Pesa
+            {!providers.mpesa && <span className="mt-1 block text-xs text-[var(--hq-mist)]">Unavailable</span>}
+          </label>
+        </fieldset>}
+        {choice.plan === "prepaid" && provider === "mpesa" && !pending && <div>
+          <label className="label" htmlFor="meeting-mpesa-phone">M-Pesa phone number</label>
+          <input id="meeting-mpesa-phone" className="field" type="tel" inputMode="tel" autoComplete="tel" placeholder="0712345678" value={phone} onChange={(event) => setPhone(event.target.value)} required />
+          <p className="mt-1 text-xs text-[var(--hq-mist)]">Enter the number that should receive the STK PIN prompt.</p>
+        </div>}
+        {pending?.amountKes ? <p className="rounded-lg border border-[var(--hq-line)] p-3 text-sm">M-Pesa amount: <strong>KSh {pending.amountKes.toLocaleString("en-KE")}</strong><span className="block text-xs text-[var(--hq-mist)]">USD/KES {pending.fxRate?.toFixed(4)} · rate date {pending.fxDate}</span></p> : null}
+        {choice.plan === "metered" && !providers.paystack && <p className="rounded-lg border border-[var(--hq-line)] px-3 py-2 text-xs text-[var(--hq-mist)]">Paystack is not enabled for metered meeting settlement.</p>}
+        {blocked && <p className="rounded-lg border border-[var(--hq-line)] px-3 py-2 text-xs text-[var(--hq-mist)]">This payment provider is unavailable.</p>}
         {error && <p role="alert" className="text-sm text-[var(--hq-danger)]">{error}</p>}
         <div className="flex flex-wrap gap-2 pt-1">
-          <button className="btn-primary" onClick={confirm} disabled={busy || blocked || paymentsConfig?.mode !== "paystack"}>
-            {busy ? "Preparing…" : choice.plan === "prepaid" ? `Pay ${formatUsd(amount)} with Paystack` : "Create metered meeting"}
+          <button className="btn-primary" onClick={confirm} disabled={busy || blocked || !available || (provider === "mpesa" && !pending && phone.trim().length < 9) || !email.trim()}>
+            {busy ? (pending ? "Checking…" : "Preparing…") : pending ? "Check payment status" : choice.plan === "prepaid" ? `Continue with ${provider === "mpesa" ? "M-Pesa" : "Paystack"}` : "Create metered meeting"}
           </button>
           <button className="btn-ghost" onClick={onCancel} disabled={busy}>Back</button>
         </div>

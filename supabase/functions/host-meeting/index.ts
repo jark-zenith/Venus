@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import { hasAal2 } from "../_shared/jwt-aal.js";
+import { accessToken as mpesaAccessToken, BASE as MPESA_BASE, normalizeMsisdn, password as mpesaPassword, timestamp as mpesaTimestamp } from "../_shared/mpesa.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -11,6 +12,7 @@ const PAYSTACK_SECRET = (() => {
 const APP_URL = (Deno.env.get("VENUS_PUBLIC_URL") ?? "https://venus-work.onrender.com").replace(/\/$/, "");
 const USD_PER_HOUR = 5;
 const MAX_PREPAID_HOURS = 8;
+const MPESA_BUY_GOODS_TYPE = "CustomerBuyGoodsOnline";
 const CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz";
 const cors = {
   // Requests are authenticated with an explicit Supabase bearer token, not cookies.
@@ -114,44 +116,180 @@ async function verifyPaystack(reference: string) {
   return body.data as { status: string; amount: number; currency: string; reference: string; id: number; gateway_response: string };
 }
 
+function mpesaProductionReady(): boolean {
+  const shortcode = Deno.env.get("MPESA_SHORTCODE") ?? "";
+  return Deno.env.get("MPESA_ENV") === "production"
+    && Deno.env.get("MPESA_TRANSACTION_TYPE") === "CustomerBuyGoodsOnline"
+    && Boolean(shortcode && Deno.env.get("MPESA_PARTYB") === shortcode && Deno.env.get("MPESA_PASSKEY")
+      && Deno.env.get("MPESA_CONSUMER_KEY") && Deno.env.get("MPESA_CONSUMER_SECRET")
+      && Deno.env.get("MPESA_CALLBACK_URL") && Deno.env.get("MPESA_CALLBACK_TOKEN"));
+}
+
+async function providerIsEnabled(provider: "paystack" | "mpesa"): Promise<boolean> {
+  const { data, error } = await admin.from("payment_provider_settings").select("enabled").eq("provider", provider).maybeSingle();
+  if (error) throw error;
+  return data?.enabled === true;
+}
+
+async function liveUsdKesRate(): Promise<{ rate: number; date: string }> {
+  const res = await fetch("https://api.frankfurter.dev/v1/latest?base=USD&symbols=KES", { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error("The live USD/KES exchange rate is temporarily unavailable. Please try again shortly.");
+  const data = await res.json();
+  const rate = Number(data?.rates?.KES);
+  const date = String(data?.date ?? "");
+  if (!Number.isFinite(rate) || rate <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("The live USD/KES exchange rate could not be validated.");
+  return { rate, date };
+}
+
+async function startMeetingMpesa(intent: any, phoneInput: string) {
+  const phone = normalizeMsisdn(phoneInput);
+  if (!phone) throw new Error("Enter a valid Kenyan M-Pesa number, such as 0712345678.");
+  if (Deno.env.get("MPESA_ENV") !== "production" || Deno.env.get("MPESA_TRANSACTION_TYPE") !== MPESA_BUY_GOODS_TYPE) {
+    throw new Error("Daraja must be configured for production Buy Goods STK Push before meeting payments can start.");
+  }
+  const shortcode = Deno.env.get("MPESA_SHORTCODE") ?? "";
+  const partyB = Deno.env.get("MPESA_PARTYB") ?? "";
+  const passkey = Deno.env.get("MPESA_PASSKEY") ?? "";
+  const callbackUrl = Deno.env.get("MPESA_CALLBACK_URL") ?? "";
+  const callbackToken = Deno.env.get("MPESA_CALLBACK_TOKEN") ?? "";
+  if (!shortcode || !partyB || partyB !== shortcode || !passkey || !callbackUrl || !callbackToken) {
+    throw new Error("The Daraja Buy Goods configuration is incomplete. No payment was requested.");
+  }
+  const fx = await liveUsdKesRate();
+  const amountUsd = Number(intent.amount_minor) / 100;
+  const amountKes = Math.ceil(amountUsd * fx.rate);
+  if (!Number.isSafeInteger(amountKes) || amountKes < 1 || amountKes > 250000) throw new Error("The converted M-Pesa amount is outside Safaricom's KSh 1–250,000 per-transaction limit.");
+  const { error: fxError } = await admin.from("host_meeting_payment_intents").update({
+    amount_kes: amountKes, fx_rate: fx.rate, fx_date: fx.date, phone_last4: phone.slice(-4),
+  }).eq("id", intent.id).eq("status", "pending");
+  if (fxError) throw fxError;
+  const ts = mpesaTimestamp();
+  const callback = `${callbackUrl}?token=${encodeURIComponent(callbackToken)}`;
+  const res = await fetch(`${MPESA_BASE}/mpesa/stkpush/v1/processrequest`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${await mpesaAccessToken()}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      BusinessShortCode: shortcode,
+      Password: mpesaPassword(shortcode, passkey, ts),
+      Timestamp: ts,
+      TransactionType: MPESA_BUY_GOODS_TYPE,
+      Amount: amountKes,
+      PartyA: phone,
+      PartyB: partyB,
+      PhoneNumber: phone,
+      CallBackURL: callback,
+      AccountReference: `VENUS${intent.id.replace(/-/g, "").slice(0, 7)}`,
+      TransactionDesc: "VENUS MEETING",
+    }),
+  });
+  const result = await res.json().catch(() => ({}));
+  if (!res.ok || result.ResponseCode !== "0" || !result.CheckoutRequestID) {
+    throw new Error(String(result.errorMessage ?? result.ResponseDescription ?? "Daraja could not start the STK prompt.").slice(0, 220));
+  }
+  const { error: saveError } = await admin.from("host_meeting_payment_intents").update({
+    merchant_request_id: result.MerchantRequestID ?? null,
+    checkout_request_id: result.CheckoutRequestID,
+    gateway_response: "M-Pesa STK prompt sent",
+  }).eq("id", intent.id);
+  if (saveError) throw saveError;
+  return { amountKes, fxRate: fx.rate, fxDate: fx.date };
+}
+
 // Close a meeting for everyone: settle metered billing, tell connected
 // attendees, then mark it ended. Used by the host and by Venus admins.
-async function endMeeting(meeting: any, by: string): Promise<{ paymentUrl: string | null }> {
+type MeetingEndResult = {
+  paymentUrl: string | null;
+  paymentProvider?: "paystack" | "mpesa";
+  paymentReference?: string;
+  amountKes?: number;
+  fxRate?: number;
+  fxDate?: string;
+  paymentStatus?: "pending" | "paid" | "failed" | "review_required";
+  paymentMessage?: string;
+};
+
+async function startMeteredPayment(invoice: any, amountMinor: number, providerInput: unknown, phoneInput: unknown, isRetry = false): Promise<MeetingEndResult> {
+  const provider = providerInput === "mpesa" ? "mpesa" : providerInput === "paystack" ? "paystack" : invoice.provider === "mpesa" ? "mpesa" : "paystack";
+  const reference = isRetry ? "VENUSHM-" + base64url(randomBytes(24)) : invoice.reference;
+  if (!await providerIsEnabled(provider)) throw new Error(`${provider === "mpesa" ? "M-Pesa" : "Paystack"} is disabled in Venus Admin.`);
+  const { error: resetError } = await admin.from("host_meeting_payment_intents").update({
+    amount_minor: amountMinor, provider, reference, status: "pending", checkout_url: null,
+    checkout_request_id: null, merchant_request_id: null, gateway_response: null,
+    amount_kes: null, fx_rate: null, fx_date: null, phone_last4: null,
+    mpesa_receipt: null, gateway_transaction_id: null, verified_at: null,
+  }).eq("id", invoice.id);
+  if (resetError) throw resetError;
+  if (provider === "mpesa") {
+    const converted = await startMeetingMpesa({ ...invoice, amount_minor: amountMinor, provider, reference }, String(phoneInput ?? ""));
+    return {
+      paymentUrl: null, paymentProvider: "mpesa", paymentReference: reference,
+      amountKes: converted.amountKes, fxRate: converted.fxRate, fxDate: converted.fxDate,
+      paymentStatus: "pending", paymentMessage: "M-Pesa prompt sent. Enter your PIN on your phone; Venus will confirm the payment automatically.",
+    };
+  }
+  const checkout = await paystackInitialize(invoice.customer_email, amountMinor, reference, invoice.return_url);
+  const { error: checkoutError } = await admin.from("host_meeting_payment_intents")
+    .update({ checkout_url: checkout.authorization_url }).eq("id", invoice.id);
+  if (checkoutError) throw checkoutError;
+  return { paymentUrl: checkout.authorization_url, paymentProvider: "paystack", paymentReference: reference, paymentStatus: "pending" };
+}
+
+async function endMeeting(meeting: any, by: string, providerInput?: unknown, phoneInput?: unknown): Promise<MeetingEndResult> {
   const { data: existingInvoice, error: invoiceError } = await admin.from("host_meeting_payment_intents").select("*")
     .eq("meeting_id", meeting.id).eq("plan", "metered").maybeSingle();
   if (invoiceError) throw invoiceError;
-  if (meeting.status === "ended") return { paymentUrl: existingInvoice?.checkout_url ?? null };
+  const existingResult: MeetingEndResult = existingInvoice ? {
+    paymentUrl: existingInvoice.checkout_url ?? null,
+    paymentProvider: existingInvoice.provider === "mpesa" ? "mpesa" : "paystack",
+    paymentReference: existingInvoice.reference,
+    amountKes: existingInvoice.amount_kes ?? undefined,
+    fxRate: existingInvoice.fx_rate ? Number(existingInvoice.fx_rate) : undefined,
+    fxDate: existingInvoice.fx_date ?? undefined,
+    paymentStatus: ["paid", "consumed"].includes(existingInvoice.status) ? "paid" : existingInvoice.status === "review_required" ? "review_required" : ["failed", "expired"].includes(existingInvoice.status) ? "failed" : "pending",
+    paymentMessage: existingInvoice.provider === "mpesa" ? "M-Pesa payment request status is shown below." : undefined,
+  } : { paymentUrl: null };
+
+  if (meeting.status === "ended" || meeting.status === "expired") {
+    if (existingInvoice && ["failed", "expired"].includes(existingInvoice.status)) {
+      return await startMeteredPayment(existingInvoice, Number(existingInvoice.amount_minor), providerInput, phoneInput, true);
+    }
+    return existingResult;
+  }
+
   const endedAt = new Date().toISOString();
-  let paymentUrl: string | null = null;
+  let result: MeetingEndResult = { paymentUrl: null };
   if (meeting.billing_plan === "metered" && existingInvoice) {
     if (!meeting.started_at) {
       // A metered room that never started has no billable duration.
-      const { error: cancelError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: 0, status: "failed" }).eq("id", existingInvoice.id);
+      const { error: cancelError } = await admin.from("host_meeting_payment_intents")
+        .update({ amount_minor: 0, status: "failed" }).eq("id", existingInvoice.id);
       if (cancelError) throw cancelError;
       const { error: meetingAmountError } = await admin.from("host_meetings").update({ billing_amount_minor: 0 }).eq("id", meeting.id);
       if (meetingAmountError) throw meetingAmountError;
-    } else if (existingInvoice.checkout_url) {
-      paymentUrl = existingInvoice.checkout_url;
+    } else if (["paid", "consumed"].includes(existingInvoice.status)) {
+      result = existingResult;
+    } else if (existingInvoice.provider === "mpesa" && existingInvoice.checkout_request_id && existingInvoice.status === "pending") {
+      // Never send a second STK prompt while a previous one is still pending.
+      result = existingResult;
+    } else if (existingInvoice.checkout_url && existingInvoice.status === "pending") {
+      // Preserve an already-created Paystack checkout.
+      result = existingResult;
     } else {
       const started = new Date(meeting.started_at).getTime();
       const minutes = Math.max(1, Math.ceil((Date.now() - started) / 60000));
       const amountMinor = Math.ceil(minutes * USD_PER_HOUR * 100 / 60);
-      const { error: amountError } = await admin.from("host_meeting_payment_intents").update({ amount_minor: amountMinor }).eq("id", existingInvoice.id);
-      if (amountError) throw amountError;
       const { error: meetingAmountError } = await admin.from("host_meetings").update({ billing_amount_minor: amountMinor }).eq("id", meeting.id);
       if (meetingAmountError) throw meetingAmountError;
-      const checkout = await paystackInitialize(existingInvoice.customer_email, amountMinor, existingInvoice.reference, existingInvoice.return_url);
-      const { error: updateError } = await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", existingInvoice.id);
-      if (updateError) throw updateError;
-      paymentUrl = checkout.authorization_url;
+      result = await startMeteredPayment(existingInvoice, amountMinor, providerInput, phoneInput);
     }
   }
+
   // Send the final event while participants still have read access to
   // the events topic, then close the room in Postgres.
-  await broadcast(meeting.id, "ended", { by, paymentUrl });
+  await broadcast(meeting.id, "ended", { by, ...result });
   const { error: endError } = await admin.from("host_meetings").update({ status: "ended", ended_at: endedAt, updated_at: endedAt }).eq("id", meeting.id);
   if (endError) throw endError;
-  return { paymentUrl };
+  return result;
 }
 
 Deno.serve(async (req) => {
@@ -183,7 +321,7 @@ Deno.serve(async (req) => {
       const iceServers: Array<{ urls: string[]; username?: string; credential?: string }> = [{ urls: ["stun:stun.l.google.com:19302"] }];
       if (turnConfigured) iceServers.push({ urls: turnUrls, username: turnUsername, credential: turnCredential });
       return response({ publicUrl: APP_URL, iceServers, turnConfigured, maxUploadMb: 25,
-        payments: { mode: PAYSTACK_SECRET ? "paystack" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS } });
+        payments: { mode: PAYSTACK_SECRET ? "paystack" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS, providers: { paystack: PAYSTACK_SECRET ? await providerIsEnabled("paystack") : false, mpesa: await providerIsEnabled("mpesa") && mpesaProductionReady() } } });
     }
 
     if (action === "get") {
@@ -195,25 +333,40 @@ Deno.serve(async (req) => {
     }
 
     if (action === "payment-intent") {
-      if (!PAYSTACK_SECRET) return response({ error: "Payments are not connected yet." }, 402);
       const plan = body.plan === "metered" ? "metered" : body.plan === "prepaid" ? "prepaid" : "";
       const hours = plan === "prepaid" ? Number(body.hours) : null;
       const email = clean(body.email, 254).toLowerCase();
+      const provider = plan === "metered" ? "paystack" : body.provider === "mpesa" ? "mpesa" : "paystack";
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return response({ error: "Enter a valid billing email." }, 400);
       if (!plan || (plan === "prepaid" && (!Number.isInteger(hours) || hours! < 1 || hours! > MAX_PREPAID_HOURS))) return response({ error: "Choose a valid meeting plan." }, 400);
+      if (plan === "metered") {
+        const paystackEnabled = await providerIsEnabled("paystack");
+        const mpesaEnabled = await providerIsEnabled("mpesa");
+        if (!paystackEnabled && !mpesaEnabled) return response({ error: "Enable Paystack or M-Pesa in Venus Admin before creating a metered meeting." }, 503);
+      } else {
+        if (!await providerIsEnabled(provider)) return response({ error: `${provider === "mpesa" ? "M-Pesa" : "Paystack"} is disabled in Venus Admin.` }, 503);
+        if (provider === "paystack" && !PAYSTACK_SECRET) return response({ error: "Paystack is not configured for meeting payments." }, 402);
+        if (provider === "mpesa" && (!Deno.env.get("MPESA_CONSUMER_KEY") || !Deno.env.get("MPESA_CONSUMER_SECRET"))) return response({ error: "Daraja credentials are not configured." }, 503);
+      }
+      const phone = provider === "mpesa" ? String(body.phone ?? "") : "";
+      if (provider === "mpesa" && !normalizeMsisdn(phone)) return response({ error: "Enter a valid Kenyan M-Pesa number." }, 400);
       const amountMinor = plan === "prepaid" ? hours! * USD_PER_HOUR * 100 : 0;
       const returnUrl = safeReturnUrl(body.returnUrl, plan);
       const reference = "VENUSHM-" + base64url(randomBytes(24));
       const { data: intent, error } = await admin.from("host_meeting_payment_intents").insert({
         user_id: userId, customer_email: email, plan, hours, amount_minor: amountMinor,
-        currency: "USD", reference, return_url: returnUrl, status: "pending",
+        currency: "USD", provider, reference, return_url: returnUrl, status: "pending",
       }).select("*").single();
       if (error) throw error;
-      if (plan === "metered") return response({ intentId: intent.id, plan, hours: null, amountUsd: 0, status: "requires_payment", provider: "paystack", reference });
+      if (plan === "metered") return response({ intentId: intent.id, plan, hours: null, amountUsd: 0, status: "requires_payment", provider, reference });
       try {
+        if (provider === "mpesa") {
+          const converted = await startMeetingMpesa(intent, phone);
+          return response({ intentId: intent.id, plan, hours, amountUsd: amountMinor / 100, amountKes: converted.amountKes, fxRate: converted.fxRate, fxDate: converted.fxDate, status: "requires_payment", provider, reference, message: "M-Pesa prompt sent. Enter your PIN on your phone; Venus will confirm the payment automatically." });
+        }
         const checkout = await paystackInitialize(email, amountMinor, reference, returnUrl);
         await admin.from("host_meeting_payment_intents").update({ checkout_url: checkout.authorization_url }).eq("id", intent.id);
-        return response({ intentId: intent.id, plan, hours, amountUsd: amountMinor / 100, status: "requires_payment", provider: "paystack", reference, authorizationUrl: checkout.authorization_url });
+        return response({ intentId: intent.id, plan, hours, amountUsd: amountMinor / 100, status: "requires_payment", provider, reference, authorizationUrl: checkout.authorization_url });
       } catch (e) {
         await admin.from("host_meeting_payment_intents").update({ status: "failed", gateway_response: clean((e as Error).message, 200) }).eq("id", intent.id);
         throw e;
@@ -226,6 +379,10 @@ Deno.serve(async (req) => {
       if (error) throw error;
       if (!intent) return response({ error: "Payment reference not found." }, 404);
       if (intent.status === "paid" || intent.status === "consumed") return response({ intentId: intent.id, status: "paid", reference });
+      if (intent.provider === "mpesa") {
+        if (intent.status === "review_required") return response({ intentId: intent.id, status: "review_required", reference, amountKes: intent.amount_kes ?? null, message: "M-Pesa payment needs manual review. Please contact Venus support." });
+        return response({ intentId: intent.id, status: ["failed", "cancelled", "timeout"].includes(intent.status) ? "failed" : "pending", reference, amountKes: intent.amount_kes ?? null });
+      }
       const transaction = await verifyPaystack(reference);
       if (transaction.reference !== reference || transaction.status !== "success" ||
           transaction.amount !== Number(intent.amount_minor) || transaction.currency !== intent.currency) {
@@ -579,7 +736,7 @@ Deno.serve(async (req) => {
         await broadcast(meeting.id, "started", { startedAt, endsAt });
         return response({ ok: true });
       }
-      if (kind === "end") return response({ ok: true, ...(await endMeeting(meeting, participant.display_name)) });
+      if (kind === "end") return response({ ok: true, ...(await endMeeting(meeting, participant.display_name, body.provider, body.phone)) });
       const targetId = clean(body.participantId, 64);
       if (["admit", "reject", "remove", "muteAll", "lowerHands", "inPerson", "admitAll"].includes(kind)) {
         if (kind === "inPerson") {

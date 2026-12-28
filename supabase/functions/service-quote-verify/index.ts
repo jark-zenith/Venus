@@ -28,9 +28,21 @@ Deno.serve(async (req) => {
   }
 
   const { data: attempt, error: attemptError } = await admin.from("service_quote_payment_attempts")
-    .select("id,amount_kes,status").eq("installment_id", installment.id).eq("reference", reference).maybeSingle();
+    .select("id,amount_kes,status,provider,checkout_request_id,receipt_number,gateway_response").eq("installment_id", installment.id).eq("reference", reference).maybeSingle();
   if (attemptError) return json(req, { error: "could_not_load_payment_attempt" }, 500);
   if (!attempt) return json(req, { error: "payment_attempt_not_found" }, 404);
+  if (attempt.provider === "mpesa") {
+    if (installment.status === "paid") {
+      return json(req, { status: "paid", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, receipt_number: attempt.receipt_number, message: "M-Pesa payment confirmed." });
+    }
+    if (attempt.status === "review_required" || installment.status === "review_required") {
+      return json(req, { status: "review_required", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "M-Pesa payment details require manual review." }, 409);
+    }
+    if (attempt.status === "pending") {
+      return json(req, { status: "pending", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Waiting for M-Pesa callback confirmation." }, 202);
+    }
+    return json(req, { status: "failed", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "M-Pesa did not confirm this payment. You can start a new attempt." }, 402);
+  }
   if (attempt.status === "review_required") {
     const { error: installmentReviewError } = await admin.from("service_quote_installments")
       .update({ status: "review_required" }).eq("id", installment.id).neq("status", "paid");
