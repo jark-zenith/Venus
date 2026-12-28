@@ -34,10 +34,19 @@ Deno.serve(async (req) => {
   if (installment.status === "pending") {
     if (!installment.paystack_reference) return json(req, { error: "payment_reference_missing" }, 409);
     const { data: attempt } = await admin.from("service_quote_payment_attempts")
-      .select("id").eq("installment_id", installment.id).eq("reference", installment.paystack_reference).maybeSingle();
+      .select("id,provider,status,checkout_request_id").eq("installment_id", installment.id).eq("reference", installment.paystack_reference).maybeSingle();
     if (!attempt) {
       await admin.from("service_quote_installments").update({ status: "review_required" }).eq("id", installment.id);
       return json(req, { status: "review_required", message: "The current payment attempt needs manual review." });
+    }
+    if (attempt.provider === "mpesa") {
+      return json(req, {
+        status: "pending",
+        provider: "mpesa",
+        message: attempt.checkout_request_id
+          ? "The M-Pesa STK request is still awaiting Safaricom callback confirmation. Do not issue another payment request yet."
+          : "The M-Pesa request is being prepared. Refresh shortly before issuing another payment request.",
+      });
     }
     try {
       const testSecret = paystackTestSecret();
