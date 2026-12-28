@@ -14,6 +14,7 @@ export function receiptPath(reference: string): string {
 export const CHANNEL_LABELS: Record<string, string> = {
   card: "Card",
   mobile_money: "Mobile money",
+  mpesa: "M-Pesa",
   bank: "Bank",
   bank_transfer: "Bank transfer",
   ussd: "USSD",
