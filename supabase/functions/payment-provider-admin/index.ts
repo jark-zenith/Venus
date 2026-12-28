@@ -1,5 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { mpesaConfigurationIssues } from "../_shared/mpesa.ts";
+import { accessToken, mpesaConfigurationIssues } from "../_shared/mpesa.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": Deno.env.get("SITE_ORIGIN") ?? "https://venuswork.co.ke",
@@ -34,6 +34,30 @@ Deno.serve(async (req) => {
   const action = String(body.action ?? "get");
   const issues = mpesaConfigurationIssues();
   const ready = issues.length === 0;
+
+  if (action === "test_connection") {
+    if (!ready) return json({ error: "provider_not_configured", issues }, 409);
+    try {
+      const token = await accessToken();
+      if (!token) return json({ error: "daraja_authentication_failed" }, 502);
+      return json({
+        daraja: {
+          authenticated: true,
+          environment: "production",
+          checkedAt: new Date().toISOString(),
+        },
+      });
+    } catch {
+      return json({
+        error: "daraja_authentication_failed",
+        daraja: {
+          authenticated: false,
+          environment: "production",
+          checkedAt: new Date().toISOString(),
+        },
+      }, 502);
+    }
+  }
 
   if (action === "set") {
     if (body.provider !== "mpesa" || typeof body.enabled !== "boolean") {
