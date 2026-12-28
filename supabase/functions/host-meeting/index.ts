@@ -139,7 +139,7 @@ async function liveUsdKesRate(): Promise<{ rate: number; date: string }> {
   const row = rows.find((item) => item.base === "USD" && item.quote === "KES");
   const rate = Number(row?.rate);
   const date = String(row?.date ?? "");
-  if (!Number.isFinite(rate) || rate <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("The live USD/KES exchange rate could not be validated.");
+  if (!Number.isFinite(rate) || rate <= 0 || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)) throw new Error("The live USD/KES exchange rate could not be validated.");
   return { rate, date };
 }
 
