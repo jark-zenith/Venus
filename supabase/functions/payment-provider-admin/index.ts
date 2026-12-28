@@ -20,12 +20,21 @@ function readiness(provider: "paystack" | "mpesa") {
       || (Deno.env.get("PAYSTACK_TEST_SECRET_KEY") ?? "").startsWith("sk_test_");
     return { configured: live || test, live, mode: live ? "live" : test ? "test" : "unavailable" };
   }
-  const ready = Deno.env.get("MPESA_ENV") === "production"
-    && Deno.env.get("MPESA_TRANSACTION_TYPE") === "CustomerBuyGoodsOnline"
-    && Boolean(Deno.env.get("MPESA_CONSUMER_KEY") && Deno.env.get("MPESA_CONSUMER_SECRET")
-      && Deno.env.get("MPESA_SHORTCODE") && Deno.env.get("MPESA_PARTYB") === Deno.env.get("MPESA_SHORTCODE")
-      && Deno.env.get("MPESA_PASSKEY") && Deno.env.get("MPESA_CALLBACK_URL") && Deno.env.get("MPESA_CALLBACK_TOKEN"));
-  return { configured: ready, live: ready, mode: ready ? "live" : "unavailable" };
+  const shortcode = Deno.env.get("MPESA_SHORTCODE") ?? "";
+  const checks = {
+    environment: Deno.env.get("MPESA_ENV") === "production",
+    transactionType: Deno.env.get("MPESA_TRANSACTION_TYPE") === "CustomerBuyGoodsOnline",
+    consumerKey: Boolean(Deno.env.get("MPESA_CONSUMER_KEY")),
+    consumerSecret: Boolean(Deno.env.get("MPESA_CONSUMER_SECRET")),
+    shortcode: Boolean(shortcode),
+    partyBMatchesShortcode: Boolean(shortcode && Deno.env.get("MPESA_PARTYB") === shortcode),
+    passkey: Boolean(Deno.env.get("MPESA_PASSKEY")),
+    callbackUrl: Boolean(Deno.env.get("MPESA_CALLBACK_URL")),
+    callbackToken: Boolean(Deno.env.get("MPESA_CALLBACK_TOKEN")),
+  };
+  const missing = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
+  const ready = missing.length === 0;
+  return { configured: ready, live: ready, mode: ready ? "live" : "unavailable", checks, missing };
 }
 
 Deno.serve(async (req) => {
@@ -39,7 +48,6 @@ Deno.serve(async (req) => {
   });
   const { data: { user }, error: authError } = await userClient.auth.getUser();
   if (authError || !user || user.is_anonymous) return json({ error: "unauthorized" }, 401);
-  // Match the exact owner gate used by RequireOwner in the admin application.
   const { data: access, error: accessError } = await userClient.rpc("my_staff_access");
   if (accessError) return json({ error: "access_check_failed" }, 500);
   if (access?.is_owner !== true) return json({ error: "owner_access_required" }, 403);
@@ -50,7 +58,7 @@ Deno.serve(async (req) => {
     const provider = body.provider;
     if (!["paystack", "mpesa"].includes(String(provider)) || typeof body.enabled !== "boolean") return json({ error: "invalid_provider_setting" }, 400);
     const ready = readiness(provider as "paystack" | "mpesa");
-    if (body.enabled && !ready.configured) return json({ error: "provider_not_configured" }, 409);
+    if (body.enabled && !ready.configured) return json({ error: "provider_not_configured", missing: provider === "mpesa" ? ready.missing : undefined }, 409);
     const { error } = await admin.from("payment_provider_settings").upsert({
       provider, enabled: body.enabled, updated_by: user.id, updated_at: new Date().toISOString(),
     }, { onConflict: "provider" });
@@ -69,6 +77,7 @@ Deno.serve(async (req) => {
       provider, enabled: settings[provider]?.enabled === true,
       configured: state.configured, live: state.live,
       mode: state.mode, updatedAt: settings[provider]?.updated_at ?? null,
+      ...(provider === "mpesa" ? { checks: state.checks, missing: state.missing } : {}),
     };
   });
   return json({ providers });
