@@ -30,7 +30,7 @@
     "@electric-sql/pglite": "0.6.3",
     "@supabase/supabase-js": "2.120.0",
     "@tailwindcss/vite": "4.1.17",
-    "@types/node": "22.19.0",
+    "@types/node": "26.6.12",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "@types/three": "0.187.0",
