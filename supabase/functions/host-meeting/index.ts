@@ -121,13 +121,24 @@ async function verifyPaystack(reference: string) {
   return body.data as { status: string; amount: number; currency: string; reference: string; id: number; gateway_response: string };
 }
 
-function mpesaProductionReady(): boolean {
+function mpesaReadinessIssues(): string[] {
   const shortcode = Deno.env.get("MPESA_SHORTCODE") ?? "";
-  return Deno.env.get("MPESA_ENV") === "production"
-    && Deno.env.get("MPESA_TRANSACTION_TYPE") === "CustomerBuyGoodsOnline"
-    && Boolean(shortcode && Deno.env.get("MPESA_PARTYB") === shortcode && Deno.env.get("MPESA_PASSKEY")
-      && Deno.env.get("MPESA_CONSUMER_KEY") && Deno.env.get("MPESA_CONSUMER_SECRET")
-      && Deno.env.get("MPESA_CALLBACK_URL") && Deno.env.get("MPESA_CALLBACK_TOKEN"));
+  const checks: Array<[string, boolean]> = [
+    ["MPESA_ENV must be production", Deno.env.get("MPESA_ENV") === "production"],
+    ["MPESA_TRANSACTION_TYPE must be CustomerBuyGoodsOnline", Deno.env.get("MPESA_TRANSACTION_TYPE") === "CustomerBuyGoodsOnline"],
+    ["MPESA_CONSUMER_KEY is missing", Boolean(Deno.env.get("MPESA_CONSUMER_KEY"))],
+    ["MPESA_CONSUMER_SECRET is missing", Boolean(Deno.env.get("MPESA_CONSUMER_SECRET"))],
+    ["MPESA_SHORTCODE is missing", Boolean(shortcode)],
+    ["MPESA_PARTYB must match MPESA_SHORTCODE", Boolean(shortcode && Deno.env.get("MPESA_PARTYB") === shortcode)],
+    ["MPESA_PASSKEY is missing", Boolean(Deno.env.get("MPESA_PASSKEY"))],
+    ["MPESA_CALLBACK_URL is missing", Boolean(Deno.env.get("MPESA_CALLBACK_URL"))],
+    ["MPESA_CALLBACK_TOKEN is missing", Boolean(Deno.env.get("MPESA_CALLBACK_TOKEN"))],
+  ];
+  return checks.filter(([, passed]) => !passed).map(([issue]) => issue);
+}
+
+function mpesaProductionReady(): boolean {
+  return mpesaReadinessIssues().length === 0;
 }
 
 async function providerIsEnabled(provider: "paystack" | "mpesa"): Promise<boolean> {
@@ -328,7 +339,7 @@ Deno.serve(async (req) => {
       const iceServers: Array<{ urls: string[]; username?: string; credential?: string }> = [{ urls: ["stun:stun.l.google.com:19302"] }];
       if (turnConfigured) iceServers.push({ urls: turnUrls, username: turnUsername, credential: turnCredential });
       return response({ publicUrl: APP_URL, iceServers, turnConfigured, maxUploadMb: 25,
-        payments: { mode: PAYSTACK_SECRET ? "paystack" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS, providers: { paystack: PAYSTACK_SECRET ? await providerIsEnabled("paystack") : false, mpesa: await providerIsEnabled("mpesa") && mpesaProductionReady() } } });
+        payments: { mode: PAYSTACK_SECRET ? "paystack" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS, providers: { paystack: PAYSTACK_SECRET ? await providerIsEnabled("paystack") : false, mpesa: await providerIsEnabled("mpesa") && mpesaProductionReady() }, providerIssues: { mpesa: mpesaReadinessIssues() } } });
     }
 
     if (action === "get") {
