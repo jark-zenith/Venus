@@ -178,7 +178,7 @@ describe("Host Meeting Supabase schema and access controls", () => {
   });
 
   it("keeps meeting uploads in a private, size-limited bucket", async () => {
-    const bucket = await db.query("select public, file_size_limit from storage.buckets where id = 'host-meeting-files'");
+    const bucket = await db.query("select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'host-meeting-files'");
     assert.equal(bucket.rows[0].public, false);
     assert.equal(Number(bucket.rows[0].file_size_limit), 52428800);
     assert.deepEqual(bucket.rows[0].allowed_mime_types.sort(), [
