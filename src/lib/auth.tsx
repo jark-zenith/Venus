@@ -174,6 +174,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return promise;
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    let unsubscribe = () => {};
+    getSupabase()
+      .then(async (client) => {
+        const { data, error: sessionError } = await client.auth.getSession();
+        if (!active) return;
+        if (sessionError) setError(toUserError(sessionError).message);
+        setSession(data.session);
+        await loadAccount(data.session);
+        void recordPendingConsent(client, data.session);
+        const { data: subscription } = client.auth.onAuthStateChange((event, nextSession) => {
+          setSession(nextSession);
+          // The SDK advises against awaiting Supabase calls inside this callback.
+          window.setTimeout(() => {
+            if (!active) return;
+            if (!nextSession) {
+              void loadAccount(null);
+              return;
+            }
+            if (nextSession.user.id !== loadedFor.current || event === "USER_UPDATED") void loadAccount(nextSession);
+            void recordPendingConsent(client, nextSession);
+          }, 0);
+        });
+        unsubscribe = () => subscription.subscription.unsubscribe();
+      })
+      .catch((failure: unknown) => {
+        if (!active) return;
+        setError(toUserError(failure).message);
+        setStatus("signed_out");
+      });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [loadAccount]);
+
   const refresh = useCallback(async () => {
     const client = await getSupabase();
     const { data } = await client.auth.getSession();
