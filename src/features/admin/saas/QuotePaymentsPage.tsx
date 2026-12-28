@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { RequirePermission } from "../shared/access";
 
 type QuoteRequest = { id: string; name: string; email: string; service: string; status: string; created_at: string };
-type Installment = { id: string; stage: "deposit" | "completion" | "handover" | string; percentage: number; amount_kes: number; status: string; token_expires_at: string | null; authorization_url: string | null; paystack_reference: string | null; paid_at: string | null };
+type Installment = { id: string; stage: "deposit" | "completion" | "handover" | string; percentage: number; amount_kes: number; status: string; token_expires_at: string | null; paystack_reference: string | null; paid_at: string | null };
 type ServiceQuote = { id: string; quote_request_id: string; total_kes: number; total_usd: number | null; fx_rate: number | null; fx_date: string | null; status: string; created_at: string; service_quote_installments: Installment[] };
 type QuoteWorkspaceData = { requests: QuoteRequest[]; quotes: ServiceQuote[] };
 
@@ -15,7 +15,7 @@ async function loadQuoteWorkspace(): Promise<QuoteWorkspaceData> {
   const client = await getSupabase();
   const [requestResult, quoteResult] = await Promise.all([
     client.from("quote_requests").select("id,name,email,service,status,created_at").eq("status", "won").order("created_at", { ascending: false }).limit(300),
-    client.from("service_quotes").select("id,quote_request_id,total_kes,total_usd,fx_rate,fx_date,status,created_at,service_quote_installments(id,stage,percentage,amount_kes,status,token_expires_at,authorization_url,paystack_reference,paid_at)").order("created_at", { ascending: false }).limit(500),
+    client.from("service_quotes").select("id,quote_request_id,total_kes,total_usd,fx_rate,fx_date,status,created_at,service_quote_installments(id,stage,percentage,amount_kes,status,token_expires_at,paystack_reference,paid_at)").order("created_at", { ascending: false }).limit(500),
   ]);
   if (requestResult.error) throw requestResult.error;
   if (quoteResult.error) throw quoteResult.error;
@@ -173,7 +173,7 @@ export default function QuotePaymentsPage() {
                                   <Button type="button" variant="secondary" onClick={() => { void navigator.clipboard.writeText(link.url).then(() => toast("Payment link copied.", "success")).catch(() => toast("Select and copy the payment link.", "error")); }}>Copy link</Button>
                                   <p className="text-xs text-mut sm:col-span-2">Link expires {formatDateTime(link.expiresAt)}. Generating a new link invalidates the previous one.</p>
                                 </div>
-                              ) : installment.authorization_url && installment.status === "pending" ? <a className="mt-2 inline-block text-sm underline" href={installment.authorization_url} target="_blank" rel="noopener noreferrer">Open M-Pesa checkout</a> : null}
+                              ) : null}
                             </div>
                             <div className="flex flex-wrap gap-2 lg:justify-end">
                               {canUnlock ? <Button type="button" variant="secondary" disabled={!canManage} loading={busy === installment.id} onClick={() => void unlockMilestone(quote, installment)}>Unlock milestone</Button> : null}

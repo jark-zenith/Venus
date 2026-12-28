@@ -84,6 +84,13 @@ Deno.serve(async (req) => {
     }
 
     if (attempt.provider === "mpesa") {
+      if (attempt.status === "paid") {
+        const paidAt = attempt.paid_at ?? new Date().toISOString();
+        const { error: paidError } = await admin.from("service_quote_installments")
+          .update({ status: "paid", paid_at: paidAt }).eq("id", installment.id).neq("status", "paid");
+        if (paidError) return json(req, { error: "could_not_record_payment" }, 500);
+        return json(req, { status: "paid", message: "This milestone has already been paid.", ...summary });
+      }
       if (attempt.status === "pending" && attempt.checkout_request_id) {
         return json(req, { status: "pending", provider: "mpesa", reference,
           phone_last4: attempt.phone_last4, ...summary,

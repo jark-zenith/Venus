@@ -320,7 +320,6 @@ export async function getWorkspaceSettings(): Promise<WorkspaceSettings | null> 
 
 export interface CheckoutLinkResult {
   checkout_url?: string;
-  authorization_url?: string;
   expires_at?: string;
   status?: string;
   message?: string;
@@ -382,7 +381,7 @@ export async function startInstallmentPayment(installmentId: string, currentOrig
   if (result.status === "paid") {
     return { kind: "paid", message: result.message || "This milestone has already been paid." };
   }
-  const target = safeCheckoutUrl(result.authorization_url, currentOrigin) ?? safeCheckoutUrl(result.checkout_url, currentOrigin);
+  const target = safeCheckoutUrl(result.checkout_url, currentOrigin);
   if (target) return { kind: "redirect", url: target };
   if (result.status === "review_required") {
     return { kind: "notice", message: result.message || "This payment needs a manual check by Venus. Contact support before paying again." };
