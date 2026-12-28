@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, ApiError, type PaymentIntent, type PaymentsConfig } from "../lib/api";
-import { formatDurationMinutes, formatUsd, MAX_PREPAID_MINUTES, prepaidMinutesAmount, USD_PER_HOUR } from "./pricing";
+import { formatDurationMinutes, formatUsd, MAX_PREPAID_MINUTES, MIN_PAYSTACK_MINUTES, MIN_PAYSTACK_USD, prepaidMinutesAmount, USD_PER_HOUR } from "./pricing";
 
 export interface PlanChoice {
   plan: "prepaid" | "metered";
@@ -60,6 +60,7 @@ export function PaymentPrompt({
   const amount = choice.plan === "prepaid" ? prepaidMinutesAmount(choice.minutes) : 0;
   const providers = paymentsConfig?.providers ?? { paystack: paymentsConfig?.mode === "paystack", mpesa: false };
   const available = choice.plan === "metered" ? (providers.paystack || providers.mpesa) : provider === "paystack" ? providers.paystack : providers.mpesa;
+  const paystackMinimumNotMet = choice.plan === "prepaid" && provider === "paystack" && amount < MIN_PAYSTACK_USD;
 
   const confirm = async () => {
     setBusy(true); setError(null);
@@ -137,10 +138,11 @@ export function PaymentPrompt({
         </div>}
         {pending?.amountKes ? <p className="rounded-lg border border-[var(--hq-line)] p-3 text-sm">M-Pesa amount: <strong>KSh {pending.amountKes.toLocaleString("en-KE")}</strong><span className="block text-xs text-[var(--hq-mist)]">USD/KES {pending.fxRate?.toFixed(4)} · rate date {pending.fxDate}</span></p> : null}
         {choice.plan === "metered" && !providers.paystack && <p className="rounded-lg border border-[var(--hq-line)] px-3 py-2 text-xs text-[var(--hq-mist)]">Paystack is not enabled for metered meeting settlement.</p>}
+        {paystackMinimumNotMet && <p role="alert" className="rounded-lg border border-[var(--hq-line)] px-3 py-2 text-xs text-[var(--hq-mist)]">Paystack requires at least ${MIN_PAYSTACK_USD.toFixed(2)} for USD payments. Choose at least {MIN_PAYSTACK_MINUTES} minutes or switch to M-Pesa.</p>}
         {blocked && <p className="rounded-lg border border-[var(--hq-line)] px-3 py-2 text-xs text-[var(--hq-mist)]">This payment provider is unavailable.</p>}
         {error && <p role="alert" className="text-sm text-[var(--hq-danger)]">{error}</p>}
         <div className="flex flex-wrap gap-2 pt-1">
-          <button className="btn-primary" onClick={confirm} disabled={busy || blocked || !available || (choice.plan === "prepaid" && (!Number.isInteger(choice.minutes) || choice.minutes < 1 || choice.minutes > MAX_PREPAID_MINUTES)) || (provider === "mpesa" && !pending && phone.trim().length < 9) || !email.trim()}>
+          <button className="btn-primary" onClick={confirm} disabled={busy || blocked || !available || (choice.plan === "prepaid" && (!Number.isInteger(choice.minutes) || choice.minutes < 1 || choice.minutes > MAX_PREPAID_MINUTES)) || paystackMinimumNotMet || (provider === "mpesa" && !pending && phone.trim().length < 9) || !email.trim()}>
             {busy ? (pending ? "Checking…" : "Preparing…") : pending ? "Check payment status" : choice.plan === "prepaid" ? `Continue with ${provider === "mpesa" ? "M-Pesa" : "Paystack"}` : "Create metered meeting"}
           </button>
           <button className="btn-ghost" onClick={onCancel} disabled={busy}>Back</button>

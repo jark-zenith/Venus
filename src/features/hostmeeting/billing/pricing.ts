@@ -1,6 +1,8 @@
 /** Meeting pricing: USD 5 per hour. Pure helpers, shared by the create flow and the host's spend timer. */
 
 export const USD_PER_HOUR = 5;
+export const MIN_PAYSTACK_USD = 2;
+export const MIN_PAYSTACK_MINUTES = Math.ceil((MIN_PAYSTACK_USD * 60) / USD_PER_HOUR);
 export const MAX_PREPAID_HOURS = 8;
 export const MAX_PREPAID_MINUTES = MAX_PREPAID_HOURS * 60;
 

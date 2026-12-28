@@ -12,6 +12,9 @@ describe("pricing", () => {
     assert.equal(costForMinutes(1), 0.08);
     assert.equal(costForMinutes(-4), 0);
     assert.equal(prepaidMinutesAmount(1), 0.08);
+    assert.equal(prepaidMinutesAmount(15), 1.25);
+    assert.equal(prepaidMinutesAmount(23), 1.92);
+    assert.equal(prepaidMinutesAmount(24), 2);
     assert.equal(prepaidMinutesAmount(30), 2.5);
     assert.equal(prepaidMinutesAmount(60), 5);
     assert.equal(prepaidMinutesAmount(480), 40);

@@ -13,6 +13,8 @@ const APP_URL = (Deno.env.get("VENUS_PUBLIC_URL") ?? "https://venus-work.onrende
 const USD_PER_HOUR = 5;
 const MAX_PREPAID_HOURS = 8;
 const MAX_PREPAID_MINUTES = MAX_PREPAID_HOURS * 60;
+const MIN_PAYSTACK_AMOUNT_MINOR = 200;
+const MIN_PAYSTACK_MINUTES = 24;
 const MPESA_BUY_GOODS_TYPE = "CustomerBuyGoodsOnline";
 const CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz";
 const cors = {
@@ -362,6 +364,9 @@ Deno.serve(async (req) => {
       const phone = provider === "mpesa" ? String(body.phone ?? "") : "";
       if (provider === "mpesa" && !normalizeMsisdn(phone)) return response({ error: "Enter a valid Kenyan M-Pesa number." }, 400);
       const amountMinor = plan === "prepaid" ? Math.round(minutes! * USD_PER_HOUR * 100 / 60) : 0;
+      if (plan === "prepaid" && provider === "paystack" && amountMinor < MIN_PAYSTACK_AMOUNT_MINOR) {
+        return response({ error: `Paystack USD payments require at least $2.00. Choose at least ${MIN_PAYSTACK_MINUTES} minutes or use M-Pesa.` }, 400);
+      }
       const returnUrl = safeReturnUrl(body.returnUrl, plan);
       const reference = "VENUSHM-" + base64url(randomBytes(24));
       const { data: intent, error } = await admin.from("host_meeting_payment_intents").insert({
