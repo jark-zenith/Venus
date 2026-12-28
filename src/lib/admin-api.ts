@@ -519,6 +519,24 @@ export function setMovieOrderFulfilment(orderId: string, status: "awaiting_deliv
   return adminRpc("admin_set_movie_order_fulfilment", { p_order_id: orderId, p_status: status });
 }
 
+export interface AdminShopOrder {
+  id: string; product_title: string; quantity: number; unit_price_kes: number; amount_kes: number;
+  delivery_fee_kes: number; customer_name: string; customer_email: string; customer_phone: string;
+  delivery_location: string | null; status: string; fulfillment_status: string; payment_reference: string;
+  created_at: string; paid_at: string | null; delivered_at: string | null;
+}
+export async function listShopOrders(limit = 100): Promise<AdminShopOrder[]> {
+  const client = await getSupabase();
+  const { data, error } = await client.from("shop_orders")
+    .select("id,product_title,quantity,unit_price_kes,amount_kes,delivery_fee_kes,customer_name,customer_email,customer_phone,delivery_location,status,fulfillment_status,payment_reference,created_at,paid_at,delivered_at")
+    .order("created_at", { ascending: false }).limit(limit);
+  if (error) throw toUserError(error);
+  return (data ?? []) as AdminShopOrder[];
+}
+export function setShopOrderFulfilment(orderId: string, status: "awaiting_delivery" | "sent"): Promise<unknown> {
+  return adminRpc("admin_set_shop_order_fulfilment", { p_order_id: orderId, p_status: status });
+}
+
 // ---------------------------------------------------------------------------
 // Overview counts (each one is limited by the caller's RLS access)
 // ---------------------------------------------------------------------------

@@ -168,9 +168,7 @@ export async function fetchOwnCompanyName(userId: string): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
-// Movie Shop preview (read-only). Published titles are shown here as enquiry
-// opportunities; the /movie-shop page captures customer contact details and
-// does not start checkout or take payment.
+// Movie Shop preview is read-only; purchases are completed on /movie-shop with M-Pesa.
 // ---------------------------------------------------------------------------
 
 export interface MovieListing {
@@ -195,6 +193,8 @@ export async function fetchMoviePreview(limit = 6): Promise<{ listings: MovieLis
         count: "exact",
       })
       .eq("is_published", true)
+      .eq("is_test_only", false)
+      .eq("rights_confirmed", true)
       .order("created_at", { ascending: false })
       .limit(limit);
     if (error) throw toUserError(error, "The Movie Shop catalogue could not be loaded.");
@@ -211,7 +211,7 @@ export async function fetchMoviePreview(limit = 6): Promise<{ listings: MovieLis
       runtimeMinutes: typeof value.runtime_minutes === "number" ? value.runtime_minutes : null,
       episodeCount: typeof value.episode_count === "number" ? value.episode_count : null,
       priceKes: Number(value.price_kes ?? 0),
-      posterUrl: posterPath ? client.storage.from("movie-posters").getPublicUrl(posterPath).data.publicUrl : null,
+      posterUrl: posterPath ? client.storage.from("movie-posters").getPublicUrl(posterPath, { transform: { width: 360, height: 540, quality: 72 } }).data.publicUrl : null,
     } satisfies MovieListing;
   });
     return { listings, total: count ?? listings.length };

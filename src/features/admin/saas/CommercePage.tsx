@@ -30,12 +30,15 @@ import {
   getReportRows,
   listCustomerOrders,
   listMovieOrders,
+  listShopOrders,
   listOpenMilestones,
   listOrderItems,
   recordRefund,
   setMovieOrderFulfilment,
+  setShopOrderFulfilment,
   type AdminCustomerOrder,
   type AdminMovieOrder,
+  type AdminShopOrder,
   type PaymentReportRow,
 } from "@/lib/admin-api";
 import { useAuth } from "@/lib/auth";
@@ -57,7 +60,7 @@ import { RequirePermission } from "../shared/access";
 import { requestStatusAdminLabels, sourceLabels } from "../shared/labels";
 import { useServiceTitles } from "../shared/people";
 
-type Tab = "orders" | "milestones" | "payments" | "movie";
+type Tab = "orders" | "milestones" | "payments" | "movie" | "shop";
 
 export default function CommercePage({ initialTab = "orders" }: { initialTab?: Tab } = {}) {
   return (
@@ -73,6 +76,7 @@ function Commerce({ initialTab }: { initialTab: Tab }) {
     { value: "orders" as const, label: "Customer orders" },
     ...(can("finance.view") ? [{ value: "milestones" as const, label: "Open milestones" }, { value: "payments" as const, label: "Payments and refunds" }] : []),
     { value: "movie" as const, label: "Movie Shop orders" },
+    { value: "shop" as const, label: "Electronics Shop orders" },
   ];
   const [tab, setTab] = useState<Tab>(initialTab);
 
@@ -81,13 +85,14 @@ function Commerce({ initialTab }: { initialTab: Tab }) {
       <PageHeader
         eyebrow="SaaS workspace"
         title="Commerce operations"
-        description="Orders, quotation milestones, verified payments and refunds. Payment states come only from Paystack verification on the server and cannot be changed here."
+        description="Orders, quotation milestones, M-Pesa-confirmed payments and fulfilment. Payment states are set by server-verified Safaricom callbacks."
       />
       <Segmented label="Commerce area" value={tab} options={tabs} onChange={setTab} />
       {tab === "orders" ? <OrdersTab /> : null}
       {tab === "milestones" ? <MilestonesTab /> : null}
       {tab === "payments" ? <PaymentsTab /> : null}
       {tab === "movie" ? <MovieTab /> : null}
+      {tab === "shop" ? <ShopTab /> : null}
     </div>
   );
 }
@@ -434,7 +439,7 @@ function RefundDialog({ payment, onClose, onDone }: { payment: PaymentReportRow;
           {({ id, describedBy, invalid }) => <Input id={id} value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} aria-describedby={describedBy} aria-invalid={invalid} />}
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="M-Pesa refund receipt/reference" optional error={errors.providerReference}>
+          <Field label="Paystack refund reference" optional error={errors.providerReference}>
             {({ id, describedBy, invalid }) => (
               <Input id={id} value={providerReference} maxLength={120} onChange={(event) => setProviderReference(event.target.value)} aria-describedby={describedBy} aria-invalid={invalid} />
             )}
@@ -461,6 +466,58 @@ function fulfilmentAction(order: AdminMovieOrder): "awaiting_delivery" | "sent" 
   if (order.fulfillment_status === "blocked_pending_rights") return "awaiting_delivery";
   if (order.fulfillment_status === "awaiting_delivery") return "sent";
   return null;
+}
+
+function ShopTab() {
+  const toast = useToast();
+  const orders = useAsync(() => listShopOrders(100), []);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const rows = orders.data ?? [];
+
+  const advance = async (order: AdminShopOrder, status: "awaiting_delivery" | "sent") => {
+    setBusy(order.id); setError(null);
+    try {
+      await setShopOrderFulfilment(order.id, status);
+      toast(status === "sent" ? "Electronics order marked as delivered." : "Stock confirmed; order moved to awaiting delivery.", "success");
+      orders.reload();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The fulfilment status could not be changed.");
+    } finally { setBusy(null); }
+  };
+
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><h2 className="text-lg font-semibold text-ink">Electronics Shop orders</h2>
+          <p className="mt-1 text-sm text-mut">M-Pesa callbacks confirm product payments. Confirm stock before arranging delivery; delivery is charged separately.</p></div>
+        <RefreshAction loading={orders.loading} onClick={orders.reload} />
+      </div>
+      {error ? <Alert variant="error">{error}</Alert> : null}
+      {orders.error ? <ErrorState error={orders.error} onRetry={orders.reload} /> : null}
+      {!orders.loading && !rows.length ? <EmptyState title="No electronics orders yet">Paid Electronics Shop orders will appear here after M-Pesa confirms them.</EmptyState> : null}
+      {rows.length ? <Table>
+        <THead><TR><TH>Order</TH><TH>Customer</TH><TH>Amount</TH><TH>Payment</TH><TH>Fulfilment</TH><TH>Action</TH></TR></THead>
+        <TBody>{rows.map((order) => {
+          const next = order.status === "paid" && order.fulfillment_status === "pending_stock_confirmation" ? "awaiting_delivery"
+            : order.status === "paid" && order.fulfillment_status === "awaiting_delivery" ? "sent" : null;
+          return <TR key={order.id}>
+            <TD><div className="font-medium text-ink">{order.product_title}</div><div className="text-xs text-mut">{order.quantity} × {formatKES(order.unit_price_kes)}</div>
+              <div className="text-xs text-mut">{formatDateTime(order.created_at)}</div><div className="text-xs text-mut">Ref: {order.payment_reference}</div></TD>
+            <TD><div className="font-medium text-ink">{order.customer_name}</div><a className="text-xs text-link" href={"mailto:" + encodeURIComponent(order.customer_email)}>{order.customer_email}</a>
+              <div className="text-xs text-mut"><a href={"tel:" + encodeURIComponent(order.customer_phone)}>{order.customer_phone}</a></div>
+              {order.delivery_location ? <div className="text-xs text-mut">{order.delivery_location}</div> : null}</TD>
+            <TD><div className="font-semibold text-ink">{formatKES(order.amount_kes)}</div><div className="text-xs text-mut">Delivery separate</div></TD>
+            <TD><StatusBadge status={order.status} /></TD>
+            <TD><StatusBadge status={order.fulfillment_status} /></TD>
+            <TD>{next ? <Button size="sm" variant="secondary" disabled={busy === order.id} loading={busy === order.id} onClick={() => void advance(order, next)}>
+              {next === "awaiting_delivery" ? "Confirm stock" : "Mark delivered"}
+            </Button> : <span className="text-xs text-mut">{order.delivered_at ? "Delivered " + formatDateTime(order.delivered_at) : "No action"}</span>}</TD>
+          </TR>;
+        })}</TBody>
+      </Table> : null}
+    </div>
+  );
 }
 
 function MovieTab() {
