@@ -19,17 +19,15 @@
   }
   function poster(path) {
     if (!path) return null;
-    if (/^https?:\/\//i.test(path)) return { url: path, original: path };
-    const bucket = client.storage.from("movie-posters");
-    const original = bucket.getPublicUrl(path).data?.publicUrl || "";
-    const url = bucket.getPublicUrl(path, { transform: { width: 420, height: 630, quality: 72 } }).data?.publicUrl || original;
-    return { url, original };
+    if (/^https?:\/\//i.test(path)) return { url: path };
+    const url = client.storage.from("movie-posters").getPublicUrl(path).data?.publicUrl || "";
+    return url ? { url } : null;
   }
-  function render(p) {
+  function render(p, index = 0) {
     const genres = Array.isArray(p.genres) ? p.genres.join(" · ") : String(p.genres || "");
     const posterInfo = poster(p.poster_path);
     return '<article class="movie-shop-card">' +
-      (posterInfo?.url ? '<img class="movie-shop-poster" src="' + esc(posterInfo.url) + '" data-original="' + esc(posterInfo.original) + '" alt="' + esc(p.title) + ' poster" loading="lazy" decoding="async" fetchpriority="low" width="420" height="630">' : '<div class="movie-shop-poster-placeholder">🎬</div>') +
+      (posterInfo?.url ? '<img class="movie-shop-poster" src="' + esc(posterInfo.url) + '" alt="' + esc(p.title) + ' poster" loading="' + (index < 2 ? "eager" : "lazy") + '" decoding="async" fetchpriority="' + (index === 0 ? "high" : "auto") + '" width="420" height="630">' : '<div class="movie-shop-poster-placeholder">🎬</div>') +
       '<div class="movie-shop-card-body"><div class="movie-shop-badges"><span class="movie-shop-badge">' + esc(p.release_year || "Movie") + '</span>' +
       (p.product_type === "season" ? '<span class="movie-shop-badge">Season</span>' : '') + '</div><h3>' + esc(p.title) + '</h3>' +
       '<p class="movie-shop-meta">' + esc(genres || "Movie") + (p.runtime_minutes ? " · " + esc(p.runtime_minutes) + " min" : "") + '</p>' +
@@ -132,13 +130,11 @@
     }
   }
   function renderCatalog() {
-    catalog.innerHTML = products.map(render).join("") + (products.length < total
+    catalog.innerHTML = products.map((product, index) => render(product, index)).join("") + (products.length < total
       ? '<div class="movie-shop-load-more"><button class="movie-shop-button movie-shop-button-secondary" type="button" data-load-more>Load more titles</button></div>' : "");
-    catalog.querySelectorAll(".movie-shop-poster[data-original]").forEach((image) => {
+    catalog.querySelectorAll(".movie-shop-poster").forEach((image) => {
       image.addEventListener("error", () => {
-        const original = image.dataset.original;
-        if (original && image.src !== original) image.src = original;
-        else image.replaceWith(Object.assign(document.createElement("div"), { className: "movie-shop-poster-placeholder", textContent: "🎬" }));
+        image.replaceWith(Object.assign(document.createElement("div"), { className: "movie-shop-poster-placeholder", textContent: "🎬" }));
       }, { once: true });
     });
   }
@@ -174,13 +170,6 @@
       if (count) count.textContent = products.length + (total > products.length ? " of " + total : "") + (total === 1 ? " title" : " titles");
       if (!products.length) { catalog.innerHTML = '<p class="movie-shop-empty">No movies are available right now. Please check back shortly.</p>'; return; }
       renderCatalog();
-      catalog.querySelectorAll(".movie-shop-poster[data-original]").forEach((image) => {
-        image.addEventListener("error", () => {
-          const original = image.dataset.original;
-          if (original && image.src !== original) image.src = original;
-          else image.replaceWith(Object.assign(document.createElement("div"), { className: "movie-shop-poster-placeholder", textContent: "🎬" }));
-        }, { once: true });
-      });
       noticeText("");
     } catch (e) { loadError(e?.message || "The Movie Shop could not load. Please try again."); }
   }
