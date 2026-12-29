@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
-  Badge, Button, Card, CardContent, Dialog, EmptyState, ErrorState, Field, IconCard,
+  Alert, Badge, Button, Card, CardContent, Dialog, EmptyState, ErrorState, Field, IconCard,
   IconRefresh, Input, LoadingBlock, PageHeader, Segmented, Table, TBody, TD, TH, THead, TR, useToast,
 } from "@/components/ui";
 import {
@@ -144,6 +144,7 @@ function FinanceWorkspace() {
         actions={<Button variant="secondary" size="sm" loading={loading} onClick={() => void load()}><IconRefresh size={16} />Refresh</Button>}
       />
       <Segmented label="Reporting period" value={range} options={RANGE_OPTIONS.map((item) => ({ ...item }))} onChange={(value) => setRange(value as FinanceRange)} />
+      <Alert tone="info">This is Venus’s internal finance ledger, not a live bank or M-Pesa wallet balance. Only verified payments count as revenue; refunds and expenses are deducted, and expenses are entered manually.</Alert>
       {error ? <ErrorState error={error} onRetry={() => void load()} /> : null}
       {loading && !report ? <LoadingBlock label="Loading the Venus finance ledger" rows={4} /> : null}
       {report && summary ? (

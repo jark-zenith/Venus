@@ -36,7 +36,7 @@ export default function ReceiptsPage() {
         <ul className="grid gap-3">
           {receipts.map((payment) => (
             <li
-              key={payment.reference}
+              key={payment.source + "-" + payment.reference}
               className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-5"
             >
               <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ok-soft text-ok" aria-hidden="true">
