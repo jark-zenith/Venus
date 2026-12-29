@@ -257,7 +257,7 @@ BEGIN
 
   RETURN coalesce(v_rows, '[]'::jsonb);
 END;
-$function$
+$function$;
 
 REVOKE ALL ON FUNCTION public.admin_finance_receipts(timestamptz, timestamptz, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_finance_receipts(timestamptz, timestamptz, integer) TO authenticated;
@@ -386,7 +386,7 @@ AS $function$
     FROM public.payments p
     WHERE p.payer_id = (SELECT auth.uid())
   ) customer_payments;
-$function$
+$function$;
 
 REVOKE ALL ON FUNCTION public.get_my_payments() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_my_payments() TO authenticated;
