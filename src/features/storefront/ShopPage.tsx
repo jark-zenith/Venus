@@ -32,10 +32,7 @@ function movieMeta(listing: MovieListing): string {
     .join(" · ");
 }
 
-/**
- * A read-only Movie Shop preview. Customers use the /movie-shop page to send
- * an enquiry; no checkout or payment is initiated from this preview.
- */
+/** Movie Shop preview; purchases use the dedicated M-Pesa email-delivery flow. */
 function MovieCard({ listing }: { listing: MovieListing }) {
   const meta = movieMeta(listing);
   return (
@@ -60,8 +57,8 @@ function MovieCard({ listing }: { listing: MovieListing }) {
         <h3 className="text-sm font-semibold leading-snug text-ink">{listing.title}</h3>
         {meta ? <p className="text-xs text-mut">{meta}</p> : null}
         {listing.genres.length > 0 ? <p className="text-xs text-mut">{listing.genres.slice(0, 3).join(" · ")}</p> : null}
-        <p className="mt-auto pt-2 text-sm font-semibold text-ink">Request current price</p>
-        <p className="text-xs leading-relaxed text-mut">Send an enquiry. Venus will confirm availability, rights and next steps directly.</p>
+        <p className="mt-auto pt-2 text-sm font-semibold text-ink">{formatKES(listing.priceKes)}</p>
+        <Link to="/movie-shop" className="mt-2 inline-flex min-h-10 items-center justify-center rounded-xl bg-acc-strong px-4 py-2 text-sm font-semibold text-on-acc hover:opacity-90">Buy with M-Pesa</Link>
       </div>
     </article>
   );
@@ -125,7 +122,7 @@ export default function ShopPage() {
           <Eyebrow>Shop</Eyebrow>
           <h1 className="mt-3 max-w-3xl text-3xl font-bold tracking-tight text-ink sm:text-[40px] sm:leading-[1.1]">Shop Venus</h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-mut sm:text-[17px]">
-            Request digital services, browse electronics and send an enquiry about Movie Shop titles. All requests go to the Venus team for direct follow-up.
+            Request digital services, browse electronics and buy Movie Shop titles with M-Pesa. Service and product quotation requests are tracked in your cart.
           </p>
         </Container>
       </section>
@@ -188,8 +185,7 @@ export default function ShopPage() {
             </span>
             <h2 className="mt-5 text-xl font-semibold tracking-tight text-ink">Movie Shop</h2>
             <p className="mt-2 flex-1 text-sm leading-relaxed text-mut">
-              Browse listed titles and send your email address and phone number to request availability. Venus will confirm rights, price and
-              next steps directly. No trial or online payment is required to send an enquiry.
+              Every published title is KSh 30. Enter your delivery email and M-Pesa number, approve the STK prompt, and receive the movie by email after payment is confirmed.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <ButtonLink to="/movie-shop" variant="secondary">
@@ -208,7 +204,7 @@ export default function ShopPage() {
               <h2 id="movie-preview" className="text-lg font-semibold tracking-tight text-ink">
                 From the Movie Shop
               </h2>
-              <p className="mt-1 text-sm text-mut">Recently listed titles. Send an enquiry for current availability and pricing.</p>
+              <p className="mt-1 text-sm text-mut">Recently listed titles. Buy securely with M-Pesa for KSh 30 each.</p>
             </div>
             <Link to="/movie-shop" className="text-sm font-semibold text-link hover:underline">
               Visit the Movie Shop
