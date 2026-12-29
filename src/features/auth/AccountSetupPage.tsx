@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useRouter } from "@/app/router";
-import { Alert, Button, Spinner } from "@/components/ui";
+import { Alert, Spinner } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { getSupabase } from "@/lib/supabase";
 
