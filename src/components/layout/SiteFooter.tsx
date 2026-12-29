@@ -76,8 +76,11 @@ export function SiteFooter() {
           <a href="https://www.tiktok.com/@teravex.ai" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-mut transition-colors hover:text-ink">
             TikTok
           </a>
-          <a href="https://studio.youtube.com/channel/UCWXUGP_lL96vNT7MYmG-OjA" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-mut transition-colors hover:text-ink">
+          <a href="https://www.youtube.com/channel/UCWXUGP_lL96vNT7MYmG-OjA" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-mut transition-colors hover:text-ink">
             YouTube
+          </a>
+          <a href="https://www.instagram.com/venus_digitalsolutions/" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-mut transition-colors hover:text-ink">
+            Instagram
           </a>
         </div>
         <p className="mt-6 border-t border-line pt-6 text-xs text-mut">
