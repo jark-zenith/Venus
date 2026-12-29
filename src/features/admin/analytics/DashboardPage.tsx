@@ -1,12 +1,15 @@
 import { ChartFrame, ChartTable, DateRangeFilter, RankedBars, StatTile, TimeSeriesChart, formatDayLong, useDateRange, type BarDatum, type SeriesPoint } from "@/components/dashboard";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, ErrorState, IconAlert, IconCheck, IconRefresh, LoadingBlock, PageHeader } from "@/components/ui";
-import { getBusinessMetrics, getRequestFunnel, type BusinessMetrics, type RequestFunnel } from "@/lib/admin-api";
+import { getAdminFinanceReport, getBusinessMetrics, getRequestFunnel, type AdminFinanceReport, type BusinessMetrics, type RequestFunnel } from "@/lib/admin-api";
 import { FeatureUnavailableError } from "@/lib/errors";
-import { formatDateTime, formatKES, formatKESCompact, formatNumber } from "@/lib/format";
+import { formatDateTime, formatKES, formatNumber } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { cn } from "@/lib/utils";
 import { RequirePermission } from "../shared/access";
-import { collected, periodRows, share, type PeriodMetric } from "./metrics";
+import { collected, periodRows, share } from "./metrics";
+
+const formatUSD = (value: number | null | undefined) => value == null ? "USD pending" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
+const formatUSDCompact = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 }).format(value);
 
 export default function DashboardPage() {
   return (
@@ -20,23 +23,25 @@ function BusinessDashboard() {
   const [range, setRange] = useDateRange();
   const deps = [range.from.getTime(), range.to.getTime()];
   const metrics = useAsync(() => getBusinessMetrics(range.from, range.to), deps);
+  const finance = useAsync(() => getAdminFinanceReport(range.from, range.to), deps);
   const funnel = useAsync(() => getRequestFunnel(range.from, range.to), deps);
   const data = metrics.data;
-  const refreshing = metrics.loading && Boolean(data);
+  const refreshing = (metrics.loading && Boolean(data)) || (finance.loading && Boolean(finance.data));
 
   return (
     <div className="grid gap-6">
       <PageHeader
         eyebrow="Business analytics"
         title="Dashboard"
-        description="Verified payments, service requests and orders from live Venus records. Nothing on this page is estimated or sample data."
+        description="Verified Venus revenue is reported in USD using transaction-date FX snapshots. Original KES amounts remain available for reconciliation; service requests and orders are shown from live records."
         actions={
           <Button
             variant="secondary"
             size="sm"
-            loading={metrics.loading}
+            loading={metrics.loading || finance.loading}
             onClick={() => {
               metrics.reload();
+              finance.reload();
               funnel.reload();
             }}
           >
@@ -49,13 +54,14 @@ function BusinessDashboard() {
       <DateRangeFilter range={range} onChange={setRange} />
 
       {metrics.error ? <ErrorState error={metrics.error} onRetry={metrics.reload} /> : null}
+      {finance.error ? <ErrorState error={finance.error} onRetry={finance.reload} /> : null}
       {!data && metrics.loading ? <LoadingBlock label="Loading business figures" rows={4} /> : null}
 
       {data ? (
         <>
-          <KpiRow data={data} comparison={range.comparison} refreshing={refreshing} />
+          <KpiRow data={data} finance={finance.data} comparison={range.comparison} refreshing={refreshing} />
           <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            <RevenueChart data={data} refreshing={refreshing} />
+            <RevenueChart finance={finance.data} refreshing={refreshing || finance.loading} />
             <RightNow data={data} />
           </div>
           <div className="grid gap-6 lg:grid-cols-2">
@@ -74,9 +80,8 @@ function BusinessDashboard() {
   );
 }
 
-function KpiRow({ data, comparison, refreshing }: { data: BusinessMetrics; comparison: string; refreshing: boolean }) {
+function KpiRow({ data, finance, comparison, refreshing }: { data: BusinessMetrics; finance: AdminFinanceReport | undefined; comparison: string; refreshing: boolean }) {
   const collectedNow = collected(data.revenue);
-  const collectedBefore = collected(data.previous);
   return (
     <section aria-labelledby="kpi-heading" className={cn("transition-opacity", refreshing && "opacity-55")}>
       <h2 id="kpi-heading" className="sr-only">
@@ -84,13 +89,11 @@ function KpiRow({ data, comparison, refreshing }: { data: BusinessMetrics; compa
       </h2>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
-          label="Payments collected"
-          value={formatKES(collectedNow)}
-          delta={{ current: collectedNow, previous: collectedBefore, comparison, upIsGood: true }}
+          label="Payments collected (USD)"
+          value={formatUSD(finance?.summary.gross_revenue_usd)}
           footnote={
             <>
-              {formatNumber(data.revenue.paid_count)} verified payment{data.revenue.paid_count === 1 ? "" : "s"} · refunds recorded{" "}
-              {formatKES(data.revenue.refunds_kes)}
+              {formatNumber(data.revenue.paid_count)} verified payments · original KES {formatKES(collectedNow)} · refunds {formatUSD(finance?.summary.refunds_usd)}
             </>
           }
         />
@@ -117,95 +120,59 @@ function KpiRow({ data, comparison, refreshing }: { data: BusinessMetrics; compa
   );
 }
 
-function RevenueChart({ data, refreshing }: { data: BusinessMetrics; refreshing: boolean }) {
-  const { rows, weekly } = periodRows(data.daily);
-  const points: SeriesPoint[] = rows.map((row) => ({
-    key: row.day,
-    label: row.label,
-    shortLabel: row.shortLabel,
-    value: collected(row),
-    details: [
-      { label: "Service quotations", value: formatKES(row.services_kes) },
-      { label: "Movie Shop", value: formatKES(row.movie_kes) },
-      { label: "Electronics Shop", value: formatKES(row.shop_kes) },
-      { label: "Host meetings", value: formatKES(row.meetings_kes) },
-      { label: "Contracts", value: formatKES(row.contracts_kes) },
-      { label: "Refunds recorded", value: formatKES(row.refunds_kes) },
-      { label: "Expenses recorded", value: formatKES(row.expenses_kes) },
-    ],
-  }));
+function RevenueChart({ finance, refreshing }: { finance: AdminFinanceReport | undefined; refreshing: boolean }) {
+  const rows = finance?.daily ?? [];
+  const unit = finance?.range.bucket === "week" ? "week" : "day";
+  const points: SeriesPoint[] = rows.map((row, index) => {
+    const day = String(row.day ?? index);
+    return {
+      key: day,
+      label: day,
+      shortLabel: day.length >= 10 ? day.slice(5) : day,
+      value: Number(row.gross_usd ?? 0),
+      details: [
+        { label: "Service quotations", value: formatUSD(Number(row.services_usd ?? 0)) },
+        { label: "Movie Shop", value: formatUSD(Number(row.movie_usd ?? 0)) },
+        { label: "Electronics Shop", value: formatUSD(Number(row.shop_usd ?? 0)) },
+        { label: "Host meetings", value: formatUSD(Number(row.meetings_usd ?? 0)) },
+        { label: "Contracts", value: formatUSD(Number(row.contracts_usd ?? 0)) },
+        { label: "Refunds recorded", value: formatUSD(Number(row.refunds_usd ?? 0)) },
+        { label: "Expenses recorded", value: formatUSD(Number(row.expenses_usd ?? 0)) },
+      ],
+    };
+  });
   const empty = points.every((point) => point.value === 0);
-  const unit = weekly ? "week" : "day";
+  const caption = `Payments collected per ${unit}, in USD`;
   return (
     <ChartFrame
       title={`Payments collected per ${unit}`}
-      description="Verified M-Pesa revenue across service quotations, Movie Shop, Electronics Shop, hosted meetings and contracts. Refunds and recorded expenses are shown separately. Amounts in KES."
+      description="Verified service, Movie Shop, Electronics Shop, meeting and contract payments, converted at transaction-date FX rates. Refunds and recorded expenses are shown separately."
       loading={refreshing}
       empty={empty}
       emptyTitle="No verified payments in this period"
-      emptyMessage="Payments appear here once Safaricom confirms them and Venus records the callback."
-      table={<PeriodTable rows={rows} weekly={weekly} caption={`Payments collected per ${unit}, in KES`} />}
-    >
-      <TimeSeriesChart kind="area" points={points} seriesLabel="Collected" formatValue={formatKESCompact} ariaLabel={`Payments collected per ${unit}`} />
-    </ChartFrame>
-  );
-}
-
-function PeriodTable({ rows, weekly, caption }: { rows: PeriodMetric[]; weekly: boolean; caption: string }) {
-  const totals = rows.reduce(
-    (sum, row) => ({
-      services: sum.services + row.services_kes,
-      movie: sum.movie + row.movie_kes,
-      shop: sum.shop + row.shop_kes,
-      meetings: sum.meetings + row.meetings_kes,
-      contracts: sum.contracts + row.contracts_kes,
-      refunds: sum.refunds + row.refunds_kes,
-      expenses: sum.expenses + row.expenses_kes,
-      gross: sum.gross + collected(row),
-      net: sum.net + row.net_kes,
-      requests: sum.requests + row.requests,
-      orders: sum.orders + row.orders,
-    }),
-    { services: 0, movie: 0, shop: 0, meetings: 0, contracts: 0, refunds: 0, expenses: 0, gross: 0, net: 0, requests: 0, orders: 0 },
-  );
-  return (
-    <ChartTable
-      caption={caption}
-      rows={rows}
-      rowKey={(row) => row.day}
-      columns={[
-        { key: "day", label: weekly ? "Week" : "Day", render: (row) => row.label ?? formatDayLong(row.day) },
-        { key: "services", label: "Service quotations", numeric: true, render: (row) => formatKES(row.services_kes) },
-        { key: "movie", label: "Movie Shop", numeric: true, render: (row) => formatKES(row.movie_kes) },
-        { key: "shop", label: "Electronics Shop", numeric: true, render: (row) => formatKES(row.shop_kes) },
-        { key: "meetings", label: "Meetings", numeric: true, render: (row) => formatKES(row.meetings_kes) },
-        { key: "contracts", label: "Contracts", numeric: true, render: (row) => formatKES(row.contracts_kes) },
-        { key: "collected", label: "Gross collected", numeric: true, render: (row) => formatKES(collected(row)) },
-        { key: "refunds", label: "Refunds", numeric: true, render: (row) => formatKES(row.refunds_kes) },
-        { key: "expenses", label: "Expenses", numeric: true, render: (row) => formatKES(row.expenses_kes) },
-        { key: "net", label: "Net", numeric: true, render: (row) => formatKES(row.net_kes) },
-        { key: "requests", label: "Requests", numeric: true, render: (row) => formatNumber(row.requests) },
-        { key: "orders", label: "Orders", numeric: true, render: (row) => formatNumber(row.orders) },
-      ]}
-      footer={
-        <tr>
-          <th scope="row" className="px-3 py-2 text-left text-ink">
-            Total
-          </th>
-          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.services)}</td>
-          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.movie)}</td>
-          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.shop)}</td>
-          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.meetings)}</td>
-          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.contracts)}</td>
-          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.gross)}</td>
-          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.refunds)}</td>
-          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.expenses)}</td>
-          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.net)}</td>
-          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatNumber(totals.requests)}</td>
-          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatNumber(totals.orders)}</td>
-        </tr>
+      emptyMessage="Payments appear here once provider confirmation is recorded."
+      table={
+        <ChartTable
+          caption={caption}
+          rows={rows}
+          rowKey={(row) => String(row.day)}
+          columns={[
+            { key: "day", label: unit === "week" ? "Week" : "Day", render: (row) => String(row.day) },
+            { key: "services", label: "Service quotations", numeric: true, render: (row) => formatUSD(Number(row.services_usd ?? 0)) },
+            { key: "movie", label: "Movie Shop", numeric: true, render: (row) => formatUSD(Number(row.movie_usd ?? 0)) },
+            { key: "shop", label: "Electronics Shop", numeric: true, render: (row) => formatUSD(Number(row.shop_usd ?? 0)) },
+            { key: "meetings", label: "Meetings", numeric: true, render: (row) => formatUSD(Number(row.meetings_usd ?? 0)) },
+            { key: "contracts", label: "Contracts", numeric: true, render: (row) => formatUSD(Number(row.contracts_usd ?? 0)) },
+            { key: "gross", label: "Gross collected", numeric: true, render: (row) => formatUSD(Number(row.gross_usd ?? 0)) },
+            { key: "refunds", label: "Refunds", numeric: true, render: (row) => formatUSD(Number(row.refunds_usd ?? 0)) },
+            { key: "expenses", label: "Expenses", numeric: true, render: (row) => formatUSD(Number(row.expenses_usd ?? 0)) },
+            { key: "net", label: "Net", numeric: true, render: (row) => formatUSD(Number(row.net_usd ?? 0)) },
+          ]}
+        />
       }
-    />
+    >
+      <TimeSeriesChart kind="area" points={points} seriesLabel="Collected (USD)" formatValue={formatUSDCompact} ariaLabel={`Payments collected per ${unit}`} />
+    </ChartFrame>
   );
 }
 
