@@ -21,7 +21,7 @@ Deno.serve(async (req) => {
 
   const admin = serviceClient();
   const { data: installment, error } = await admin.from("service_quote_installments")
-    .select("id,service_quote_id,stage,status,amount_kes,paystack_reference").eq("id", installmentId).maybeSingle();
+    .select("id,service_quote_id,stage,status,amount_kes,paystack_reference,token_hash,token_expires_at").eq("id", installmentId).maybeSingle();
   if (error || !installment) return json(req, { error: "installment_not_found" }, 404);
   const { data: quote } = await admin.from("service_quotes")
     .select("id,quote_request_id,status").eq("id", installment.service_quote_id).maybeSingle();
@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
       .select("id").eq("user_id", request.user_id).eq("category", "payment").eq("entity_id", installmentId)
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (notificationLookupError) {
-      await admin.from("service_quote_installments").update({ status: "due", token_hash: null, token_expires_at: null })
+      await admin.from("service_quote_installments").update({ status: installment.status, token_hash: installment.token_hash, token_expires_at: installment.token_expires_at })
         .eq("id", installmentId).eq("token_hash", await sha256(token));
       return json(req, { error: "could_not_notify_customer", message: "The payment link was prepared but the customer notification could not be checked. Please retry." }, 500);
     }
@@ -114,7 +114,7 @@ Deno.serve(async (req) => {
       ? await admin.from("user_notifications").update(notification).eq("id", existingNotification.id).select("id").maybeSingle()
       : await admin.from("user_notifications").insert(notification).select("id").maybeSingle();
     if (notificationResult.error || !notificationResult.data) {
-      await admin.from("service_quote_installments").update({ status: "due", token_hash: null, token_expires_at: null })
+      await admin.from("service_quote_installments").update({ status: installment.status, token_hash: installment.token_hash, token_expires_at: installment.token_expires_at })
         .eq("id", installmentId).eq("token_hash", await sha256(token));
       return json(req, { error: "could_not_notify_customer", message: "The payment link could not be delivered to the customer's Venus notifications. Please retry." }, 500);
     }
