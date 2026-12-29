@@ -1,4 +1,5 @@
 import { corsHeaders, createToken, json, serviceClient, sha256, siteOrigin, userClient } from "../_shared/quote-payments.ts";
+import { hasAal2 } from "../_shared/jwt-aal.js";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
@@ -13,6 +14,7 @@ Deno.serve(async (req) => {
   // admin_users is the owner registry. Owners are explicitly exempt from the
   // staff AAL2 requirement in public.my_staff_access(); keep this guard aligned
   // so an owner password session is not rejected before the admin check.
+  if (!hasAal2(req)) return json(req, { error: "mfa_required" }, 403);
 
   let body: { installment_id?: string };
   try { body = await req.json(); } catch { return json(req, { error: "invalid_request" }, 400); }
