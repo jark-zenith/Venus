@@ -34,8 +34,15 @@ function read(): ProductCartSnapshot {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return EMPTY;
     const parsed = JSON.parse(raw) as Partial<ProductCartSnapshot>;
-    const purchaseItems = Array.isArray(parsed.purchaseItems) ? parsed.purchaseItems.filter(isPurchaseItem).slice(0, 10) : [];
-    const quoteItems = Array.isArray(parsed.quoteItems) ? parsed.quoteItems.filter(validProduct).slice(0, 10).map(({ priceKes: _price, ...item }) => item) : [];
+    let remaining = 10;
+    const purchaseItems = Array.isArray(parsed.purchaseItems) ? parsed.purchaseItems.filter(isPurchaseItem).slice(0, 10).map((item) => {
+      const quantity = Math.min(item.quantity, remaining);
+      remaining -= quantity;
+      return { ...item, quantity };
+    }).filter((item) => item.quantity > 0) : [];
+    const quoteItems = Array.isArray(parsed.quoteItems) ? parsed.quoteItems.filter(validProduct).slice(0, 10).map((item) => ({
+      id: item.id, title: item.title, category: item.category, condition: item.condition, imageUrl: item.imageUrl,
+    })) : [];
     return { purchaseItems, quoteItems };
   } catch { return EMPTY; }
 }
@@ -58,8 +65,9 @@ export function addProductToCart(product: ProductCartProduct) {
   const priceKes = product.priceKes;
   if (typeof priceKes !== "number" || !Number.isSafeInteger(priceKes) || priceKes < 1) return false;
   const current = getSnapshot();
+  const totalQuantity = current.purchaseItems.reduce((sum, item) => sum + item.quantity, 0);
+  if (totalQuantity >= 10) return false;
   const found = current.purchaseItems.find((item) => item.id === product.id);
-  if (!found && current.purchaseItems.length >= 10) return false;
   const purchaseItems = found
     ? current.purchaseItems.map((item) => item.id === product.id ? { ...item, quantity: Math.min(10, item.quantity + 1) } : item)
     : [...current.purchaseItems, { ...product, priceKes, quantity: 1 }];
@@ -76,8 +84,13 @@ export function addProductQuote(product: ProductCartProduct) {
   return true;
 }
 export function setProductQuantity(id: string, quantity: number) {
-  const safe = Math.max(1, Math.min(10, Math.trunc(quantity) || 1));
-  write({ ...getSnapshot(), purchaseItems: getSnapshot().purchaseItems.map((item) => item.id === id ? { ...item, quantity: safe } : item) });
+  const current = getSnapshot();
+  const target = current.purchaseItems.find((item) => item.id === id);
+  if (!target) return;
+  const otherQuantity = current.purchaseItems.filter((item) => item.id !== id).reduce((sum, item) => sum + item.quantity, 0);
+  const maximum = Math.max(1, 10 - otherQuantity);
+  const safe = Math.max(1, Math.min(maximum, Math.trunc(quantity) || 1));
+  write({ ...current, purchaseItems: current.purchaseItems.map((item) => item.id === id ? { ...item, quantity: safe } : item) });
 }
 export function removeProductFromCart(id: string) { write({ ...getSnapshot(), purchaseItems: getSnapshot().purchaseItems.filter((item) => item.id !== id) }); }
 export function removeProductQuote(id: string) { write({ ...getSnapshot(), quoteItems: getSnapshot().quoteItems.filter((item) => item.id !== id) }); }

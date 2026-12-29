@@ -9,6 +9,7 @@ type CheckoutBody = {
   customer_email?: string;
   customer_phone?: string;
   delivery_location?: string;
+  expected_total_kes?: number;
   quantity?: number;
 };
 
@@ -66,7 +67,11 @@ Deno.serve(async (req) => {
     lines.push({ product_id: product.id, product_title: product.title, quantity, unit_price_kes: unitPrice, line_total_kes: unitPrice * quantity });
   }
   const quantityTotal = lines.reduce((sum, line) => sum + line.quantity, 0);
+  if (quantityTotal > 10) return json(req, { error: "cart_quantity_limit", message: "A single device checkout can contain up to 10 units. Remove some items or submit another order." }, 400);
   const amountKes = lines.reduce((sum, line) => sum + line.line_total_kes, 0);
+  if (body.expected_total_kes !== undefined && (!Number.isSafeInteger(body.expected_total_kes) || body.expected_total_kes !== amountKes)) {
+    return json(req, { error: "cart_price_changed", message: "One or more device prices have changed since you added them. Refresh your cart before paying.", amount_kes: amountKes }, 409);
+  }
   if (!Number.isSafeInteger(amountKes) || amountKes < 1 || amountKes > 250000) {
     return json(req, { error: "mpesa_amount_limit", message: "The device total must be between KSh 1 and KSh 250,000. Contact Venus for a split order." }, 400);
   }

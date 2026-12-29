@@ -19,6 +19,7 @@ export function DeviceCartPanel() {
   const [error, setError] = useState("");
   const [quoteMessage, setQuoteMessage] = useState("");
   const total = useMemo(() => purchaseItems.reduce((sum, item) => sum + item.priceKes * item.quantity, 0), [purchaseItems]);
+  const totalQuantity = useMemo(() => purchaseItems.reduce((sum, item) => sum + item.quantity, 0), [purchaseItems]);
   if (!purchaseItems.length && !quoteItems.length) return null;
 
   const checkPayment = async () => {
@@ -48,7 +49,7 @@ export function DeviceCartPanel() {
       const { data, error: checkoutError } = await client.functions.invoke("shop-product-checkout", {
         body: { items: purchaseItems.map((item) => ({ product_id: item.id, quantity: item.quantity })),
           customer_name: contact.name.trim(), customer_email: contact.email.trim().toLowerCase(),
-          customer_phone: contact.phone.trim(), delivery_location: contact.location.trim() },
+          customer_phone: contact.phone.trim(), delivery_location: contact.location.trim(), expected_total_kes: total },
       });
       if (checkoutError) throw checkoutError;
       if (data?.error) throw new Error(data.message || data.error);
@@ -86,10 +87,10 @@ export function DeviceCartPanel() {
         <ul className="mt-4 grid gap-3">{purchaseItems.map((item) => <li key={item.id} className="flex flex-wrap items-center gap-3 border-b border-line pb-3 last:border-0">
           {item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" decoding="async" className="size-16 rounded-lg bg-card object-contain" /> : null}
           <div className="min-w-0 flex-1"><p className="font-semibold text-ink">{item.title}</p><p className="text-xs text-mut">{item.condition} · {formatKES(item.priceKes)} each</p></div>
-          <div className="flex items-center gap-1"><Button size="sm" variant="secondary" aria-label={`Decrease ${item.title} quantity`} onClick={() => item.quantity === 1 ? removeProductFromCart(item.id) : setProductQuantity(item.id, item.quantity - 1)}>−</Button><span className="min-w-7 text-center text-sm tabular-nums">{item.quantity}</span><Button size="sm" variant="secondary" aria-label={`Increase ${item.title} quantity`} onClick={() => setProductQuantity(item.id, item.quantity + 1)}>+</Button><Button size="sm" variant="ghost" onClick={() => removeProductFromCart(item.id)}>Remove</Button></div>
+          <div className="flex items-center gap-1"><Button size="sm" variant="secondary" aria-label={`Decrease ${item.title} quantity`} onClick={() => item.quantity === 1 ? removeProductFromCart(item.id) : setProductQuantity(item.id, item.quantity - 1)}>−</Button><span className="min-w-7 text-center text-sm tabular-nums">{item.quantity}</span><Button size="sm" variant="secondary" aria-label={`Increase ${item.title} quantity`} disabled={totalQuantity >= 10} onClick={() => setProductQuantity(item.id, item.quantity + 1)}>+</Button><Button size="sm" variant="ghost" onClick={() => removeProductFromCart(item.id)}>Remove</Button></div>
           <p className="w-full text-right text-sm font-semibold text-ink sm:w-auto">{formatKES(item.priceKes * item.quantity)}</p>
         </li>)}</ul>
-        <div className="mt-4 flex items-center justify-between border-t border-line pt-4"><span className="text-sm text-mut">Device total · delivery excluded</span><strong className="text-lg text-ink">{formatKES(total)}</strong></div>
+        <div className="mt-4 flex items-center justify-between border-t border-line pt-4"><span className="text-sm text-mut">Device total · {totalQuantity}/10 units · delivery excluded</span><strong className="text-lg text-ink">{formatKES(total)}</strong></div>
         <form onSubmit={submitCheckout} className="mt-5 grid gap-3 sm:grid-cols-2">
           <Field label="Your name">{({ id }) => <Input id={id} autoComplete="name" value={contact.name} onChange={(event) => setContact((v) => ({ ...v, name: event.target.value }))} required maxLength={120} />}</Field>
           <Field label="Email address">{({ id }) => <Input id={id} type="email" autoComplete="email" value={contact.email} onChange={(event) => setContact((v) => ({ ...v, email: event.target.value }))} required maxLength={254} />}</Field>
