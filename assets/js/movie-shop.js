@@ -33,7 +33,7 @@
       '<p class="movie-shop-meta">' + esc(genres || "Movie") + (p.runtime_minutes ? " · " + esc(p.runtime_minutes) + " min" : "") + '</p>' +
       '<p class="movie-shop-synopsis">' + esc(p.synopsis || "Available from Venus Movie Shop.") + '</p>' +
       '<div class="movie-shop-price-row"><span class="movie-shop-price">' + money(p.price_kes) + '</span>' +
-      '<button class="movie-shop-button" type="button" data-buy-movie="' + esc(p.id) + '">Buy with M-Pesa</button></div>' +
+      '<button class="movie-shop-button" type="button" data-buy-movie="' + esc(p.id) + '">Buy with M-Pesa</button><button class="movie-shop-button movie-shop-button-secondary" type="button" data-request-movie="' + esc(p.id) + '">Request a movie</button></div>' +
       (p.trailer_url ? '<a class="movie-shop-trailer" href="' + esc(p.trailer_url) + '" target="_blank" rel="noopener noreferrer">Watch trailer</a>' : '') +
       '</div></article>';
   }
@@ -129,6 +129,26 @@
       submitButton.disabled = false;
     }
   }
+  async function requestMovie(product) {
+    const { data: auth, error: authError } = await client.auth.getUser();
+    if (authError || !auth?.user || auth.user.is_anonymous) {
+      window.location.assign("/login?next=" + encodeURIComponent("/movie-shop"));
+      return;
+    }
+    const title = window.prompt("Movie title", product?.title || "");
+    if (title === null || !title.trim()) return;
+    const details = window.prompt("Add any details that will help Venus source this movie (optional).", "");
+    if (details === null) return;
+    const profile = auth.user.user_metadata || {};
+    const name = [profile.first_name, profile.last_name].filter(Boolean).join(" ") || profile.full_name || auth.user.email || "Venus customer";
+    const { error } = await client.from("movie_shop_enquiries").insert({
+      product_id: product?.id || null, product_title: title.trim(), product_type: product?.product_type || "movie",
+      user_id: auth.user.id, customer_name: String(name).slice(0, 160), customer_email: auth.user.email || "",
+      message: details.trim(), status: "new",
+    });
+    if (error) { noticeText(error.message || "Your movie request could not be sent.", "error"); return; }
+    noticeText("Your movie request has been sent to Venus. We will follow up through your account email.", "success");
+  }
   function renderCatalog() {
     catalog.innerHTML = products.map((product, index) => render(product, index)).join("") + (products.length < total
       ? '<div class="movie-shop-load-more"><button class="movie-shop-button movie-shop-button-secondary" type="button" data-load-more>Load more titles</button></div>' : "");
@@ -175,10 +195,12 @@
   }
   catalog.addEventListener("click", event => {
     if (event.target.closest("[data-load-more]")) { void loadMore(); return; }
+    const requestButton = event.target.closest("[data-request-movie]");
+    if (requestButton) { void requestMovie(products.find(p => p.id === requestButton.dataset.requestMovie)); return; }
     const button = event.target.closest("[data-buy-movie]");
     if (!button) return;
     const product = products.find(p => p.id === button.dataset.buyMovie);
-    if (product) openBuy(product);
+    if (product) { client.auth.getUser().then(({ data }) => { if (!data?.user || data.user.is_anonymous) window.location.assign("/login?next=" + encodeURIComponent("/movie-shop")); else openBuy(product); }); }
   });
   void loadCatalog();
 })();

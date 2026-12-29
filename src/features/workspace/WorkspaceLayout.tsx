@@ -72,6 +72,7 @@ function navFor(audience: Audience, options: { unread: number; teamWork: boolean
         items: [
           { to: "/workspace/orders", label: "My orders", icon: <IconLayers size={ICON} /> },
           { to: "/workspace/requests", label: "Service requests", icon: <IconList size={ICON} /> },
+          { to: "/workspace/job-submit", label: "Post a job", icon: <IconBriefcase size={ICON} /> },
           { to: "/workspace/quotations", label: "Quotations", icon: <IconFile size={ICON} /> },
           { to: "/workspace/payments", label: "Payments", icon: <IconCard size={ICON} /> },
           { to: "/workspace/receipts", label: "Receipts", icon: <IconReceipt size={ICON} />, matchPrefix: "/workspace/receipt" },

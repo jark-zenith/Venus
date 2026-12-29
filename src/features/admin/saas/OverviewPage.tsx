@@ -83,6 +83,7 @@ export default function OverviewPage() {
         <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <WorkspaceLink to="/admin/analytics" title="Business analytics" text="Revenue, request pipeline, reports and the user directory." available={can("analytics.view") || can("finance.view") || can("operations.manage") || can("users.view")} />
           <WorkspaceLink to="/admin/saas/clients" title="Client work and commerce" text="Service requests, orders, milestones, refunds and the catalogue." available={can("operations.manage") || can("finance.view") || can("catalogue.manage")} />
+          <WorkspaceLink to="/admin/saas/movie-requests" title="Movie requests" text="Review signed-in customer requests for titles outside the current catalogue." available={can("operations.manage")} />
           <WorkspaceLink to="/admin/saas/meetings" title="Virtual meetings" text="Host Meeting rooms, live attendees, payments, and ending or moderating meetings." available={can("meetings.manage")} />
           <WorkspaceLink to="/admin/pm" title="Project management" text="Projects, tasks, team assignments, calendar and reports." available={can("projects.manage")} />
         </CardContent>
