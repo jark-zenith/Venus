@@ -1,5 +1,27 @@
 import { paystackTestSecret, serviceClient, validPaystackWebhook, verifyPaystack } from "../_shared/quote-payments.ts";
 
+
+async function cacheUsdKesRate(admin: ReturnType<typeof serviceClient>, paidAt: string) {
+  try {
+    const transactionDate = new Date(paidAt).toISOString().slice(0, 10);
+    const response = await fetch(`https://api.frankfurter.dev/v2/rates?base=USD&quotes=KES&date=${transactionDate}`);
+    if (!response.ok) throw new Error(`FX provider returned ${response.status}`);
+    const payload = await response.json();
+    const row = Array.isArray(payload) ? payload[0] : payload;
+    const rate = Number(row?.rate);
+    const fxDate = String(row?.date ?? transactionDate).slice(0, 10);
+    if (!Number.isFinite(rate) || rate <= 0) throw new Error('FX provider returned an invalid USD/KES rate');
+    const { error } = await admin.from('admin_finance_fx_rates').upsert({
+      fx_date: fxDate, usd_kes_rate: rate, provider: 'frankfurter', fetched_at: new Date().toISOString(),
+    }, { onConflict: 'fx_date' });
+    if (error) throw error;
+    return { rate, date: fxDate };
+  } catch (error) {
+    console.error('Could not cache transaction-date USD/KES rate', error);
+    return null;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const rawBody = new Uint8Array(await req.arrayBuffer());
@@ -76,11 +98,13 @@ Deno.serve(async (req) => {
           : new Response("Late payment flagged for manual review", { status: 200 });
       }
 
+      const paidAt = new Date().toISOString();
+      if (intent.currency === "KES") await cacheUsdKesRate(admin, paidAt);
       const { error } = await admin.from("host_meeting_payment_intents").update({
         status: "paid",
         gateway_transaction_id: String(verified.data.id),
         gateway_response: String(verified.data.gateway_response ?? "").slice(0, 180),
-        verified_at: new Date().toISOString(),
+        verified_at: paidAt,
       }).eq("id", intent.id).in("status", ["pending", "failed"]);
       return error
         ? new Response("Temporary processing failure", { status: 500 })
@@ -137,6 +161,7 @@ Deno.serve(async (req) => {
       }
 
       const paidAt = verified.paidAt ?? new Date().toISOString();
+      await cacheUsdKesRate(admin, paidAt);
       const { error: attemptError } = await admin.from("movie_shop_payment_attempts").update({
         status: "paid", paid_at: paidAt, transaction_id: verified.transactionId,
         channel: verified.channel, receipt_number: verified.receiptNumber,
@@ -220,6 +245,7 @@ Deno.serve(async (req) => {
     }
 
     const paidAt = verified.paidAt ?? new Date().toISOString();
+    await cacheUsdKesRate(admin, paidAt);
     if (attempt.status !== "paid") {
       const { error: attemptError } = await admin.from("service_quote_payment_attempts").update({
         status: "paid",

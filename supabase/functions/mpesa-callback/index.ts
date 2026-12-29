@@ -4,6 +4,28 @@ import { timingSafeEqual } from "../_shared/mpesa.ts";
 
 const ack = () => new Response(JSON.stringify({ ResultCode: 0, ResultDesc: "Accepted" }), { headers: { "Content-Type": "application/json" } });
 
+
+async function cacheUsdKesRate(admin: ReturnType<typeof createClient>, paidAt: string) {
+  try {
+    const transactionDate = new Date(paidAt).toISOString().slice(0, 10);
+    const response = await fetch(`https://api.frankfurter.dev/v2/rates?base=USD&quotes=KES&date=${transactionDate}`);
+    if (!response.ok) throw new Error(`FX provider returned ${response.status}`);
+    const payload = await response.json();
+    const row = Array.isArray(payload) ? payload[0] : payload;
+    const rate = Number(row?.rate);
+    const fxDate = String(row?.date ?? transactionDate).slice(0, 10);
+    if (!Number.isFinite(rate) || rate <= 0) throw new Error('FX provider returned an invalid USD/KES rate');
+    const { error } = await admin.from('admin_finance_fx_rates').upsert({
+      fx_date: fxDate, usd_kes_rate: rate, provider: 'frankfurter', fetched_at: new Date().toISOString(),
+    }, { onConflict: 'fx_date' });
+    if (error) throw error;
+    return { rate, date: fxDate };
+  } catch (error) {
+    console.error('Could not cache transaction-date USD/KES rate', error);
+    return null;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const token = new URL(req.url).searchParams.get("token") ?? "";
@@ -18,6 +40,7 @@ Deno.serve(async (req) => {
 
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   await admin.from("mpesa_callbacks").insert({ checkout_request_id: cb.CheckoutRequestID, payload: body });
+  if (cb.ResultCode === 0) await cacheUsdKesRate(admin, new Date().toISOString());
 
   const { data: pay } = await admin.from("payments").select("id,contract_id,amount_kes,status")
     .eq("checkout_request_id", cb.CheckoutRequestID).maybeSingle();
