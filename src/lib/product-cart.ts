@@ -54,13 +54,15 @@ function subscribe(listener: () => void) {
 }
 export function useProductCart(): ProductCartSnapshot { return useSyncExternalStore(subscribe, getSnapshot, () => EMPTY); }
 export function addProductToCart(product: ProductCartProduct) {
-  if (!validProduct(product) || product.priceKes === null || product.priceKes < 1) return false;
+  if (!validProduct(product)) return false;
+  const priceKes = product.priceKes;
+  if (typeof priceKes !== "number" || !Number.isSafeInteger(priceKes) || priceKes < 1) return false;
   const current = getSnapshot();
   const found = current.purchaseItems.find((item) => item.id === product.id);
   if (!found && current.purchaseItems.length >= 10) return false;
   const purchaseItems = found
     ? current.purchaseItems.map((item) => item.id === product.id ? { ...item, quantity: Math.min(10, item.quantity + 1) } : item)
-    : [...current.purchaseItems, { ...product, quantity: 1 }];
+    : [...current.purchaseItems, { ...product, priceKes, quantity: 1 }];
   write({ ...current, purchaseItems });
   return true;
 }
