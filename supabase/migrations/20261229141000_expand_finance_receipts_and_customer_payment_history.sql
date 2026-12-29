@@ -181,7 +181,7 @@ BEGIN
       a.amount_kes::bigint, coalesce(a.paid_at, a.created_at),
       (a.status = 'paid' AND a.paid_at IS NOT NULL),
       qr.name::text, qr.email::text,
-      CASE WHEN qr.phone IS NULL THEN NULL ELSE right(regexp_replace(qr.phone, '\\D', '', 'g'), 4) END,
+      CASE WHEN qr.phone IS NULL THEN NULL ELSE right(regexp_replace(qr.phone, '[^0-9]', '', 'g'), 4) END,
       co.order_number::text,
       coalesce((SELECT sum(r.amount_kes) FROM public.payment_refunds r WHERE r.payment_reference = a.reference), 0)::bigint
     FROM public.service_quote_payment_attempts a
@@ -214,7 +214,7 @@ BEGIN
       a.amount_kes::bigint, coalesce(a.paid_at, o.paid_at, a.created_at),
       (a.status = 'paid' AND a.paid_at IS NOT NULL AND o.status = 'paid'),
       o.customer_name::text, o.customer_email::text,
-      CASE WHEN o.customer_phone IS NULL THEN NULL ELSE right(regexp_replace(o.customer_phone, '\\D', '', 'g'), 4) END,
+      CASE WHEN o.customer_phone IS NULL THEN NULL ELSE right(regexp_replace(o.customer_phone, '[^0-9]', '', 'g'), 4) END,
       o.id::text, 0::bigint
     FROM public.shop_payment_attempts a
     JOIN public.shop_orders o ON o.id = a.order_id

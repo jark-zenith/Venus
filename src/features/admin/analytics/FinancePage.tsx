@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
-  Alert, Badge, Button, Card, CardContent, Dialog, EmptyState, ErrorState, Field, IconCard,
+  Badge, Button, Card, CardContent, Dialog, EmptyState, ErrorState, Field, IconCard,
   IconRefresh, Input, LoadingBlock, PageHeader, Segmented, Table, TBody, TD, TH, THead, TR, useToast,
 } from "@/components/ui";
 import {
@@ -146,7 +146,7 @@ function FinanceWorkspace() {
       <Segmented label="Reporting period" value={range} options={RANGE_OPTIONS.map((item) => ({ ...item }))} onChange={(value) => setRange(value as FinanceRange)} />
       {error ? <ErrorState error={error} onRetry={() => void load()} /> : null}
       {loading && !report ? <LoadingBlock label="Loading the Venus finance ledger" rows={4} /> : null}
-      {report ? (
+      {report && summary ? (
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {moneyCards.map((item) => (
@@ -240,6 +240,6 @@ function FinanceWorkspace() {
   );
 }
 
-function Detail({ label, children }: { label: string; children: React.ReactNode }) {
+function Detail({ label, children }: { label: string; children: ReactNode }) {
   return <div className="grid gap-0.5 border-b border-line pb-2"><dt className="text-xs text-mut">{label}</dt><dd className="break-all text-ink">{children}</dd></div>;
 }
