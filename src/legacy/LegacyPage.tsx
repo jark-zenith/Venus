@@ -165,6 +165,24 @@ function loadLegacyScript(specification: LegacyScript): Promise<void> {
   });
 }
 
+async function loadLegacyScripts(specifications: LegacyScript[]): Promise<void> {
+  let index = 0;
+  while (index < specifications.length) {
+    if (!specifications[index].src) {
+      await loadLegacyScript(specifications[index]);
+      index += 1;
+      continue;
+    }
+
+    const batch: Promise<void>[] = [];
+    while (index < specifications.length && specifications[index].src) {
+      batch.push(loadLegacyScript(specifications[index]));
+      index += 1;
+    }
+    await Promise.all(batch);
+  }
+}
+
 export default function LegacyPage() {
   const publicShell = usesPublicShell();
   const source = legacyPages[resolvePageKey()];
@@ -227,9 +245,7 @@ export default function LegacyPage() {
     if (!window.__VENUS_LEGACY_SCRIPTS_LOADED__) {
       window.__VENUS_LEGACY_SCRIPTS_LOADED__ = true;
       void (async () => {
-        for (const script of page.scripts) {
-          await loadLegacyScript(script);
-        }
+        await loadLegacyScripts(page.scripts);
         loadChatWidget();
       })();
     } else {
