@@ -112,7 +112,7 @@ export function ShowcaseHero({ services, products, featuredMovie }: {
             </div><span className="text-xs text-mut">{active.kind === "product" ? "Delivery quoted separately" : active.kind === "service" ? "Scope confirmed before work begins" : "Discover more with Venus"}</span></div>
             <div className="mt-5"><ButtonLink to={active.href} size="lg">{active.cta} <IconArrowRight size={17} /></ButtonLink></div>
           </div> : null}
-          <div className="mt-7 flex flex-wrap gap-3"><ButtonLink to="/services" size="lg" variant="secondary">Explore all services</ButtonLink><ButtonLink to="/shop#electronics" size="lg" variant="secondary">Shop technology</ButtonLink></div>
+          <div className="mt-7 flex flex-wrap gap-3"><ButtonLink to="/workspace/job-submit" size="lg">Post a job <IconArrowRight size={17} /></ButtonLink><ButtonLink to="/services" size="lg" variant="secondary">Explore all services</ButtonLink><ButtonLink to="/shop#electronics" size="lg" variant="secondary">Shop technology</ButtonLink></div>
           <p className="mt-5 text-xs text-mut">One featured poster at a time · Updated from the live Venus catalogues.</p>
         </div>
       </Container>
