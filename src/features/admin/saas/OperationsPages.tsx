@@ -6,14 +6,15 @@ import { getUserDirectory, type DirectoryUser } from "@/lib/admin-api";
 import { RequireOwner, RequirePermission } from "../shared/access";
 
 type Row = Record<string, unknown>;
-type ModuleKey = "contracts" | "jobs" | "freelancers" | "clients" | "movie-shop" | "messages" | "verifications" | "careers" | "notifications" | "profile";
+type ModuleKey = "contracts" | "jobs" | "freelancers" | "clients" | "movie-shop" | "movie-requests" | "messages" | "verifications" | "careers" | "notifications" | "profile";
 
 const MODULES: Record<ModuleKey, { title: string; description: string; table?: string; orderBy?: string; fields: string[] }> = {
   contracts: { title: "Marketplace contracts", description: "Review client and freelancer agreements, amounts and current contract states.", table: "contracts", orderBy: "created_at", fields: ["id", "job_id", "client_id", "freelancer_id", "amount_kes", "status", "created_at"] },
-  jobs: { title: "Marketplace jobs", description: "Review job listings, budgets and publication status.", table: "jobs", orderBy: "created_at", fields: ["title", "category", "budget_kes", "status", "client_id", "created_at"] },
+  jobs: { title: "Marketplace jobs", description: "Review job listings, budgets and publication status.", table: "jobs", orderBy: "created_at", fields: ["title", "category", "description", "required_skills", "budget_kes", "deadline", "status", "client_id", "created_at"] },
   freelancers: { title: "Freelancers", description: "Search freelancer accounts and review their professional profiles and verification state.", fields: ["user_id", "first_name", "last_name", "email", "account_type", "verification_status", "is_suspended", "headline", "skills", "location", "created_at"] },
   clients: { title: "Clients", description: "Search client accounts and inspect their account records.", fields: ["user_id", "first_name", "last_name", "email", "account_type", "is_suspended", "company_name", "created_at"] },
   "movie-shop": { title: "Movie Shop catalogue", description: "Review all published titles, release details, posters, KES prices and the confirmed-rights status. Customer enquiries are available; online checkout remains closed until live payment and secure delivery are configured.", table: "movie_shop_products", orderBy: "created_at", fields: ["title", "product_type", "release_year", "price_kes", "synopsis", "genres", "poster_path", "trailer_url", "rights_confirmed", "is_test_only", "is_published", "created_at"] },
+  "movie-requests": { title: "Movie requests", description: "Customer movie requests submitted from signed-in Venus accounts. Review the requested title and details, then follow up with the customer.", table: "movie_shop_enquiries", orderBy: "created_at", fields: ["product_title", "customer_name", "customer_email", "customer_phone", "message", "status", "admin_notes", "created_at"] },
   messages: { title: "Visitor and customer messages", description: "Review incoming support messages and customer enquiries.", table: "visitor_messages", orderBy: "created_at", fields: ["name", "email", "subject", "message", "status", "created_at"] },
   verifications: { title: "Freelancer identity checks", description: "Review submitted freelancer verification records. Private identity-document storage paths are not displayed.", table: "freelancer_applications", orderBy: "submitted_at", fields: ["user_id", "phone", "county", "experience_summary", "portfolio_url", "submitted_at", "updated_at"] },
   careers: { title: "Career applications", description: "Review Venus career applications and interview requests.", table: "career_applications", orderBy: "submitted_at", fields: ["id", "role_title", "role_slug", "application_type", "applicant_email", "application_status", "meeting_status", "preferred_meeting_at", "confirmed_meeting_at", "meeting_link", "founder_note", "submitted_at"] },
@@ -27,6 +28,7 @@ const PATHS: Record<string, ModuleKey> = {
   "/admin/saas/freelancers": "freelancers",
   "/admin/saas/clients": "clients",
   "/admin/saas/movie-shop": "movie-shop",
+  "/admin/saas/movie-requests": "movie-requests",
   "/admin/saas/messages": "messages",
   "/admin/saas/verifications": "verifications",
   "/admin/saas/careers": "careers",
@@ -233,7 +235,7 @@ export default function OperationsPage() {
     </section>
   );
 
-  if (moduleKey === "movie-shop" || moduleKey === "profile") return <RequireOwner>{content}</RequireOwner>;
+  if (moduleKey === "movie-shop" || moduleKey === "movie-requests" || moduleKey === "profile") return <RequireOwner>{content}</RequireOwner>;
   const permission = moduleKey === "freelancers" || moduleKey === "clients" ? ["users.view", "operations.manage"] as const : ["operations.manage"] as const;
   return <RequirePermission anyOf={[...permission]}>{content}</RequirePermission>;
 }

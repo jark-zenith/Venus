@@ -69,7 +69,8 @@ describe("Venus Shop catalogue and manual enquiries", () => {
     assert.ok(findPolicy("shop_product_enquiries", "INSERT")?.roles.includes("authenticated"));
     assert.ok(findPolicy("shop_product_enquiries", "SELECT")?.roles.includes("authenticated"));
     assert.ok(findPolicy("shop_product_enquiries", "UPDATE")?.roles.includes("authenticated"));
-    assert.ok(findPolicy("movie_shop_enquiries", "INSERT")?.roles.includes("anon"));
+    assert.equal(findPolicy("movie_shop_enquiries", "INSERT")?.roles.includes("anon"), false);
+    assert.ok(findPolicy("movie_shop_enquiries", "INSERT")?.roles.includes("authenticated"));
     assert.ok(findPolicy("movie_shop_enquiries", "SELECT")?.roles.includes("authenticated"));
     assert.ok(findPolicy("movie_shop_enquiries", "UPDATE")?.roles.includes("authenticated"));
     assert.equal(findPolicy("shop_product_enquiries", "DELETE"), undefined);
