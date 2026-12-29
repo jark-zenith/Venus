@@ -6,8 +6,8 @@ Venus uses Daraja **Lipa Na M-PESA Online (STK Push)** with the approved Buy Goo
 
 - `MPESA_ENV=production`
 - `MPESA_TRANSACTION_TYPE=CustomerBuyGoodsOnline`
-- `MPESA_SHORTCODE`: the approved Buy Goods Till number
-- `MPESA_PARTYB`: the same approved Till number
+- `MPESA_SHORTCODE`: the organization shortcode / HO or store number used for Go Live (Venus: `1318814`)
+- `MPESA_PARTYB`: the approved Buy Goods Till number receiving customer funds (Venus: `1788861`)
 - `MPESA_CONSUMER_KEY` and `MPESA_CONSUMER_SECRET`
 - `MPESA_PASSKEY`
 - `MPESA_CALLBACK_URL`: `https://xfaiafiftivdekhuqwnz.supabase.co/functions/v1/mpesa-callback`
