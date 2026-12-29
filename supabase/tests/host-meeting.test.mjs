@@ -159,7 +159,7 @@ describe("Host Meeting Supabase schema and access controls", () => {
 
   it("allows only the designated admin account to create a zero-cost meeting without a payment intent", async () => {
     const sql = `select public.create_host_meeting(
-      null::uuid, $1::uuid, 'adm-free-room-01', 'Admin test room', 'executive-boardroom',
+      null::uuid, $1::uuid, 'adm-free-abc', 'Admin test room', 'executive-boardroom',
       decode('00','hex'), decode('01','hex'), decode('02','hex'), decode('03','hex'),
       8, 'golden', 'venus', '', true, 'individual', false, 'none', null::numeric
     ) as meeting`;
@@ -177,7 +177,7 @@ describe("Host Meeting Supabase schema and access controls", () => {
 
   it("rejects free meeting creation for a non-admin account", async () => {
     const sql = `select public.create_host_meeting(
-      null::uuid, $1::uuid, 'not-free-room-01', 'Unauthorized free room', 'executive-boardroom',
+      null::uuid, $1::uuid, 'nop-free-abc', 'Unauthorized free room', 'executive-boardroom',
       decode('00','hex'), decode('01','hex'), decode('02','hex'), decode('03','hex'),
       8, 'golden', 'venus', '', true, 'individual', false, 'none', null::numeric
     ) as meeting`;
