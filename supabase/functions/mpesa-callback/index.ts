@@ -1,11 +1,12 @@
 // Receives Safaricom's result. Protected by a secret token in the URL, idempotent, and checks the amount.
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import type { SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { timingSafeEqual } from "../_shared/mpesa.ts";
 
 const ack = () => new Response(JSON.stringify({ ResultCode: 0, ResultDesc: "Accepted" }), { headers: { "Content-Type": "application/json" } });
 
 
-async function cacheUsdKesRate(admin: ReturnType<typeof createClient>, paidAt: string) {
+async function cacheUsdKesRate(admin: SupabaseClient, paidAt: string) {
   try {
     const transactionDate = new Date(paidAt).toISOString().slice(0, 10);
     const response = await fetch(`https://api.frankfurter.dev/v2/rates?base=USD&quotes=KES&date=${transactionDate}`);

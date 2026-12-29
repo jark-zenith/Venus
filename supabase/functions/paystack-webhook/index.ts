@@ -1,7 +1,8 @@
 import { paystackTestSecret, serviceClient, validPaystackWebhook, verifyPaystack } from "../_shared/quote-payments.ts";
+import type { SupabaseClient } from "jsr:@supabase/supabase-js@2";
 
 
-async function cacheUsdKesRate(admin: ReturnType<typeof serviceClient>, paidAt: string) {
+async function cacheUsdKesRate(admin: SupabaseClient, paidAt: string) {
   try {
     const transactionDate = new Date(paidAt).toISOString().slice(0, 10);
     const response = await fetch(`https://api.frankfurter.dev/v2/rates?base=USD&quotes=KES&date=${transactionDate}`);
