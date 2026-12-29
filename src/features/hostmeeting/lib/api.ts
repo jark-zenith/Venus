@@ -17,7 +17,7 @@ export interface CreateMeetingInput {
   lobby: boolean; entry: "individual" | "together"; inPerson: boolean;
   billing?: { plan: "prepaid" | "metered" | "none"; minutes?: number; hours?: number; intentId?: string };
 }
-export interface ServerConfig { freeHostAccess?: boolean; publicUrl: string; iceServers: RTCIceServer[]; turnConfigured: boolean; maxUploadMb: number; payments: PaymentsConfig; }
+export interface ServerConfig { publicUrl: string; iceServers: RTCIceServer[]; turnConfigured: boolean; maxUploadMb: number; payments: PaymentsConfig; }
 export interface MeetingParticipant {
   id: string; name: string; role: "host" | "guest"; avatar: Record<string, unknown>; state: "waiting" | "admitted" | "left" | "removed";
 }

@@ -275,8 +275,8 @@ Deno.serve(async (req) => {
       const iceServers: Array<{ urls: string[]; username?: string; credential?: string }> = [{ urls: ["stun:stun.l.google.com:19302"] }];
       if (turnConfigured) iceServers.push({ urls: turnUrls, username: turnUsername, credential: turnCredential });
       const freeHostAccess = await hasAdminFreeHostAccess(userId, authData.user.email);
-      return response({ publicUrl: APP_URL, iceServers, turnConfigured, maxUploadMb: 50, freeHostAccess,
-        payments: { mode: await providerIsEnabled("mpesa") && mpesaProductionReady() ? "mpesa" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS, providers: { mpesa: await providerIsEnabled("mpesa") && mpesaProductionReady() }, providerIssues: { mpesa: mpesaReadinessIssues() } } });
+      return response({ publicUrl: APP_URL, iceServers, turnConfigured, maxUploadMb: 50,
+        payments: { freeHostAccess, mode: await providerIsEnabled("mpesa") && mpesaProductionReady() ? "mpesa" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS, providers: { mpesa: await providerIsEnabled("mpesa") && mpesaProductionReady() }, providerIssues: { mpesa: mpesaReadinessIssues() } } });
     }
 
     if (action === "get") {
