@@ -52,6 +52,7 @@ export class MpesaError extends Error {
 /** Human-readable readiness checks; never returns secret values. */
 export function mpesaConfigurationIssues(): string[] {
   const shortcode = Deno.env.get("MPESA_SHORTCODE") ?? "";
+  const partyB = Deno.env.get("MPESA_PARTYB") ?? "";
   const callbackUrl = Deno.env.get("MPESA_CALLBACK_URL") ?? "";
   let callbackIsHttps = false;
   try { callbackIsHttps = new URL(callbackUrl).protocol === "https:"; } catch { /* reported below */ }
@@ -61,7 +62,7 @@ export function mpesaConfigurationIssues(): string[] {
     ["MPESA_CONSUMER_KEY is missing", Boolean(Deno.env.get("MPESA_CONSUMER_KEY"))],
     ["MPESA_CONSUMER_SECRET is missing", Boolean(Deno.env.get("MPESA_CONSUMER_SECRET"))],
     ["MPESA_SHORTCODE is missing", Boolean(shortcode)],
-    ["MPESA_PARTYB must match MPESA_SHORTCODE", Boolean(shortcode && Deno.env.get("MPESA_PARTYB") === shortcode)],
+    ["MPESA_PARTYB (approved Buy Goods Till number) is missing", Boolean(partyB)],
     ["MPESA_PASSKEY is missing", Boolean(Deno.env.get("MPESA_PASSKEY"))],
     ["MPESA_CALLBACK_URL must be a valid HTTPS URL", callbackIsHttps],
     ["MPESA_CALLBACK_TOKEN is missing", Boolean(Deno.env.get("MPESA_CALLBACK_TOKEN"))],
