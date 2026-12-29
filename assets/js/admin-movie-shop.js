@@ -6,6 +6,32 @@
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   })[character]);
   const money = (value) => "KES " + Math.round(Number(value) || 0).toLocaleString("en-KE");
+
+  async function optimizePoster(file) {
+    if (typeof window.createImageBitmap !== "function") return file;
+    let bitmap;
+    try {
+      bitmap = await window.createImageBitmap(file);
+      const scale = Math.min(1, 420 / bitmap.width, 630 / bitmap.height);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) return file;
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.78));
+      if (!blob || blob.type !== "image/webp" || blob.size >= file.size) return file;
+      return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".webp", {
+        type: "image/webp", lastModified: Date.now()
+      });
+    } catch {
+      return file;
+    } finally {
+      bitmap?.close?.();
+    }
+  }
   const human = (value) => String(value || "").replaceAll("-", " ").replaceAll("_", " ");
   const previousRenderer = window.VENUS_ADMIN_RENDER;
   const navPosition = NAV.findIndex((item) => item[0] === "quotes");
@@ -166,11 +192,12 @@
           if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
             throw new Error("Poster must be JPEG, PNG or WebP and no larger than 5 MB.");
           }
-          const extension = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp";
-          const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-80);
+          const optimizedFile = await optimizePoster(file);
+          const extension = optimizedFile.type === "image/webp" ? "webp" : optimizedFile.type === "image/png" ? "png" : "jpg";
+          const safeName = optimizedFile.name.replace(/[^a-zA-Z0-9._-]/g, "-").slice(-80);
           posterPath = value("slug") + "/" + Date.now() + "-" + safeName.replace(/\.[^.]+$/, "") + "." + extension;
-          const { error: uploadError } = await client.storage.from("movie-posters").upload(posterPath, file, {
-            contentType: file.type, cacheControl: "3600", upsert: false
+          const { error: uploadError } = await client.storage.from("movie-posters").upload(posterPath, optimizedFile, {
+            contentType: optimizedFile.type, cacheControl: "31536000", upsert: false
           });
           if (uploadError) throw uploadError;
         }
