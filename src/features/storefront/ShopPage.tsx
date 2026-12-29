@@ -122,7 +122,7 @@ export default function ShopPage() {
           <Eyebrow>Shop</Eyebrow>
           <h1 className="mt-3 max-w-3xl text-3xl font-bold tracking-tight text-ink sm:text-[40px] sm:leading-[1.1]">Shop Venus</h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-mut sm:text-[17px]">
-            Request digital services, browse electronics and send an enquiry about Movie Shop titles. All requests go to the Venus team for direct follow-up.
+            Request digital services, browse electronics and buy Movie Shop titles with M-Pesa. Service and product quotation requests are tracked in your cart.
           </p>
         </Container>
       </section>

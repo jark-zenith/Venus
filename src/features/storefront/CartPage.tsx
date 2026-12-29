@@ -185,8 +185,8 @@ export default function CartPage() {
       <CheckoutSteps current={0} className="mb-6" />
       <PageHeader
         eyebrow="Your order"
-        title="Request basket"
-        description="Review your services and requirements. Submitting sends them to Venus for review; nothing is charged until you receive an approved quotation."
+        title="Your cart"
+        description="Review service quotation requests, device purchases and product quotations. Device purchases use one M-Pesa checkout; delivery is quoted separately."
       />
     </div>
   );
@@ -199,7 +199,7 @@ export default function CartPage() {
         {!hasDeviceItems ? <EmptyState
           className="mt-8"
           icon={<IconCart />}
-          title="Your request basket is empty"
+          title="Your cart is empty"
           action={<ButtonLink to="/services">Browse services</ButtonLink>}
         >
           Choose a service and package to start an order. Nothing is charged until you approve a quotation.

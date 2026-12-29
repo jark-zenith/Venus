@@ -13,7 +13,7 @@ Deno.serve(async (req) => {
   if (!/^VENUSS-[A-Za-z0-9-]{20,80}$/.test(reference)) return json(req, { error: "invalid_reference" }, 400);
   const admin = serviceClient();
   const { data: order, error: orderError } = await admin.from("shop_orders")
-    .select("id,user_id,status,amount_kes,product_title,quantity,customer_email,customer_phone,delivery_location,fulfillment_status,created_at,paid_at,delivered_at")
+    .select("id,user_id,status,amount_kes,unit_price_kes,product_title,quantity,customer_email,customer_phone,delivery_location,fulfillment_status,created_at,paid_at,delivered_at")
     .eq("payment_reference", reference).eq("user_id", actor.id).maybeSingle();
   if (orderError) return json(req, { error: "could_not_load_order" }, 500);
   if (!order) return json(req, { error: "order_not_found" }, 404);
@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
   if (itemsError) return json(req, { error: "could_not_load_order_items" }, 500);
   const itemDetails = orderItems?.length ? orderItems : [{
     product_id: null, product_title: order.product_title, quantity: order.quantity,
-    unit_price_kes: order.amount_kes, line_total_kes: order.amount_kes,
+    unit_price_kes: order.unit_price_kes, line_total_kes: order.unit_price_kes * order.quantity,
   }];
   let orderStatus = order.status;
   let paidAt = order.paid_at;
