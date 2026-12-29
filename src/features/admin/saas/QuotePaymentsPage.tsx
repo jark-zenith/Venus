@@ -103,7 +103,12 @@ export default function QuotePaymentsPage() {
       if (data?.status === "pending" || data?.status === "review_required") { toast(data.message || "This payment needs attention.", "error"); await state.reload(); return; }
       if (!data?.checkout_url) throw new Error(data?.error || "The secure payment link could not be created.");
       setLinks((current) => ({ ...current, [installment.id]: { url: data.checkout_url, expiresAt: data.expires_at } }));
-      toast("Secure payment link created.", "success");
+      toast(
+        data.notification_sent
+          ? "Payment link created and sent to the customer's Venus notifications."
+          : "Payment link created, but this customer has no Venus account. Copy and share the link directly.",
+        data.notification_sent ? "success" : "error",
+      );
       await state.reload();
     } catch (cause) {
       setFailure(cause instanceof Error ? cause.message : "The payment link could not be created.");
