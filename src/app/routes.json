@@ -98,6 +98,13 @@
     "description": "Create a Venus client account or apply to join the Venus team."
   },
   {
+    "path": "/account/setup",
+    "area": "auth",
+    "index": false,
+    "title": "Choose your Venus account type",
+    "description": "Choose whether to continue as a client or apply to join the Venus team."
+  },
+  {
     "path": "/workspace",
     "area": "workspace",
     "index": false,
