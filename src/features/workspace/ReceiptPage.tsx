@@ -11,13 +11,15 @@ export default function ReceiptPage() {
   const { params } = useRouter();
   const { user, profile } = useAuth();
   const reference = params.get("ref") ?? "";
-  const valid = REFERENCE_PATTERN.test(reference);
+  const source = params.get("source");
+  const validSources = ["service_quote", "movie_shop", "electronics_shop", "meeting", "contract_payment"];
+  const valid = REFERENCE_PATTERN.test(reference) && (source === null || validSources.includes(source));
 
   const { data, error, loading, reload } = useAsync(async () => {
     if (!valid) return null;
     const [payments, settings] = await Promise.all([getMyPayments(), getWorkspaceSettings().catch(() => null)]);
-    return { payment: payments.find((item) => item.reference === reference) ?? null, settings };
-  }, [reference, valid]);
+    return { payment: payments.find((item) => item.reference === reference && (source === null || item.source === source)) ?? null, settings };
+  }, [reference, source, valid]);
 
   const back = (
     <ButtonLink to="/workspace/receipts" variant="ghost" size="sm" className="no-print -ml-3 w-fit">

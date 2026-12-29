@@ -40,7 +40,13 @@ export interface DailyMetric {
   day: string;
   services_kes: number;
   movie_kes: number;
+  shop_kes: number;
+  meetings_kes: number;
+  contracts_kes: number;
   refunds_kes: number;
+  expenses_kes: number;
+  gross_kes: number;
+  net_kes: number;
   requests: number;
   orders: number;
 }
@@ -49,8 +55,17 @@ export type RequestStatus = "new" | "contacted" | "quoted" | "won" | "lost";
 
 export interface BusinessMetrics {
   range: { from: string; to: string; previous_from: string };
-  revenue: { services_kes: number; movie_kes: number; refunds_kes: number; paid_count: number };
-  previous: { services_kes: number; movie_kes: number; refunds_kes: number; requests: number; orders: number; new_users: number };
+  revenue: {
+    services_kes: number; movie_kes: number; shop_kes: number; meetings_kes: number; contracts_kes: number;
+    refunds_kes: number; expenses_kes: number; gross_revenue_kes: number; net_kes: number;
+    paid_count: number; pending_count: number; failed_count: number; review_count: number; transaction_count: number;
+  };
+  previous: {
+    services_kes: number; movie_kes: number; shop_kes: number; meetings_kes: number; contracts_kes: number;
+    refunds_kes: number; expenses_kes: number; gross_revenue_kes: number; net_kes: number;
+    paid_count: number; pending_count: number; failed_count: number; review_count: number; transaction_count: number;
+    requests: number; orders: number; new_users: number;
+  };
   daily: DailyMetric[];
   requests: {
     total: number;
@@ -95,11 +110,26 @@ export const REPORT_PERMISSIONS: Record<ReportKind, Permission> = {
 };
 
 export async function getReportRows(kind: ReportKind, from: Date, to: Date): Promise<Array<Record<string, unknown>>> {
+  if (kind === "payments") {
+    const rows = (await adminRpc<AdminFinanceReceiptRow[] | null>("admin_finance_receipts", {
+      p_from: from.toISOString(), p_to: to.toISOString(), p_limit: 1000,
+    })) ?? [];
+    return rows.filter((row) => row.transaction_type === "payment").map((row) => ({
+      created_at: row.occurred_at,
+      paid_at: row.is_confirmed ? row.occurred_at : null,
+      reference: row.provider_receipt ?? row.reference,
+      source: row.source,
+      customer_email: row.customer_email,
+      description: row.description,
+      amount_kes: row.amount_kes,
+      status: row.status,
+      channel: row.provider,
+      refunded_kes: row.refunded_kes,
+    }));
+  }
   return (
     (await adminRpc<Array<Record<string, unknown>> | null>("admin_report_rows", {
-      p_kind: kind,
-      p_from: from.toISOString(),
-      p_to: to.toISOString(),
+      p_kind: kind, p_from: from.toISOString(), p_to: to.toISOString(),
     })) ?? []
   );
 }
@@ -109,7 +139,7 @@ export interface PaymentReportRow {
   created_at: string;
   paid_at: string | null;
   reference: string | null;
-  source: "service_quote" | "movie_shop";
+  source: "service_quote" | "movie_shop" | "electronics_shop" | "meeting" | "contract_payment";
   customer_email: string | null;
   description: string;
   amount_kes: number;
@@ -943,4 +973,78 @@ export function controlMeetingAsAdmin(
   options: { participantId?: string; on?: boolean } = {},
 ): Promise<Record<string, unknown>> {
   return meetingAdminAction({ action: "admin-control", meetingId, kind, ...options });
+}
+
+
+// ---------------------------------------------------------------------------
+// Founder finance wallet and receipt ledger
+// ---------------------------------------------------------------------------
+
+export interface AdminFinanceReceiptRow {
+  id: string;
+  source: string;
+  transaction_type: "payment" | "refund" | "expense";
+  description: string;
+  provider: string;
+  reference: string | null;
+  provider_receipt: string | null;
+  status: string;
+  amount_kes: number;
+  occurred_at: string;
+  is_confirmed: boolean;
+  customer_name: string | null;
+  customer_email: string | null;
+  phone_last4: string | null;
+  order_reference: string | null;
+  refunded_kes: number;
+}
+
+export interface AdminFinanceSummary {
+  gross_revenue_kes: number;
+  services_kes: number;
+  movie_kes: number;
+  shop_kes: number;
+  meetings_kes: number;
+  contracts_kes: number;
+  refunds_kes: number;
+  expenses_kes: number;
+  net_kes: number;
+  paid_count: number;
+  pending_count: number;
+  failed_count: number;
+  review_count: number;
+  transaction_count: number;
+}
+
+export interface AdminFinanceReport {
+  range: { from: string; to: string; bucket?: string };
+  summary: AdminFinanceSummary;
+  daily: Array<Record<string, number | string>>;
+  transactions: AdminFinanceReceiptRow[];
+  generated_at: string;
+}
+
+export function getAdminFinanceReport(from: Date, to: Date, limit = 1000): Promise<AdminFinanceReport> {
+  return adminObjectRpc<AdminFinanceReport>("admin_finance_report", {
+    p_from: from.toISOString(), p_to: to.toISOString(), p_limit: limit,
+  });
+}
+
+export function getAdminFinanceReceipts(from: Date, to: Date, limit = 1000): Promise<AdminFinanceReceiptRow[]> {
+  return adminRpc<AdminFinanceReceiptRow[] | null>("admin_finance_receipts", {
+    p_from: from.toISOString(), p_to: to.toISOString(), p_limit: limit,
+  }).then((rows) => rows ?? []);
+}
+
+export async function createAdminFinanceExpense(input: {
+  amount_kes: number; category: string; description: string; expense_date: string; reference: string | null;
+}): Promise<void> {
+  const client = await getSupabase();
+  const { data: authData, error: authError } = await client.auth.getUser();
+  if (authError) throw toUserError(authError);
+  if (!authData.user) throw new Error("Sign in again before recording an expense.");
+  const { error } = await client.from("admin_finance_expenses").insert({
+    ...input, created_by: authData.user.id,
+  });
+  if (error) throw toUserError(error);
 }

@@ -38,7 +38,7 @@ const REPORTS: ReportDefinition[] = [
   {
     kind: "payments",
     label: "Payments",
-    description: "Every service quotation payment attempt and Movie Shop order started in the period, with its verified status and refunds.",
+    description: "Payment attempts and verified receipts across quotations, Movie Shop, Electronics Shop, host meetings and contracts.",
     columns: [
       { key: "created_at", label: "Started", kind: "timestamp" },
       { key: "paid_at", label: "Paid", kind: "timestamp" },

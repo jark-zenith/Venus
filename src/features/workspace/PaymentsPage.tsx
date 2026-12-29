@@ -136,7 +136,7 @@ export default function PaymentsPage() {
                     </TD>
                     <TD className="whitespace-nowrap text-right">
                       {isReceiptEligible(payment) ? (
-                        <Link to={receiptPath(payment.reference)} className="text-sm font-semibold text-link underline-offset-4 hover:underline">
+                        <Link to={receiptPath(payment.reference, payment.source)} className="text-sm font-semibold text-link underline-offset-4 hover:underline">
                           Receipt
                         </Link>
                       ) : null}

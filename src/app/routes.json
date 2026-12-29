@@ -252,6 +252,13 @@
     "description": "Downloadable business reports."
   },
   {
+    "path": "/admin/analytics/finance",
+    "area": "admin",
+    "index": false,
+    "title": "Wallet and payment receipts | Venus admin",
+    "description": "Verified revenue, refunds, recorded expenses and payment receipts across Venus."
+  },
+  {
     "path": "/admin/analytics/users",
     "area": "admin",
     "index": false,

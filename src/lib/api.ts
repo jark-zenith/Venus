@@ -69,7 +69,7 @@ export interface ServiceRequest {
 }
 
 export interface PaymentRecord {
-  source: "service_quote" | "movie_shop";
+  source: "service_quote" | "movie_shop" | "electronics_shop" | "meeting" | "contract_payment";
   reference: string;
   description: string;
   amount_kes: number;

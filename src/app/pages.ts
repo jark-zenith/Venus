@@ -47,6 +47,7 @@ export const pages: Record<string, LazyExoticComponent<ComponentType>> = {
   "/admin/analytics": lazy(() => import("@/features/admin/analytics/DashboardPage")),
   "/admin/analytics/insights": lazy(() => import("@/features/admin/analytics/InsightsPage")),
   "/admin/analytics/reports": lazy(() => import("@/features/admin/analytics/ReportsPage")),
+  "/admin/analytics/finance": lazy(() => import("@/features/admin/analytics/FinancePage")),
   "/admin/analytics/users": lazy(() => import("@/features/admin/analytics/UsersPage")),
   "/admin/analytics/integrations": lazy(() => import("@/features/admin/analytics/IntegrationsPage")),
 

@@ -51,7 +51,7 @@ export default function ReceiptsPage() {
                 <p className="mt-0.5 break-all font-mono text-xs text-mut">{payment.reference}</p>
               </div>
               <p className="text-lg font-semibold text-ink">{formatKES(payment.amount_kes)}</p>
-              <ButtonLink to={receiptPath(payment.reference)} size="sm" variant="secondary">
+              <ButtonLink to={receiptPath(payment.reference, payment.source)} size="sm" variant="secondary">
                 View receipt
               </ButtonLink>
             </li>
