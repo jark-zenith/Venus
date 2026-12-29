@@ -145,7 +145,7 @@ function FinanceWorkspace() {
       />
       <Segmented label="Reporting period" value={range} options={RANGE_OPTIONS.map((item) => ({ ...item }))} onChange={(value) => setRange(value as FinanceRange)} />
       <Alert tone="info">This is Venus’s internal finance ledger, not a live bank or M-Pesa wallet balance. Only verified payments count as revenue; refunds and expenses are deducted, and expenses are entered manually.</Alert>
-      {error ? <ErrorState error={error} onRetry={() => void load()} /> : null}
+      {error ? <ErrorState error={new Error(error)} onRetry={() => void load()} /> : null}
       {loading && !report ? <LoadingBlock label="Loading the Venus finance ledger" rows={4} /> : null}
       {report && summary ? (
         <>
