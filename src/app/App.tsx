@@ -93,6 +93,9 @@ function RouteView() {
     </ErrorBoundary>
   );
 
+  if (route.path === "/account/setup") {
+    return <RequireAuth>{content}</RequireAuth>;
+  }
   if (route.area === "workspace") {
     return (
       <RequireAuth>

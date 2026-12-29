@@ -75,7 +75,7 @@ export default function ProfilePage() {
           tone="info"
           title="Choose your account type"
           action={
-            <ButtonLink to="/account" size="sm">
+            <ButtonLink to="/account/setup" size="sm">
               Finish account setup
             </ButtonLink>
           }
