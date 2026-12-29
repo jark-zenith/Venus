@@ -1,7 +1,7 @@
 // Public Movie Shop visibility and enquiry-abuse regression tests.
 import { before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { createDatabase, rpc } from "./helpers.mjs";
+import { createDatabase, createUser, rpc } from "./helpers.mjs";
 
 describe("public Movie Shop access and enquiry limits", () => {
   let db;
@@ -9,9 +9,11 @@ describe("public Movie Shop access and enquiry limits", () => {
   let hiddenTestOnlyProductId;
   let publicMovieId;
   let shopProduct;
+  let customerId;
 
   before(async () => {
     db = await createDatabase();
+    customerId = await createUser(db, { email: "movie-customer@example.com", first: "Movie", last: "Customer" });
     testOnlyProductId = (await db.query(
       "insert into public.movie_shop_products (slug, title, price_kes, rights_confirmed, is_test_only, is_published) values ('security-test-only', 'Security Test Only', 300, true, true, true) returning id",
     )).rows[0].id;
@@ -42,9 +44,9 @@ describe("public Movie Shop access and enquiry limits", () => {
   });
 
   it("allows a public enquiry for a published non-test movie listing", async () => {
-    await rpc(db, null,
-      "insert into public.movie_shop_enquiries (product_id, product_title, product_type, customer_name, customer_email, customer_phone, message) values ($1, 'Security Public Movie', 'movie', 'Security Test', 'movie-public@example.test', '+254700000002', 'Public enquiry')",
-      [publicMovieId],
+    await rpc(db, customerId,
+      "insert into public.movie_shop_enquiries (product_id, product_title, product_type, user_id, customer_name, customer_email, customer_phone, message) values ($1, 'Security Public Movie', 'movie', $2, 'Security Test', 'movie-public@example.test', '+254700000002', 'Customer enquiry')",
+      [publicMovieId, customerId],
     );
   });
 
@@ -58,10 +60,10 @@ describe("public Movie Shop access and enquiry limits", () => {
   });
 
   it("rate-limits repeated movie enquiries by email", async () => {
-    const insert = "insert into public.movie_shop_enquiries (product_id, product_title, product_type, customer_name, customer_email, customer_phone, message) values ($1, 'Security Public Movie', 'movie', 'Security Test', 'movie-rate@example.test', '+254700000004', 'Rate limit test')";
-    for (let i = 0; i < 3; i++) await rpc(db, null, insert, [publicMovieId]);
+    const insert = "insert into public.movie_shop_enquiries (product_id, product_title, product_type, user_id, customer_name, customer_email, customer_phone, message) values ($1, 'Security Public Movie', 'movie', $2, 'Security Test', 'movie-rate@example.test', '+254700000004', 'Rate limit test')";
+    for (let i = 0; i < 3; i++) await rpc(db, customerId, insert, [publicMovieId, customerId]);
     await assert.rejects(
-      rpc(db, null, insert, [publicMovieId]),
+      rpc(db, customerId, insert, [publicMovieId, customerId]),
       /Too many movie enquiries/i,
     );
   });
