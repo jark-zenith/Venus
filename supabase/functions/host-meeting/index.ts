@@ -375,7 +375,7 @@ Deno.serve(async (req) => {
       const hostHash = await hashSecret(hostKey);
       const args = {
         p_intent_id: adminFreeMeeting ? null : intentId, p_user_id: userId, p_title: title,
-        p_password_salt: passwordHash.salt, p_password_hash: passwordHash.hash,
+        p_room_id: roomId, p_password_salt: passwordHash.salt, p_password_hash: passwordHash.hash,
         p_host_key_salt: hostHash.salt, p_host_key_hash: hostHash.hash,
         p_capacity: capacity,
         p_atmosphere: ["morning", "golden", "night"].includes(String(body.atmosphere)) ? body.atmosphere : "golden",
