@@ -4,7 +4,8 @@
   const count = document.getElementById("movie-shop-count");
   const notice = document.getElementById("movie-shop-notice");
   if (!catalog) return;
-  let client = null, products = [], selected = null, pendingReference = "", pendingEmail = "", dialog = null;
+  let client = null, products = [], selected = null, pendingReference = "", pendingEmail = "", dialog = null, total = 0;
+  const PAGE_SIZE = 12;
 
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]);
   const money = (v) => "KSh " + Number(v || 0).toLocaleString("en-KE");
@@ -29,9 +30,9 @@
     const posterInfo = poster(p.poster_path);
     return '<article class="movie-shop-card">' +
       (posterInfo?.url ? '<img class="movie-shop-poster" src="' + esc(posterInfo.url) + '" data-original="' + esc(posterInfo.original) + '" alt="' + esc(p.title) + ' poster" loading="lazy" decoding="async" fetchpriority="low" width="420" height="630">' : '<div class="movie-shop-poster-placeholder">🎬</div>') +
-      '<div class="movie-shop-card-body"><div class="movie-shop-badges"><span class="movie-shop-badge">' + esc(p.year || "Movie") + '</span>' +
+      '<div class="movie-shop-card-body"><div class="movie-shop-badges"><span class="movie-shop-badge">' + esc(p.release_year || "Movie") + '</span>' +
       (p.product_type === "season" ? '<span class="movie-shop-badge">Season</span>' : '') + '</div><h3>' + esc(p.title) + '</h3>' +
-      '<p class="movie-shop-meta">' + esc(genres || "Movie") + (p.run_time_minutes ? " · " + esc(p.run_time_minutes) + " min" : "") + '</p>' +
+      '<p class="movie-shop-meta">' + esc(genres || "Movie") + (p.runtime_minutes ? " · " + esc(p.runtime_minutes) + " min" : "") + '</p>' +
       '<p class="movie-shop-synopsis">' + esc(p.synopsis || "Available from Venus Movie Shop.") + '</p>' +
       '<div class="movie-shop-price-row"><span class="movie-shop-price">' + money(p.price_kes) + '</span>' +
       '<button class="movie-shop-button" type="button" data-buy-movie="' + esc(p.id) + '">Buy with M-Pesa</button></div>' +
@@ -130,22 +131,49 @@
       submitButton.disabled = false;
     }
   }
+  function renderCatalog() {
+    catalog.innerHTML = products.map(render).join("") + (products.length < total
+      ? '<div class="movie-shop-load-more"><button class="movie-shop-button movie-shop-button-secondary" type="button" data-load-more>Load more titles</button></div>' : "");
+    catalog.querySelectorAll(".movie-shop-poster[data-original]").forEach((image) => {
+      image.addEventListener("error", () => {
+        const original = image.dataset.original;
+        if (original && image.src !== original) image.src = original;
+        else image.replaceWith(Object.assign(document.createElement("div"), { className: "movie-shop-poster-placeholder", textContent: "🎬" }));
+      }, { once: true });
+    });
+  }
+  async function loadMore() {
+    const button = catalog.querySelector("[data-load-more]");
+    if (!button || button.disabled || products.length >= total) return;
+    button.disabled = true; button.textContent = "Loading…";
+    try {
+      const { data, error } = await client.from("movie_shop_products")
+        .select("id,slug,title,product_type,release_year,age_rating,genres,runtime_minutes,episode_count,synopsis,price_kes,poster_path,trailer_url,is_published,is_test_only,rights_confirmed")
+        .eq("is_published", true).eq("is_test_only", false).eq("rights_confirmed", true)
+        .order("title", { ascending: true }).range(products.length, products.length + PAGE_SIZE - 1);
+      if (error) throw error;
+      products = products.concat(Array.isArray(data) ? data : []);
+      if (count) count.textContent = products.length + (products.length < total ? " of " + total : "") + (total === 1 ? " title" : " titles");
+      renderCatalog();
+    } catch (error) { button.disabled = false; button.textContent = "Try loading more"; noticeText(error?.message || "Could not load more titles.", "error"); }
+  }
   async function loadCatalog() {
     catalog.innerHTML = '<p class="movie-shop-loading">Loading the Movie Shop catalogue…</p>';
     client = getClient();
     if (!client) { loadError("The Movie Shop could not connect to Venus. Check your connection and try again."); return; }
     try {
       const query = client.from("movie_shop_products")
-        .select("id,slug,title,product_type,year,genres,rating,run_time_minutes,synopsis,price_kes,poster_path,trailer_url,is_published,is_test_only,rights_confirmed")
+        .select("id,slug,title,product_type,release_year,age_rating,genres,runtime_minutes,episode_count,synopsis,price_kes,poster_path,trailer_url,is_published,is_test_only,rights_confirmed", { count: "exact" })
         .eq("is_published", true).eq("is_test_only", false).eq("rights_confirmed", true)
-        .order("title", { ascending: true }).limit(30);
+        .order("title", { ascending: true }).range(0, PAGE_SIZE - 1);
       const timeout = new Promise((_, reject) => window.setTimeout(() => reject(new Error("Catalogue request timed out after 12 seconds.")), 12000));
-      const { data, error } = await Promise.race([query, timeout]);
+      const { data, error, count: totalCount } = await Promise.race([query, timeout]);
       if (error) throw error;
       products = Array.isArray(data) ? data : [];
-      if (count) count.textContent = products.length + (products.length === 1 ? " title" : " titles");
+      total = Number(totalCount ?? products.length);
+      if (count) count.textContent = products.length + (total > products.length ? " of " + total : "") + (total === 1 ? " title" : " titles");
       if (!products.length) { catalog.innerHTML = '<p class="movie-shop-empty">No movies are available right now. Please check back shortly.</p>'; return; }
-      catalog.innerHTML = products.map(render).join("");
+      renderCatalog();
       catalog.querySelectorAll(".movie-shop-poster[data-original]").forEach((image) => {
         image.addEventListener("error", () => {
           const original = image.dataset.original;
@@ -153,10 +181,11 @@
           else image.replaceWith(Object.assign(document.createElement("div"), { className: "movie-shop-poster-placeholder", textContent: "🎬" }));
         }, { once: true });
       });
-      showNotice("");
+      noticeText("");
     } catch (e) { loadError(e?.message || "The Movie Shop could not load. Please try again."); }
   }
   catalog.addEventListener("click", event => {
+    if (event.target.closest("[data-load-more]")) { void loadMore(); return; }
     const button = event.target.closest("[data-buy-movie]");
     if (!button) return;
     const product = products.find(p => p.id === button.dataset.buyMovie);

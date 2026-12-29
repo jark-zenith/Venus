@@ -40,6 +40,8 @@ import {
 import { formatNumber, timelineLabels } from "@/lib/format";
 import { CheckoutSteps } from "./CheckoutSteps";
 import { serviceHref, useCatalogue } from "./data";
+import { DeviceCartPanel } from "./DeviceCartPanel";
+import { useProductCart } from "@/lib/product-cart";
 
 function CartLine({
   item,
@@ -138,6 +140,8 @@ function CartLine({
 
 export default function CartPage() {
   const items = useCart();
+  const productCart = useProductCart();
+  const hasDeviceItems = productCart.purchaseItems.length > 0 || productCart.quoteItems.length > 0;
   const { navigate } = useRouter();
   const toast = useToast();
   const { data: catalogue } = useCatalogue();
@@ -191,14 +195,15 @@ export default function CartPage() {
     return (
       <Container className="py-10 sm:py-14">
         {header}
-        <EmptyState
+        <DeviceCartPanel />
+        {!hasDeviceItems ? <EmptyState
           className="mt-8"
           icon={<IconCart />}
           title="Your request basket is empty"
           action={<ButtonLink to="/services">Browse services</ButtonLink>}
         >
           Choose a service and package to start an order. Nothing is charged until you approve a quotation.
-        </EmptyState>
+        </EmptyState> : null}
       </Container>
     );
   }
@@ -208,6 +213,7 @@ export default function CartPage() {
   return (
     <Container className="py-10 sm:py-14">
       {header}
+      <DeviceCartPanel />
 
       {!pricingReady ? (
         <Alert tone="info" title="Checking current service details" className="mt-6">

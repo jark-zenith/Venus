@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Alert, Badge, Button, Card, Dialog, EmptyState, ErrorState, Field, IconArrowRight, IconSearch, Input, Select, Skeleton, Textarea, useToast } from "@/components/ui";
 import { formatKES } from "@/lib/format";
 import { getSupabase } from "@/lib/supabase";
+import { addProductToCart, addProductQuote } from "@/lib/product-cart";
 import { useShopProducts, type ShopProduct } from "./data";
 
 interface EnquiryForm { name: string; email: string; phone: string; location: string; message: string; }
@@ -14,7 +15,7 @@ function conditionLabel(condition: ShopProduct["condition"]) {
   return "Condition confirmed before dispatch";
 }
 
-function ProductCard({ product, onEnquire, onBuy }: { product: ShopProduct; onEnquire: (product: ShopProduct) => void; onBuy: (product: ShopProduct) => void }) {
+function ProductCard({ product, onEnquire, onBuy, onAdd }: { product: ShopProduct; onEnquire: (product: ShopProduct) => void; onBuy: (product: ShopProduct) => void; onAdd: (product: ShopProduct) => void }) {
   const [imageFailed, setImageFailed] = useState(false);
   const showImage = Boolean(product.imageUrl && !imageFailed);
   return (
@@ -32,17 +33,16 @@ function ProductCard({ product, onEnquire, onBuy }: { product: ShopProduct; onEn
         <div className="flex flex-wrap items-center gap-2"><Badge>{product.category}</Badge><span className="text-xs text-mut">{conditionLabel(product.condition)}</span></div>
         <h3 className="mt-3 text-base font-semibold leading-snug text-ink">{product.title}</h3>
         {product.brand || product.model ? <p className="mt-1 text-xs text-mut">{[product.brand, product.model].filter(Boolean).join(" · ")}</p> : null}
-        <p className="mt-3 flex-1 text-sm leading-relaxed text-mut">{product.description}</p>
         {product.specifications.length ? <ul className="mt-3 flex flex-wrap gap-1.5">{product.specifications.slice(0, 3).map((spec) => <li key={spec} className="rounded-full bg-card px-2.5 py-1 text-[11px] text-mut">{spec}</li>)}</ul> : null}
         <div className="mt-5 border-t border-line pt-4">
-          <p className="text-xs text-mut">{product.priceKes === null ? "Pricing" : "Provisional Venus price"}</p>
+          <p className="text-xs text-mut">Price</p>
           <p className="mt-1 text-lg font-semibold text-ink">{product.priceKes === null ? "Request current price" : formatKES(product.priceKes)}</p>
-          <p className="mt-1 text-xs text-mut">Market reference + 5% Venus upkeep. Delivery quoted separately.</p><p className="mt-1 text-xs text-mut">{product.availabilityNote}</p>
+          <p className="mt-1 text-xs text-mut">Delivery quoted separately.</p>
           <Button className="mt-4 w-full" size="sm" disabled={product.priceKes === null || product.condition === "confirm"} onClick={() => onBuy(product)}>
             {product.priceKes === null ? "Buy · price pending" : product.condition === "confirm" ? "Buy · condition confirmation pending" : "Buy with M-Pesa"}
           </Button>
-          {(product.priceKes === null || product.condition === "confirm") ? <p className="mt-2 text-xs text-mut">{product.priceKes === null ? "A market reference is still needed to publish a provisional price." : "The provisional price is ready. Venus must confirm the product condition before M-Pesa checkout can begin."}</p> : null}
-          <Button className="mt-2 w-full" size="sm" variant="secondary" onClick={() => onEnquire(product)}>Request a quotation <IconArrowRight size={16} /></Button>
+          <Button className="mt-2 w-full" size="sm" variant="secondary" disabled={product.priceKes === null || product.condition === "confirm"} onClick={() => onAdd(product)}>Add to cart</Button>
+          <Button className="mt-2 w-full" size="sm" variant="ghost" onClick={() => onEnquire(product)}>Request a quotation <IconArrowRight size={16} /></Button>
         </div>
       </div>
     </Card>
@@ -71,12 +71,19 @@ export function ShopProductCatalogue() {
     const needle = query.trim().toLowerCase();
     return (products ?? []).filter((product) => {
       const matchesCategory = category === "all" || product.category === category;
-      const matchesText = !needle || [product.title, product.brand, product.model, product.description, product.category].filter(Boolean).join(" ").toLowerCase().includes(needle);
+      const matchesText = !needle || [product.title, product.brand, product.model, product.category].filter(Boolean).join(" ").toLowerCase().includes(needle);
       return matchesCategory && matchesText;
     });
   }, [products, category, query]);
 
-  const openEnquiry = (product: ShopProduct) => { setForm(EMPTY_FORM); setFormError(""); setSelected(product); };
+  const openEnquiry = (product: ShopProduct) => {
+    const added = addProductQuote(product);
+    toast(added ? `${product.title} added to your quotation requests.` : "Your quotation list is full.", added ? "success" : "error");
+  };
+  const addToCart = (product: ShopProduct) => {
+    const added = addProductToCart(product);
+    toast(added ? `${product.title} added to your device cart.` : "This product cannot be added to the cart or the cart is full.", added ? "success" : "error");
+  };
   const openBuy = (product: ShopProduct) => {
     setBuyProduct(product); setBuyForm({ name: "", email: "", phone: "", location: "", quantity: 1 });
     setBuyError(""); setBuyMessage(""); setBuyReference(""); setBuyPending(false); setBuyCompleted(false);
@@ -176,7 +183,7 @@ export function ShopProductCatalogue() {
       {error && !products ? <ErrorState error={error} onRetry={reload} /> : loading && !products ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true">{Array.from({ length: 8 }, (_, index) => <Skeleton key={index} className="h-96 rounded-2xl" />)}</div>
       ) : !products?.length ? <EmptyState title="No electronics are listed yet">Please contact Venus for a product quotation.</EmptyState> :
-        filtered.length ? <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{filtered.map((product) => <li key={product.id}><ProductCard product={product} onEnquire={openEnquiry} onBuy={openBuy} /></li>)}</ul> :
+        filtered.length ? <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{filtered.map((product) => <li key={product.id}><ProductCard product={product} onEnquire={openEnquiry} onBuy={openBuy} onAdd={addToCart} /></li>)}</ul> :
           <EmptyState title="No products match your search">Try another name or category.</EmptyState>}
 
       <Dialog open={Boolean(selected)} onClose={() => setSelected(null)}

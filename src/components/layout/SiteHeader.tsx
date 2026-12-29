@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useRouter } from "@/app/router";
 import { useAuth } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
+import { useProductCart } from "@/lib/product-cart";
 import { cn } from "@/lib/utils";
 import { buttonClasses } from "../ui/button";
 import { IconCart, IconMenu, IconUser, IconX } from "../ui/icons";
@@ -23,6 +24,8 @@ export function SiteHeader() {
   const { pathname } = useRouter();
   const { status, isStaff } = useAuth();
   const items = useCart();
+  const productCart = useProductCart();
+  const cartCount = items.length + productCart.purchaseItems.length + productCart.quoteItems.length;
   const [open, setOpen] = useState(false);
 
   useEffect(() => setOpen(false), [pathname]);
@@ -72,12 +75,12 @@ export function SiteHeader() {
         <Link
           to="/cart"
           className="relative grid size-11 place-items-center rounded-full text-ink hover:bg-card"
-          aria-label={items.length ? `Request basket, ${items.length} item${items.length === 1 ? "" : "s"}` : "Request basket"}
+          aria-label={cartCount ? `Cart, ${cartCount} item${cartCount === 1 ? "" : "s"}` : "Cart"}
         >
           <IconCart size={20} />
-          {items.length ? (
+          {cartCount ? (
             <span className="absolute right-1 top-1 grid min-w-4.5 place-items-center rounded-full bg-acc-strong px-1 text-[10px] font-bold leading-[18px] text-on-acc">
-              {items.length}
+              {cartCount}
             </span>
           ) : null}
         </Link>

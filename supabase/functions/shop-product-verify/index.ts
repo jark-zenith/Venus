@@ -20,6 +20,14 @@ Deno.serve(async (req) => {
   const { data: attempt, error: attemptError } = await admin.from("shop_payment_attempts")
     .select("status,receipt_number,phone_last4,paid_at").eq("order_id", order.id).eq("reference", reference).maybeSingle();
   if (attemptError || !attempt) return json(req, { error: "payment_attempt_not_found" }, 404);
+  const { data: orderItems, error: itemsError } = await admin.from("shop_order_items")
+    .select("product_id,product_title,quantity,unit_price_kes,line_total_kes")
+    .eq("order_id", order.id).order("created_at", { ascending: true });
+  if (itemsError) return json(req, { error: "could_not_load_order_items" }, 500);
+  const itemDetails = orderItems?.length ? orderItems : [{
+    product_id: null, product_title: order.product_title, quantity: order.quantity,
+    unit_price_kes: order.amount_kes, line_total_kes: order.amount_kes,
+  }];
   let orderStatus = order.status;
   let paidAt = order.paid_at;
   if (attempt.status === "paid" && order.status === "pending") {
@@ -30,7 +38,7 @@ Deno.serve(async (req) => {
     if (reconcileError) return json(req, { error: "could_not_reconcile_paid_order" }, 500);
     orderStatus = "paid";
   }
-  const details = { amount_kes: order.amount_kes, product_title: order.product_title, quantity: order.quantity,
+  const details = { amount_kes: order.amount_kes, product_title: order.product_title, quantity: order.quantity, items: itemDetails,
     fulfillment_status: order.fulfillment_status, created_at: order.created_at, paid_at: paidAt,
     receipt_number: attempt.receipt_number, phone_last4: attempt.phone_last4 };
   if (orderStatus === "paid" && attempt.status === "paid") return json(req, {
