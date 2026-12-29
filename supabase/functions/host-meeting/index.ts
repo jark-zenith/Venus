@@ -374,9 +374,8 @@ Deno.serve(async (req) => {
       const hostKey = base64url(randomBytes(32));
       const hostHash = await hashSecret(hostKey);
       const args = {
-        p_intent_id: adminFreeMeeting ? null : intentId, p_user_id: userId, p_code: generateCode(),
-        p_title: title, p_room_id: roomId,
-        p_password_salt: passwordHash.salt, p_password_hash: passwordHash.hash,
+        p_intent_id: adminFreeMeeting ? null : intentId, p_user_id: userId, p_title: title,
+        p_room_id: roomId, p_password_salt: passwordHash.salt, p_password_hash: passwordHash.hash,
         p_host_key_salt: hostHash.salt, p_host_key_hash: hostHash.hash,
         p_capacity: capacity,
         p_atmosphere: ["morning", "golden", "night"].includes(String(body.atmosphere)) ? body.atmosphere : "golden",
@@ -386,7 +385,7 @@ Deno.serve(async (req) => {
       };
       let meeting: any = null;
       for (let attempt = 0; attempt < 8; attempt++) {
-        const { data, error } = await admin.rpc("create_host_meeting", args);
+        const { data, error } = await admin.rpc("create_host_meeting", { ...args, p_code: generateCode() });
         if (!error) { meeting = data; break; }
         if (error.code === "23505" && attempt < 7) continue;
         if (String(error.message ?? "").includes("payment intent") || String(error.message ?? "").includes("Prepaid") || String(error.message ?? "").includes("Metered")) {
