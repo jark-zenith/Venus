@@ -5,10 +5,12 @@ export function isReceiptEligible(payment: PaymentRecord): boolean {
   return payment.status === "paid" && !payment.test_mode && Boolean(payment.paid_at) && Boolean(payment.reference);
 }
 
-export const REFERENCE_PATTERN = /^VENUS[QM]-[A-Za-z0-9-]{8,80}$/;
+export const REFERENCE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{4,120}$/;
 
-export function receiptPath(reference: string): string {
-  return `/workspace/receipt?ref=${encodeURIComponent(reference)}`;
+export function receiptPath(reference: string, source?: PaymentRecord["source"]): string {
+  const query = new URLSearchParams({ ref: reference });
+  if (source) query.set("source", source);
+  return `/workspace/receipt?${query.toString()}`;
 }
 
 export const CHANNEL_LABELS: Record<string, string> = {

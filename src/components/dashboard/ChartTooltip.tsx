@@ -36,7 +36,7 @@ export function ChartTooltip({
     <div
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute z-10 w-[220px] rounded-xl border border-line bg-surface px-3 py-2.5 text-left shadow-lg",
+        "finance-chart-tooltip pointer-events-none absolute z-10 w-[220px] rounded-xl border border-line bg-surface px-3 py-2.5 text-left shadow-lg",
       )}
       style={{ left, top: Math.max(0, y) }}
     >

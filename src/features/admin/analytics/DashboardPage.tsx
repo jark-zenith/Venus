@@ -126,8 +126,12 @@ function RevenueChart({ data, refreshing }: { data: BusinessMetrics; refreshing:
     value: collected(row),
     details: [
       { label: "Service quotations", value: formatKES(row.services_kes) },
-      { label: "Movie Shop (live sales)", value: formatKES(row.movie_kes) },
+      { label: "Movie Shop", value: formatKES(row.movie_kes) },
+      { label: "Electronics Shop", value: formatKES(row.shop_kes) },
+      { label: "Host meetings", value: formatKES(row.meetings_kes) },
+      { label: "Contracts", value: formatKES(row.contracts_kes) },
       { label: "Refunds recorded", value: formatKES(row.refunds_kes) },
+      { label: "Expenses recorded", value: formatKES(row.expenses_kes) },
     ],
   }));
   const empty = points.every((point) => point.value === 0);
@@ -135,7 +139,7 @@ function RevenueChart({ data, refreshing }: { data: BusinessMetrics; refreshing:
   return (
     <ChartFrame
       title={`Payments collected per ${unit}`}
-      description="M-Pesa payments verified on the server: service quotation milestones, Movie Shop sales and Electronics Shop orders. Amounts in KES."
+      description="Verified M-Pesa revenue across service quotations, Movie Shop, Electronics Shop, hosted meetings and contracts. Refunds and recorded expenses are shown separately. Amounts in KES."
       loading={refreshing}
       empty={empty}
       emptyTitle="No verified payments in this period"
@@ -152,11 +156,17 @@ function PeriodTable({ rows, weekly, caption }: { rows: PeriodMetric[]; weekly: 
     (sum, row) => ({
       services: sum.services + row.services_kes,
       movie: sum.movie + row.movie_kes,
+      shop: sum.shop + row.shop_kes,
+      meetings: sum.meetings + row.meetings_kes,
+      contracts: sum.contracts + row.contracts_kes,
       refunds: sum.refunds + row.refunds_kes,
+      expenses: sum.expenses + row.expenses_kes,
+      gross: sum.gross + collected(row),
+      net: sum.net + row.net_kes,
       requests: sum.requests + row.requests,
       orders: sum.orders + row.orders,
     }),
-    { services: 0, movie: 0, refunds: 0, requests: 0, orders: 0 },
+    { services: 0, movie: 0, shop: 0, meetings: 0, contracts: 0, refunds: 0, expenses: 0, gross: 0, net: 0, requests: 0, orders: 0 },
   );
   return (
     <ChartTable
@@ -167,8 +177,13 @@ function PeriodTable({ rows, weekly, caption }: { rows: PeriodMetric[]; weekly: 
         { key: "day", label: weekly ? "Week" : "Day", render: (row) => row.label ?? formatDayLong(row.day) },
         { key: "services", label: "Service quotations", numeric: true, render: (row) => formatKES(row.services_kes) },
         { key: "movie", label: "Movie Shop", numeric: true, render: (row) => formatKES(row.movie_kes) },
-        { key: "collected", label: "Collected", numeric: true, render: (row) => formatKES(collected(row)) },
+        { key: "shop", label: "Electronics Shop", numeric: true, render: (row) => formatKES(row.shop_kes) },
+        { key: "meetings", label: "Meetings", numeric: true, render: (row) => formatKES(row.meetings_kes) },
+        { key: "contracts", label: "Contracts", numeric: true, render: (row) => formatKES(row.contracts_kes) },
+        { key: "collected", label: "Gross collected", numeric: true, render: (row) => formatKES(collected(row)) },
         { key: "refunds", label: "Refunds", numeric: true, render: (row) => formatKES(row.refunds_kes) },
+        { key: "expenses", label: "Expenses", numeric: true, render: (row) => formatKES(row.expenses_kes) },
+        { key: "net", label: "Net", numeric: true, render: (row) => formatKES(row.net_kes) },
         { key: "requests", label: "Requests", numeric: true, render: (row) => formatNumber(row.requests) },
         { key: "orders", label: "Orders", numeric: true, render: (row) => formatNumber(row.orders) },
       ]}
@@ -179,8 +194,13 @@ function PeriodTable({ rows, weekly, caption }: { rows: PeriodMetric[]; weekly: 
           </th>
           <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.services)}</td>
           <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.movie)}</td>
-          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.services + totals.movie)}</td>
+          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.shop)}</td>
+          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.meetings)}</td>
+          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.contracts)}</td>
+          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.gross)}</td>
           <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.refunds)}</td>
+          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.expenses)}</td>
+          <td className="px-3 py-2 text-right tabular-nums text-ink">{formatKES(totals.net)}</td>
           <td className="px-3 py-2 text-right tabular-nums text-ink">{formatNumber(totals.requests)}</td>
           <td className="px-3 py-2 text-right tabular-nums text-ink">{formatNumber(totals.orders)}</td>
         </tr>

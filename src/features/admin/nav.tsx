@@ -57,6 +57,7 @@ export const DASHBOARDS: DashboardDefinition[] = [
       { to: "/admin/analytics", label: "Dashboard", icon: <IconChart size={18} />, visible: any("analytics.view") },
       { to: "/admin/analytics/insights", label: "Analytics", icon: <IconLayers size={18} />, visible: any("analytics.view") },
       { to: "/admin/analytics/reports", label: "Reports", icon: <IconDownload size={18} />, visible: any("finance.view", "operations.manage", "projects.manage") },
+      { to: "/admin/analytics/finance", label: "Wallet & receipts", icon: <IconCard size={18} />, visible: any("finance.view") },
       { to: "/admin/analytics/users", label: "Users", icon: <IconUsers size={18} />, visible: any("users.view") },
       { to: "/admin/analytics/integrations", label: "Integrations", icon: <IconPlug size={18} />, visible: ownersOnly },
     ],
