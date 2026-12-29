@@ -21,6 +21,7 @@ export const pages: Record<string, LazyExoticComponent<ComponentType>> = {
   // Authentication
   "/login": lazy(() => import("@/features/auth/LoginPage")),
   "/signup": lazy(() => import("@/features/auth/SignupPage")),
+  "/account/setup": lazy(() => import("@/features/auth/AccountSetupPage")),
 
   // Customer and freelancer workspace
   "/workspace": lazy(() => import("@/features/workspace/OverviewPage")),
