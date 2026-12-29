@@ -111,10 +111,14 @@ export const REPORT_PERMISSIONS: Record<ReportKind, Permission> = {
 
 export async function getReportRows(kind: ReportKind, from: Date, to: Date): Promise<Array<Record<string, unknown>>> {
   if (kind === "payments") {
-    const rows = (await adminRpc<AdminFinanceReceiptRow[] | null>("admin_finance_receipts", {
-      p_from: from.toISOString(), p_to: to.toISOString(), p_limit: 1000,
-    })) ?? [];
-    return rows.filter((row) => row.transaction_type === "payment").map((row) => ({
+    const [rows, finance] = await Promise.all([
+      adminRpc<AdminFinanceReceiptRow[] | null>("admin_finance_receipts", {
+        p_from: from.toISOString(), p_to: to.toISOString(), p_limit: 1000,
+      }),
+      getAdminFinanceReport(from, to, 1000),
+    ]);
+    const usdById = new Map((finance.transactions ?? []).map((row) => [row.id, row]));
+    return (rows ?? []).filter((row) => row.transaction_type === "payment").map((row) => ({
       created_at: row.occurred_at,
       paid_at: row.is_confirmed ? row.occurred_at : null,
       reference: row.provider_receipt ?? row.reference,
@@ -122,6 +126,10 @@ export async function getReportRows(kind: ReportKind, from: Date, to: Date): Pro
       customer_email: row.customer_email,
       description: row.description,
       amount_kes: row.amount_kes,
+      amount_usd: usdById.get(row.id)?.amount_usd ?? null,
+      fx_rate: usdById.get(row.id)?.fx_rate ?? null,
+      fx_date: usdById.get(row.id)?.fx_date ?? null,
+      fx_status: usdById.get(row.id)?.fx_status ?? "missing_rate",
       status: row.status,
       channel: row.provider,
       refunded_kes: row.refunded_kes,
@@ -143,6 +151,10 @@ export interface PaymentReportRow {
   customer_email: string | null;
   description: string;
   amount_kes: number;
+  amount_usd?: number | null;
+  fx_rate?: number | null;
+  fx_date?: string | null;
+  fx_status?: string | null;
   status: string;
   channel: string | null;
   refunded_kes: number;
@@ -990,6 +1002,10 @@ export interface AdminFinanceReceiptRow {
   provider_receipt: string | null;
   status: string;
   amount_kes: number;
+  amount_usd?: number | null;
+  fx_rate?: number | null;
+  fx_date?: string | null;
+  fx_status?: string | null;
   occurred_at: string;
   is_confirmed: boolean;
   customer_name: string | null;
@@ -997,6 +1013,7 @@ export interface AdminFinanceReceiptRow {
   phone_last4: string | null;
   order_reference: string | null;
   refunded_kes: number;
+  refunded_usd?: number | null;
 }
 
 export interface AdminFinanceSummary {
@@ -1009,6 +1026,16 @@ export interface AdminFinanceSummary {
   refunds_kes: number;
   expenses_kes: number;
   net_kes: number;
+  gross_revenue_usd?: number;
+  services_usd?: number;
+  movie_usd?: number;
+  shop_usd?: number;
+  meetings_usd?: number;
+  contracts_usd?: number;
+  refunds_usd?: number;
+  expenses_usd?: number;
+  net_usd?: number;
+  unconverted_count?: number;
   paid_count: number;
   pending_count: number;
   failed_count: number;

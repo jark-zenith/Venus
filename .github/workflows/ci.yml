@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  statuses: write
 
 jobs:
   build:
@@ -69,3 +70,13 @@ jobs:
         run: npm run build
       - name: Check every served route exists
         run: node scripts/check-dist-routes.mjs
+      - name: Publish required build status
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          STATUS_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          payload="$(jq -n --arg target "${RUN_URL}" '{state: "success", context: "build", description: "CI build, tests and route checks passed", target_url: $target}')"
+          curl --fail-with-body --silent --show-error --request POST --url "https://api.github.com/repos/${REPOSITORY}/statuses/${STATUS_SHA}" --header "Accept: application/vnd.github+json" --header "Authorization: Bearer ${GH_TOKEN}" --header "X-GitHub-Api-Version: 2022-11-28" --header "Content-Type: application/json" --data "${payload}"
