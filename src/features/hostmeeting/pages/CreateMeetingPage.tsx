@@ -166,11 +166,32 @@ export default function CreateMeetingPage() {
       void createPaidDraft();
       return;
     }
+    if (paymentsConfig?.freeHostAccess === true) {
+      void createFreeMeeting();
+      return;
+    }
     sessionStorage.setItem("venus-hm-draft", JSON.stringify({
       title, email, roomId, capacity, atmosphere, appearance: room.style,
       branding, lobby, entry: together ? "together" : "individual", inPerson,
     }));
     setPaying(true);
+  };
+
+  const createFreeMeeting = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const out = await api.create({
+        title, roomId, password, capacity, atmosphere, appearance: room.style, branding,
+        lobby, entry: together ? "together" : "individual", inPerson,
+        billing: { plan: "none" },
+      });
+      saveHostKey(out.meeting.code, out.hostKey);
+      saveHostPassword(out.meeting.code, password);
+      addHistory({ code: out.meeting.code, title: out.meeting.title, roomId, role: "host", at: Date.now() });
+      setCreated({ meeting: out.meeting, hostKey: out.hostKey, password });
+      window.scrollTo(0, 0);
+    } catch (error) { setErr((error as Error).message); }
+    finally { setBusy(false); }
   };
 
   const createAfterPayment = async (intent: PaymentIntent) => {
@@ -225,11 +246,11 @@ export default function CreateMeetingPage() {
           <label className="label" htmlFor="title">Meeting title</label>
           <input id="title" className="field" required minLength={2} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Q3 strategy review" autoFocus />
         </div>
-        <div>
+        {!paymentsConfig?.freeHostAccess && <div>
           <label className="label" htmlFor="meeting-email">Billing email</label>
           <input id="meeting-email" className="field" type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" />
           <p className="mt-1.5 text-xs text-[var(--hq-mist)]">Used for your payment receipt and any metered meeting invoice.</p>
-        </div>
+        </div>}
         <div>
           <p className="label">Meeting room</p>
           <p className="rounded-lg border border-[var(--hq-line)] px-3 py-2 text-sm">{room.name} · {floorLabel(room.floor)} — up to {room.capacity}</p>
@@ -264,11 +285,11 @@ export default function CreateMeetingPage() {
           <Toggle checked={together} onChange={setTogether} label="Everyone walks in together" hint="Guests wait until you start the meeting. Off: people take a seat as they arrive." />
           <Toggle checked={inPerson} onChange={setInPerson} label="We are all in one room" hint="In-person mode: speakers start off on every device to prevent echo. You can change it during the meeting." />
         </div>
-        {paidDraft ? <p className="rounded-xl border border-[var(--hq-line)] px-3 py-3 text-sm">Payment confirmed · {formatUsd(prepaidMinutesAmount(paidDraft.pending.minutes))} prepaid for {formatDurationMinutes(paidDraft.pending.minutes)}.</p> : <PlanPicker value={plan} onChange={setPlan} />}
+        {paidDraft ? <p className="rounded-xl border border-[var(--hq-line)] px-3 py-3 text-sm">Payment confirmed · {formatUsd(prepaidMinutesAmount(paidDraft.pending.minutes))} prepaid for {formatDurationMinutes(paidDraft.pending.minutes)}.</p> : paymentsConfig?.freeHostAccess ? <p className="rounded-xl border border-[var(--hq-brand)]/40 bg-[var(--hq-brand)]/5 px-3 py-3 text-sm">Administrator testing access · Hosting is free for this account. No payment or billing duration is required.</p> : <PlanPicker value={plan} onChange={setPlan} />}
         {err && <p role="alert" className="rounded-lg border border-[var(--hq-danger)]/50 bg-[var(--hq-danger)]/10 px-3 py-2 text-sm text-[var(--hq-danger)]">{err}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <button className="btn-primary w-full sm:w-auto" disabled={busy}>
-            {busy ? "Creating…" : paidDraft ? "Create paid meeting" : plan.plan === "prepaid" ? `Continue to payment · ${formatUsd(prepaidMinutesAmount(plan.minutes))}` : `Continue · ${formatUsd(USD_PER_HOUR)}/hour as you go`}
+            {busy ? "Creating…" : paidDraft ? "Create paid meeting" : paymentsConfig?.freeHostAccess ? "Create free meeting" : plan.plan === "prepaid" ? `Continue to payment · ${formatUsd(prepaidMinutesAmount(plan.minutes))}` : `Continue · ${formatUsd(USD_PER_HOUR)}/hour as you go`}
           </button>
           {paymentsConfig?.mode === "mock" && <span className="text-xs text-[var(--hq-mist)]">Test mode: no money is charged.</span>}
         </div>
