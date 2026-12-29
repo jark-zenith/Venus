@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Button, Card, CardContent, Field, Input, PageHeader, Textarea, useToast } from "@/components/ui";
+import { Button, Card, CardContent, Input, PageHeader, Textarea, useToast } from "@/components/ui";
 import { getSupabase } from "@/lib/supabase";
 import { AudienceGate } from "./components";
 
@@ -42,11 +42,11 @@ function JobSubmitForm() {
   }
   return <div className="grid gap-6"><PageHeader eyebrow="Client workspace" title="Post a job" description="Tell Venus what you need done. Your brief goes to our admin team for review and suitable personnel assignment." />
     <Card><CardContent className="p-5 sm:p-7"><form className="grid gap-5" onSubmit={(event) => void submit(event)}>
-      <Field label="Job title"><Input required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Build an online booking website" /></Field>
-      <Field label="Category"><select required value={category} onChange={(e) => setCategory(e.target.value)} className="w-full rounded-xl border border-line bg-card px-3 py-3 text-sm text-ink"><option>Web development</option><option>Software and mobile apps</option><option>AI and automation</option><option>Design and creative</option><option>Digital marketing</option><option>Video and content</option><option>Cloud and IT support</option><option>Other online work</option></select></Field>
-      <Field label="Job description"><Textarea required minLength={30} maxLength={8000} rows={7} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Describe the work, expected outcome, requirements and any important context." /></Field>
-      <Field label="Required skills (comma separated)"><Input value={skills} onChange={(e) => setSkills(e.target.value)} placeholder="React, UI design, SEO" /></Field>
-      <div className="grid gap-5 sm:grid-cols-2"><Field label="Estimated budget (KSh)"><Input required type="number" min="1" step="1" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="50000" /></Field><Field label="Preferred deadline"><Input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></Field></div>
+      <label className="grid gap-2 text-sm font-medium text-ink">Job title<Input required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Build an online booking website" /></label>
+      <label className="grid gap-2 text-sm font-medium text-ink">Category<select required value={category} onChange={(e) => setCategory(e.target.value)} className="w-full rounded-xl border border-line bg-card px-3 py-3 text-sm text-ink"><option>Web development</option><option>Software and mobile apps</option><option>AI and automation</option><option>Design and creative</option><option>Digital marketing</option><option>Video and content</option><option>Cloud and IT support</option><option>Other online work</option></select></label>
+      <label className="grid gap-2 text-sm font-medium text-ink">Job description<Textarea required minLength={30} maxLength={8000} rows={7} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Describe the work, expected outcome, requirements and any important context." /></label>
+      <label className="grid gap-2 text-sm font-medium text-ink">Required skills (comma separated)<Input value={skills} onChange={(e) => setSkills(e.target.value)} placeholder="React, UI design, SEO" /></label>
+      <div className="grid gap-5 sm:grid-cols-2"><label className="grid gap-2 text-sm font-medium text-ink">Estimated budget (KSh)<Input required type="number" min="1" step="1" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="50000" /></label><label className="grid gap-2 text-sm font-medium text-ink">Preferred deadline<Input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></label></div>
       {error ? <p role="alert" className="rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-danger">{error}</p> : null}
       <div className="flex flex-wrap items-center justify-between gap-3"><p className="max-w-xl text-xs text-mut">Submitting a brief does not publish it publicly or commit you to a payment. Venus will review it and contact you.</p><Button type="submit" disabled={busy}>{busy ? "Submitting…" : "Submit job for review"}</Button></div>
     </form></CardContent></Card></div>;
