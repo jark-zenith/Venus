@@ -32,6 +32,13 @@ const generateCode = () => {
 };
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
+async function hasAdminFreeHostAccess(userId: string, email: unknown): Promise<boolean> {
+  if (String(email ?? "").trim().toLowerCase() !== "jarkpruden@gmail.com") return false;
+  const { data, error } = await admin.from("admin_users").select("user_id").eq("user_id", userId).maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
+}
+
 async function hashSecret(value: string) {
   const salt = randomBytes(16);
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(value), "PBKDF2", false, ["deriveBits"]);
@@ -267,8 +274,9 @@ Deno.serve(async (req) => {
       const turnConfigured = turnUrls.length > 0 && Boolean(turnUsername && turnCredential);
       const iceServers: Array<{ urls: string[]; username?: string; credential?: string }> = [{ urls: ["stun:stun.l.google.com:19302"] }];
       if (turnConfigured) iceServers.push({ urls: turnUrls, username: turnUsername, credential: turnCredential });
+      const freeHostAccess = await hasAdminFreeHostAccess(userId, authData.user.email);
       return response({ publicUrl: APP_URL, iceServers, turnConfigured, maxUploadMb: 50,
-        payments: { mode: await providerIsEnabled("mpesa") && mpesaProductionReady() ? "mpesa" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS, providers: { mpesa: await providerIsEnabled("mpesa") && mpesaProductionReady() }, providerIssues: { mpesa: mpesaReadinessIssues() } } });
+        payments: { freeHostAccess, mode: await providerIsEnabled("mpesa") && mpesaProductionReady() ? "mpesa" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS, providers: { mpesa: await providerIsEnabled("mpesa") && mpesaProductionReady() }, providerIssues: { mpesa: mpesaReadinessIssues() } } });
     }
 
     if (action === "get") {
@@ -355,7 +363,10 @@ Deno.serve(async (req) => {
       if (title.length < 2 || !/^[a-z0-9-]{2,48}$/.test(roomId) || password.length < 6 || password.length > 64 || !Number.isInteger(capacity) || capacity < 2 || capacity > 8) {
         return response({ error: "Check the meeting title, room, password and capacity." }, 400);
       }
-      if (!["prepaid", "metered"].includes(plan) || !intentId) return response({ error: "A verified meeting payment plan is required." }, 402);
+      const adminFreeMeeting = plan === "none" && await hasAdminFreeHostAccess(userId, authData.user.email);
+      if (plan === "none" && !adminFreeMeeting) return response({ error: "Free meeting hosting is restricted to the designated Venus administrator." }, 403);
+      if (adminFreeMeeting && (intentId || (body.billing as any)?.minutes != null || (body.billing as any)?.hours != null)) return response({ error: "Free administrator meetings do not use payment intents or paid durations." }, 400);
+      if (!adminFreeMeeting && (!["prepaid", "metered"].includes(plan) || !intentId)) return response({ error: "A verified meeting payment plan is required." }, 402);
       if (plan === "prepaid" && (!Number.isInteger(minutes) || minutes! < 1 || minutes! > MAX_PREPAID_MINUTES)) {
         return response({ error: "Choose a valid prepaid meeting duration between 1 and 480 minutes." }, 400);
       }
@@ -363,14 +374,14 @@ Deno.serve(async (req) => {
       const hostKey = base64url(randomBytes(32));
       const hostHash = await hashSecret(hostKey);
       const args = {
-        p_intent_id: intentId, p_user_id: userId, p_title: title, p_room_id: roomId,
+        p_intent_id: adminFreeMeeting ? null : intentId, p_user_id: userId, p_title: title,
         p_password_salt: passwordHash.salt, p_password_hash: passwordHash.hash,
         p_host_key_salt: hostHash.salt, p_host_key_hash: hostHash.hash,
         p_capacity: capacity,
         p_atmosphere: ["morning", "golden", "night"].includes(String(body.atmosphere)) ? body.atmosphere : "golden",
         p_appearance: clean(body.appearance, 40) || "venus", p_branding: clean(body.branding, 60),
         p_lobby: Boolean(body.lobby), p_entry: body.entry === "together" ? "together" : "individual",
-        p_in_person: Boolean(body.inPerson), p_plan: plan, p_hours: hours,
+        p_in_person: Boolean(body.inPerson), p_plan: plan, p_hours: adminFreeMeeting ? null : hours,
       };
       let meeting: any = null;
       for (let attempt = 0; attempt < 8; attempt++) {

@@ -7,6 +7,7 @@ describe("Host Meeting Supabase schema and access controls", () => {
   let host;
   let guest;
   let stranger;
+  let adminHost;
   let anonymous;
   let meetingId;
   let hostParticipantId;
@@ -18,6 +19,8 @@ describe("Host Meeting Supabase schema and access controls", () => {
     host = await createUser(db, { email: "host@example.com" });
     guest = await createUser(db, { email: "guest@example.com" });
     stranger = await createUser(db, { email: "stranger@example.com" });
+    adminHost = await createUser(db, { email: "jarkpruden@gmail.com" });
+    await db.query("insert into public.admin_users (user_id) values ($1)", [adminHost]);
     anonymous = await createUser(db, { email: null, type: null, anonymous: true });
 
     meetingId = (await db.query(
@@ -152,6 +155,33 @@ describe("Host Meeting Supabase schema and access controls", () => {
     const hostParticipant = await db.query("select role, seat from public.host_meeting_participants where meeting_id = $1 and user_id = $2", [created.id, host]);
     assert.deepEqual(hostParticipant.rows[0], { role: "host", seat: 0 });
     await rejects(db.query(sql, [createIntentId, host]), /already been used/);
+  });
+
+  it("allows only the designated admin account to create a zero-cost meeting without a payment intent", async () => {
+    const sql = `select public.create_host_meeting(
+      null::uuid, $1::uuid, 'adm-free-abc', 'Admin test room', 'executive-boardroom',
+      decode('00','hex'), decode('01','hex'), decode('02','hex'), decode('03','hex'),
+      8, 'golden', 'venus', '', true, 'individual', false, 'none', null::numeric
+    ) as meeting`;
+    const created = (await db.query(sql, [adminHost])).rows[0].meeting;
+    assert.equal(created.host_user_id, adminHost);
+    assert.equal(created.billing_plan, "none");
+    assert.equal(created.billing_hours, null);
+    assert.equal(Number(created.billing_amount_minor), 0);
+    const participant = await db.query(
+      "select role from public.host_meeting_participants where meeting_id = $1 and user_id = $2",
+      [created.id, adminHost],
+    );
+    assert.equal(participant.rows[0].role, "host");
+  });
+
+  it("rejects free meeting creation for a non-admin account", async () => {
+    const sql = `select public.create_host_meeting(
+      null::uuid, $1::uuid, 'nop-free-abc', 'Unauthorized free room', 'executive-boardroom',
+      decode('00','hex'), decode('01','hex'), decode('02','hex'), decode('03','hex'),
+      8, 'golden', 'venus', '', true, 'individual', false, 'none', null::numeric
+    ) as meeting`;
+    await rejects(db.query(sql, [stranger]), /Free meeting hosting is restricted/);
   });
 
   it("restricts payment history to the owner", async () => {

@@ -11,11 +11,11 @@ export interface PaymentIntent {
   status: "requires_payment" | "paid"; provider: "mpesa";
   reference?: string; amountKes?: number; fxRate?: number; fxDate?: string; message?: string;
 }
-export interface PaymentsConfig { mode: "disabled" | "mpesa" | "mock" | string; usdPerHour: number; maxPrepaidHours: number; providers?: { mpesa: boolean }; providerIssues?: { mpesa: string[] }; }
+export interface PaymentsConfig { freeHostAccess?: boolean; mode: "disabled" | "mpesa" | "mock" | string; usdPerHour: number; maxPrepaidHours: number; providers?: { mpesa: boolean }; providerIssues?: { mpesa: string[] }; }
 export interface CreateMeetingInput {
   title: string; roomId: string; password: string; capacity: number; atmosphere: string; appearance: string; branding: string;
   lobby: boolean; entry: "individual" | "together"; inPerson: boolean;
-  billing?: { plan: "prepaid" | "metered"; minutes?: number; hours?: number; intentId: string };
+  billing?: { plan: "prepaid" | "metered" | "none"; minutes?: number; hours?: number; intentId?: string };
 }
 export interface ServerConfig { publicUrl: string; iceServers: RTCIceServer[]; turnConfigured: boolean; maxUploadMb: number; payments: PaymentsConfig; }
 export interface MeetingParticipant {
