@@ -11,6 +11,8 @@ import { formatDateTime, formatKES } from "@/lib/format";
 import { getSupabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { RequirePermission } from "../shared/access";
+import { WalletDashboard } from "./WalletDashboard";
+import "./wallet-dashboard.css";
 
 type FinanceRange = "week" | "month" | "year" | "all";
 const RANGE_OPTIONS = [
@@ -19,7 +21,7 @@ const RANGE_OPTIONS = [
 ] as const;
 const TABLES = [
   "payments", "service_quote_payment_attempts", "movie_shop_payment_attempts", "movie_shop_orders",
-  "shop_payment_attempts", "shop_orders", "host_meeting_payment_intents", "payment_refunds", "admin_finance_expenses",
+  "shop_payment_attempts", "shop_orders", "host_meeting_payment_intents", "payment_refunds", "admin_finance_expenses", "admin_wallet_allocation_settings",
 ];
 const SOURCE_LABELS: Record<string, string> = {
   contract_payment: "Contract", service_quote: "Service quotation", movie_shop: "Movie Shop",
@@ -55,6 +57,7 @@ function FinanceWorkspace() {
   const [report, setReport] = useState<AdminFinanceReport | null>(null);
   const [transactions, setTransactions] = useState<AdminFinanceReceiptRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [walletRefreshKey, setWalletRefreshKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<AdminFinanceReceiptRow | null>(null);
   const [savingExpense, setSavingExpense] = useState(false);
@@ -75,6 +78,7 @@ function FinanceWorkspace() {
       ]);
       setReport(summary);
       setTransactions(rows);
+      setWalletRefreshKey((current) => current + 1);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Venus finance records could not be loaded.");
     } finally {
@@ -139,29 +143,30 @@ function FinanceWorkspace() {
   ];
 
   return (
-    <section className="grid gap-6">
+    <section className="venus-wallet grid gap-6">
       <PageHeader
         eyebrow="Business analytics"
         title="Wallet & payment receipts"
         description="A unified view of verified M-Pesa receipts, sales, refunds and recorded business expenses across Venus."
         actions={<Button variant="secondary" size="sm" loading={loading} onClick={() => void load()}><IconRefresh size={16} />Refresh</Button>}
       />
-      <Segmented label="Reporting period" value={range} options={RANGE_OPTIONS.map((item) => ({ ...item }))} onChange={(value) => setRange(value as FinanceRange)} />
-      <Alert tone="info">This is Venus’s internal finance ledger, not a live bank or M-Pesa wallet balance. Verified payments are converted using the transaction-date USD/KES rate. Original KES amounts remain available for provider reconciliation; entries without a verifiable rate are flagged rather than guessed.</Alert>
+      <div className="wallet-range-control"><Segmented label="Reporting period" value={range} options={RANGE_OPTIONS.map((item) => ({ ...item }))} onChange={(value) => setRange(value as FinanceRange)} /></div>
+      <div className="wallet-ledger-alert"><Alert tone="info">This is Venus’s internal finance ledger, not a live bank or M-Pesa wallet balance. Verified payments are converted using the transaction-date USD/KES rate. Original KES amounts remain available for provider reconciliation; entries without a verifiable rate are flagged rather than guessed.</Alert></div>
+      <WalletDashboard canManage={access.isOwner} refreshKey={walletRefreshKey} />
       {error ? <ErrorState error={new Error(error)} onRetry={() => void load()} /> : null}
       {loading && !report ? <LoadingBlock label="Loading the Venus finance ledger" rows={4} /> : null}
       {report && summary ? (
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {moneyCards.map((item) => (
-              <Card key={item.label}><CardContent className="grid gap-1 p-4 sm:p-5">
+              <Card key={item.label} className="wallet-ledger-card"><CardContent className="grid gap-1 p-4 sm:p-5">
                 <p className="text-sm text-mut">{item.label}</p>
                 <p className="text-2xl font-semibold tabular-nums text-ink">{formatUSD(item.value)}</p>
                 <p className="text-xs text-mut">{formatKES(item.kes)} · {item.note}</p>
               </CardContent></Card>
             ))}
           </div>
-          <Card><CardContent className="grid gap-4 p-4 sm:p-5">
+          <Card className="wallet-ledger-card"><CardContent className="grid gap-4 p-4 sm:p-5">
             <div><h2 className="font-semibold text-ink">Revenue by Venus service</h2><p className="text-sm text-mut">Only server-verified successful payments are included.</p></div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               {[
