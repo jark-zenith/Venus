@@ -101,6 +101,17 @@ const tools = [
   { name: "propose_update_showcase_item", description: "Prepare an approval-gated update to homepage showcase text, destination, schedule, order or active state. Media uploads and deletion remain manual.", input_schema: { type: "object", properties: { id: { type: "string" }, title: { type: "string", maxLength: 160 }, description: { type: "string", maxLength: 2000 }, destination_url: { type: "string", maxLength: 1000 }, cta_label: { type: "string", minLength: 1, maxLength: 48 }, is_active: { type: "boolean" }, display_order: { type: "integer" }, starts_at: { type: "string" }, ends_at: { type: "string" }, duration_seconds: { type: "integer", minimum: 3, maximum: 30 } }, required: ["id"], additionalProperties: false } },
   { name: "propose_end_host_meeting", description: "Prepare an approval-gated action to end an active Venus Host Meeting room. This immediately disconnects attendees after approval.", input_schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false } },
 
+
+  { name: "list_admin_notifications", description: "Read the signed-in Venus owner's admin notifications and their read state.", input_schema: { type: "object", properties: { unread_only: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
+  { name: "list_staff_permissions", description: "Read the current staff permission assignments. Gemma can explain access but cannot grant or revoke permissions.", input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
+  { name: "list_team_directory", description: "Read the Venus public team directory, roles, engagement types, skills and active state.", input_schema: { type: "object", properties: { active_only: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
+  { name: "list_project_members", description: "Read project team membership and roles. Provide project_id to filter one project.", input_schema: { type: "object", properties: { project_id: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
+  { name: "list_project_updates", description: "Read project progress updates and whether each update is visible to the customer.", input_schema: { type: "object", properties: { project_id: { type: "string" }, customer_visible: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
+  { name: "list_host_meeting_participants", description: "Read attendance, participant role and lobby/admission state for a Host Meeting. No participant access tokens are returned.", input_schema: { type: "object", properties: { meeting_id: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, required: ["meeting_id"], additionalProperties: false } },
+  { name: "list_host_meeting_files", description: "Read Host Meeting file metadata only. Storage paths and signed download URLs are excluded.", input_schema: { type: "object", properties: { meeting_id: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, required: ["meeting_id"], additionalProperties: false } },
+  { name: "list_shop_product_price_sources", description: "Read the recorded Kenyan retail price sources used to calculate Venus Shop product prices.", input_schema: { type: "object", properties: { product_id: { type: "string" } }, required: ["product_id"], additionalProperties: false } },
+  { name: "list_fx_rates", description: "Read the stored USD/KES exchange-rate history used by finance reporting.", input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
+  { name: "list_audit_log", description: "Read recent admin audit events. Sensitive metadata payloads are excluded.", input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
 ];
 
 const SYSTEM_PROMPT = [
@@ -134,7 +145,7 @@ function limitOf(input: ToolInput): number {
   return Number.isFinite(n) ? Math.max(1, Math.min(50, Math.floor(n))) : 20;
 }
 
-async function readTool(admin: ReturnType<typeof serviceClient>, user: ReturnType<typeof userClient>, name: string, input: ToolInput) {
+async function readTool(admin: ReturnType<typeof serviceClient>, user: ReturnType<typeof userClient>, actorId: string, name: string, input: ToolInput) {
   const limit = limitOf(input);
   const fail = (error: { message?: string } | null) => { if (error) throw new Error(error.message || "Could not read the requested records."); };
 
@@ -292,6 +303,52 @@ async function readTool(admin: ReturnType<typeof serviceClient>, user: ReturnTyp
   }
   if (name === "list_showcase_items") {
     const { data, error } = await admin.from("hero_showcase_items").select("id,title,category,description,media_type,destination_url,cta_label,is_active,display_order,duration_seconds,is_sponsored,sponsor_name,starts_at,ends_at").order("display_order", { ascending: true }).limit(limit);
+    fail(error); return data ?? [];
+  }
+
+  if (name === "list_admin_notifications") {
+    let query = admin.from("admin_notifications").select("id,event_type,title,message,entity_type,entity_id,created_at,read_at").eq("admin_user_id", actorId).order("created_at", { ascending: false }).limit(limit);
+    if (input.unread_only === true) query = query.is("read_at", null);
+    const { data, error } = await query; fail(error); return data ?? [];
+  }
+  if (name === "list_staff_permissions") {
+    const { data, error } = await admin.from("staff_permissions").select("user_id,permission,note,granted_by,granted_at").order("granted_at", { ascending: false }).limit(limit);
+    fail(error); return data ?? [];
+  }
+  if (name === "list_team_directory") {
+    let query = admin.from("venus_team_directory").select("user_id,role_title,engagement_type,headline,bio,location,skills,portfolio_url,profile_image_url,is_active,updated_at").order("updated_at", { ascending: false }).limit(limit);
+    if (input.active_only === true) query = query.eq("is_active", true);
+    const { data, error } = await query; fail(error); return data ?? [];
+  }
+  if (name === "list_project_members") {
+    let query = admin.from("project_members").select("project_id,user_id,role,added_by,added_at").order("added_at", { ascending: false }).limit(limit);
+    if (input.project_id) query = query.eq("project_id", uuid(input.project_id));
+    const { data, error } = await query; fail(error); return data ?? [];
+  }
+  if (name === "list_project_updates") {
+    let query = admin.from("project_updates").select("id,project_id,body,customer_visible,created_by,created_at").order("created_at", { ascending: false }).limit(limit);
+    if (input.project_id) query = query.eq("project_id", uuid(input.project_id));
+    if (input.customer_visible !== undefined) query = query.eq("customer_visible", input.customer_visible === true);
+    const { data, error } = await query; fail(error); return data ?? [];
+  }
+  if (name === "list_host_meeting_participants") {
+    const { data, error } = await admin.from("host_meeting_participants").select("id,meeting_id,user_id,role,seat,display_name,state,joined_at,last_seen_at,left_at").eq("meeting_id", uuid(input.meeting_id)).order("joined_at", { ascending: true }).limit(limit);
+    fail(error); return data ?? [];
+  }
+  if (name === "list_host_meeting_files") {
+    const { data, error } = await admin.from("host_meeting_files").select("id,meeting_id,participant_id,file_name,mime_type,size_bytes,created_at").eq("meeting_id", uuid(input.meeting_id)).order("created_at", { ascending: false }).limit(limit);
+    fail(error); return data ?? [];
+  }
+  if (name === "list_shop_product_price_sources") {
+    const { data, error } = await admin.from("shop_product_price_sources").select("product_id,retailer_name,price_kes,source_url,checked_at").eq("product_id", uuid(input.product_id)).order("checked_at", { ascending: false });
+    fail(error); return data ?? [];
+  }
+  if (name === "list_fx_rates") {
+    const { data, error } = await admin.from("admin_finance_fx_rates").select("fx_date,usd_kes_rate,provider,fetched_at").order("fx_date", { ascending: false }).limit(limit);
+    fail(error); return data ?? [];
+  }
+  if (name === "list_audit_log") {
+    const { data, error } = await admin.from("audit_log").select("id,actor_id,action,entity,entity_id,created_at").order("created_at", { ascending: false }).limit(limit);
     fail(error); return data ?? [];
   }
   throw new Error("That read operation is not available.");
@@ -1011,7 +1068,7 @@ Deno.serve(async (req: Request) => {
             pendingActions.push({ ...pending, payload: proposal.payload });
             output = { approval_required: true, action_id: pending.id, summary: pending.summary, message: "No change has been made. The administrator must approve this request." };
           } else {
-            output = await readTool(admin, user, name, input);
+            output = await readTool(admin, user, actor.id, name, input);
           }
         } catch (error) {
           output = { error: error instanceof Error ? error.message : "The requested operation failed." };
