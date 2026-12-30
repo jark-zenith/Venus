@@ -868,6 +868,9 @@ async function applyAction(admin: ReturnType<typeof serviceClient>, user: Return
     const { data, error } = await admin.from("hero_showcase_items").update(update).eq("id", payload.id).select("id,title,is_active,display_order,starts_at,ends_at,destination_url").single();
     if (error) throw new Error(error.message); result = data;
   } else if (actionType === "end_host_meeting") {
+    const { data: current, error: readError } = await admin.from("host_meetings").select("title,status").eq("id", payload.id).single();
+    if (readError) throw new Error(readError.message);
+    if (current.status !== "active") throw new Error("This Host Meeting is no longer active, so it was not ended.");
     const { data, error } = await user.functions.invoke("host-meeting", { body: { action: "admin-end", meetingId: payload.id } });
     if (error) throw new Error(error.message);
     if (data && typeof data === "object" && "error" in data && data.error) throw new Error(String(data.error));
