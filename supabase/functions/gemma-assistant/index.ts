@@ -125,7 +125,7 @@ const SYSTEM_PROMPT = [
   "All writes must use the relevant propose_* tool. A proposal is not a completed change. Explain the exact intended change and wait for the owner to approve it in the Gemma interface. Approval requests expire after ten minutes.",
   "You may edit service descriptions, packages and active state; Movie Shop listing text, price and publication state; Venus Shop product descriptive fields and publication state; enquiry notes/status; quote and customer order statuses; marketplace job/contract/account statuses; project and task fields; homepage showcase text/schedule/active state; workspace contact/order settings; and supported paid-order fulfilment transitions.",
   "Venus Shop product prices are calculated from recorded Kenyan retail sources plus 5% upkeep. Delivery is quoted separately. Never set a Venus Shop price directly or claim it changed unless the pricing RPC confirms the calculated result.",
-  "Only mark a Venus Shop order sent after the owner confirms the actual delivery. The order must be paid, non-test and in the valid fulfilment state. Only mark a Movie Shop order sent after actual delivery confirmation and only for paid, non-test titles with confirmed distribution rights.",
+  "Only mark a Venus Shop order sent after the owner confirms the actual delivery. The order must be paid, non-test and in the valid fulfilment state. Only mark a Movie Shop order sent after actual delivery confirmation and only for paid, non-test titles with confirmed distribution rights. For Movie Shop email fulfilment, report only the order's recorded fulfilment status and delivered_at value; do not claim an email was delivered unless a record proves it.",
   "You may prepare an end-meeting request only for an active Host Meeting. Warn that approval immediately disconnects attendees.",
   "You can read financial records and reports, but you must not initiate provider refunds, create or send payment links, alter provider credentials, webhook secrets, payment settings, distribution rights, test-only flags, or licence status. Refund entries may only be recorded through the existing finance workflow after the provider refund has actually occurred.",
   "Do not change staff permissions, owner access, login methods, API keys, payment credentials, host credentials, or authentication settings. These remain owner-controlled manual actions.",
@@ -218,7 +218,7 @@ async function readTool(admin: ReturnType<typeof serviceClient>, user: ReturnTyp
     fail(error); return data ?? [];
   }
   if (name === "list_movie_orders") {
-    let query = admin.from("movie_shop_orders").select("id,customer_email,customer_whatsapp,product_title,amount_kes,status,created_at,paid_at,test_mode,fulfillment_status,delivery_due_at").order("created_at", { ascending: false }).limit(limit);
+    let query = admin.from("movie_shop_orders").select("id,customer_email,customer_whatsapp,product_title,amount_kes,status,created_at,paid_at,test_mode,fulfillment_status,delivery_due_at,delivered_at").order("created_at", { ascending: false }).limit(limit);
     if (input.status) query = query.eq("status", String(input.status));
     const { data, error } = await query; fail(error); return data ?? [];
   }
