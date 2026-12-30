@@ -417,6 +417,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const name = displayName(profile, user);
 
   return (
+    <>
     <AppShell
       label={`${current.label} navigation`}
       className="venus-dashboard-background"
@@ -464,5 +465,6 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         </button>
       </>
     ) : null}
+    </>
   );
 }
