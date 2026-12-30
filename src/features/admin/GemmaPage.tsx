@@ -358,7 +358,8 @@ export default function GemmaPage() {
             <CardContent>
               <ul className="grid gap-2 text-sm text-mut">
                 <li>• Live Venus services and package pricing</li>
-                <li>• Clients, quotations, requests and marketplace operations</li>
+                <li>• Clients, quotations, requests, team and career applications</li>
+                <li>• Marketplace jobs, contracts, freelancers and account status</li>
                 <li>• Venus Shop and Movie Shop catalogues, orders and enquiries</li>
                 <li>• Projects, task updates, Host Meeting attendance and file metadata</li>
                 <li>• Team directory, staff permission assignments, notifications and audit history</li>
