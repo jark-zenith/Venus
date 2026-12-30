@@ -21,11 +21,11 @@ function ShowcaseManager() {
   const load=async()=>{setLoading(true);try{const client=await getSupabase();const {data,error}=await client.from("hero_showcase_items").select("*").order("display_order",{ascending:true});if(error)throw error;setItems((data??[]) as Item[]);}catch(cause){setError(cause instanceof Error?cause.message:"Could not load showcase items.");}finally{setLoading(false);}};
   useEffect(()=>{void load();},[]);
   const set=(key:string,value:unknown)=>setDraft(current=>({...current,[key]:value}));
-  const upload=async(file:File,kind:"media"|"poster")=>{const client=await getSupabase();const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);const path="items/"+crypto.randomUUID()+"-"+safe;const {error}=await client.storage.from("hero-showcase").upload(path,file,{upsert:false,contentType:file.type});if(error)throw error;return path;};
+  const upload=async(file:File)=>{const client=await getSupabase();const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);const path="items/"+crypto.randomUUID()+"-"+safe;const {error}=await client.storage.from("hero-showcase").upload(path,file,{upsert:false,contentType:file.type});if(error)throw error;return path;};
   async function save(event:FormEvent){event.preventDefault();setSaving(true);setError("");const newPaths:string[]=[];try{
     const client=await getSupabase();let mediaPath:string|null=null,posterPath:string|null=null;
-    if(media){mediaPath=await upload(media,"media");newPaths.push(mediaPath);}
-    if(poster){posterPath=await upload(poster,"poster");newPaths.push(posterPath);}
+    if(media){mediaPath=await upload(media);newPaths.push(mediaPath);}
+    if(poster){posterPath=await upload(poster);newPaths.push(posterPath);}
     const payload={title:draft.title.trim(),category:draft.category.trim(),description:draft.description.trim(),media_type:draft.media_type,destination_url:draft.destination_url.trim(),cta_label:draft.cta_label.trim(),is_active:draft.is_active,display_order:Number(draft.display_order)||0,duration_seconds:Number(draft.duration_seconds)||5,is_sponsored:draft.is_sponsored,sponsor_name:draft.is_sponsored?draft.sponsor_name.trim()||null:null,...(mediaPath?{media_path:mediaPath}:{}),...(posterPath?{poster_path:posterPath}:{})};
     const query=editing?client.from("hero_showcase_items").update(payload).eq("id",editing):client.from("hero_showcase_items").insert({...payload,created_by:(await client.auth.getUser()).data.user?.id});
     const {error}=await query;if(error)throw error;
@@ -35,7 +35,6 @@ function ShowcaseManager() {
   async function remove(item:Item){if(!window.confirm("Delete this homepage showcase item?"))return;const client=await getSupabase();const {error}=await client.from("hero_showcase_items").delete().eq("id",item.id);if(error){setError(error.message);return;}const paths=[item.media_path,item.poster_path].filter(Boolean) as string[];if(paths.length)await client.storage.from("hero-showcase").remove(paths);toast("Showcase item deleted.","success");await load();}
   async function toggle(item:Item){const client=await getSupabase();const {error}=await client.from("hero_showcase_items").update({is_active:!item.is_active}).eq("id",item.id);if(error){setError(error.message);return;}await load();}
   async function move(item:Item,delta:number){const ordered=[...items].sort((a,b)=>a.display_order-b.display_order);const i=ordered.findIndex(row=>row.id===item.id),j=i+delta;if(j<0||j>=ordered.length)return;const a=ordered[i],b=ordered[j];const client=await getSupabase();const first=await client.from("hero_showcase_items").update({display_order:b.display_order}).eq("id",a.id);if(first.error){setError(first.error.message);return;}const second=await client.from("hero_showcase_items").update({display_order:a.display_order}).eq("id",b.id);if(second.error){setError(second.error.message);return;}await load();}
-  const mediaUrl=(path:string|null)=>path?getSupabase().then(client=>client.storage.from("hero-showcase").getPublicUrl(path).data.publicUrl):Promise.resolve("");
   return <div className="grid gap-6"><PageHeader eyebrow="Storefront controls" title="Homepage showcase" description="Manage the rotating homepage posters, video previews, destinations, sponsor labels, visibility and order. Active items rotate using their configured duration." />
     <Card><CardContent className="p-5 sm:p-7"><form onSubmit={event=>void save(event)} className="grid gap-4">
       <h2 className="text-lg font-semibold text-ink">{editing?"Edit showcase item":"Add showcase item"}</h2>
