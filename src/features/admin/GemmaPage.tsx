@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "@/app/router";
+import { Link, useRouter } from "@/app/router";
 import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle, PageHeader } from "@/components/ui";
 import { getSupabase } from "@/lib/supabase";
 
@@ -65,6 +65,7 @@ function audioBlobFromBase64(value: string, mimeType: string): Blob {
 }
 
 export default function GemmaPage() {
+  const { navigate } = useRouter();
   const [ownerAccess, setOwnerAccess] = useState<"checking" | "allowed" | "denied">("checking");
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
   const [pendingActions, setPendingActions] = useState<PendingAction[]>([]);
@@ -140,7 +141,7 @@ export default function GemmaPage() {
       const navigation = Array.isArray(data.navigation) ? data.navigation as Array<{ section?: string }> : [];
       const requestedSection = navigation[navigation.length - 1]?.section;
       if (requestedSection && SECTION_PATHS[requestedSection]) {
-        window.location.assign(SECTION_PATHS[requestedSection]);
+        navigate(SECTION_PATHS[requestedSection]);
         return;
       }
       if (speak) await speakReply(reply, assistantIndex);
