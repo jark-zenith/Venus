@@ -493,7 +493,7 @@ button, [role="button"], input[type="checkbox"], input[type="radio"] {
 .venus-dashboard-background > div > main {
   width: 100%;
 }
-.venus-dashboard-background [role="dialog"],
+.venus-dashboard-background [role="dialog"]:not([aria-label$="navigation"]),
 .venus-dashboard-background dialog,
 .venus-dashboard-background [data-popover-panel] {
   max-width: min(calc(100% - 24px), 46rem);
@@ -553,7 +553,7 @@ button, [role="button"], input[type="checkbox"], input[type="radio"] {
     padding: .55rem .8rem;
   }
   .venus-gemma-launcher > span:first-child { width: 1.9rem; height: 1.9rem; }
-  .venus-dashboard-background [role="dialog"],
+  .venus-dashboard-background [role="dialog"]:not([aria-label$="navigation"]),
   .venus-dashboard-background dialog {
     width: calc(100vw - 24px);
     max-width: calc(100vw - 24px);

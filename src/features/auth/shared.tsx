@@ -84,7 +84,7 @@ export function AuthLayout({
             <p className="mt-auto pt-12 text-xs font-semibold tracking-[0.16em] text-blue-100/55">BUILD · CONNECT · GROW</p>
           </aside>
         ) : null}
-        <div className="min-w-0">
+        <div className="mx-auto w-full max-w-xl min-w-0 lg:max-w-none">
           <h1 className="text-center text-2xl font-bold tracking-tight text-ink sm:text-[28px]">{title}</h1>
           {description ? <p className="mx-auto mt-2 max-w-sm text-center text-[15px] leading-relaxed text-mut">{description}</p> : null}
           <Card className="mt-6 p-5 sm:mt-8 sm:p-8">{children}</Card>

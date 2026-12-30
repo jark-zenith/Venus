@@ -15,6 +15,7 @@ test("responsive safeguards cover narrow, tablet and desktop viewports", () => {
   assert.match(css, /safe-area-inset-bottom/);
   assert.match(css, /\.venus-shell-drawer/);
   assert.match(css, /\.venus-dashboard-background/);
+  assert.match(css, /\[role="dialog"\]:not\(\[aria-label\$="navigation"\]\)/);
 });
 
 test("wide sign-up uses the Venus split-screen composition without replacing auth behaviour", () => {
