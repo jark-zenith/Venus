@@ -301,7 +301,7 @@ export default function GemmaPage({ embedded = false, onClose }: { embedded?: bo
         actions={<div className="flex items-center gap-2"><Badge tone="success">Owner only</Badge>{embedded ? <Button type="button" variant="secondary" size="sm" onClick={onClose}>Close</Button> : null}</div>}
       />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
         <Card className={embedded ? "overflow-hidden border-[#3d5878] bg-[#172a43] text-[#e8eef8]" : "overflow-hidden"}>
           <CardHeader className="flex flex-row items-center justify-between gap-3">
             <div>
