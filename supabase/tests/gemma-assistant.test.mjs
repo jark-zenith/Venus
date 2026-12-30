@@ -82,7 +82,7 @@ test("Pending approvals survive navigation away from Gemma", () => {
 });
 
 test("Gemma live voice sessions require an authenticated Venus owner", () => {
-  assert.match(voiceSession, /auth\\.getUser/);
+  assert.match(voiceSession, /auth\.getUser/);
   assert.match(voiceSession, /my_staff_access/);
   assert.match(voiceSession, /is_owner/);
   assert.match(voiceSession, /get_signed_url/);
