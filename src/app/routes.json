@@ -196,6 +196,20 @@
     "description": "Freelancer profile verification."
   },
   {
+    "path": "/workspace/job-submit",
+    "area": "workspace",
+    "index": false,
+    "title": "Post a job | Venus",
+    "description": "Share a project brief and request suitable support from Venus."
+  },
+  {
+    "path": "/admin/saas/showcase",
+    "area": "admin",
+    "index": false,
+    "title": "Homepage showcase | Venus admin",
+    "description": "Manage homepage posters, videos, links and sponsored placements."
+  },
+  {
     "path": "/workspace/jobs",
     "area": "workspace",
     "index": false,
