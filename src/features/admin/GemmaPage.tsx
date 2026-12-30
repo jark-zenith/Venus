@@ -90,13 +90,17 @@ export default function GemmaPage() {
       if (!active) return;
       setOwnerAccess(isOwner ? "allowed" : "denied");
       if (!isOwner) return;
-      const { data: pendingData, error: pendingError } = await client.functions.invoke("gemma-assistant", { body: { mode: "pending_actions" } });
-      if (pendingError) {
-        if (active) setError(errorMessage(pendingError));
-        return;
+      try {
+        const { data: pendingData, error: pendingError } = await client.functions.invoke("gemma-assistant", { body: { mode: "pending_actions" } });
+        if (pendingError) {
+          if (active) setError(errorMessage(pendingError));
+          return;
+        }
+        if (active && Array.isArray(pendingData?.pending_actions)) setPendingActions(pendingData.pending_actions as PendingAction[]);
+      } catch (failure) {
+        if (active) setError(errorMessage(failure));
       }
-      if (active && Array.isArray(pendingData?.pending_actions)) setPendingActions(pendingData.pending_actions as PendingAction[]);
-    }).catch((failure) => {
+    }).catch(() => {
       if (active) setOwnerAccess("denied");
     });
     return () => {
