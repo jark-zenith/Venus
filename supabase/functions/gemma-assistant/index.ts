@@ -59,7 +59,7 @@ const tools = [
   { name: "list_contracts", description: "Read marketplace contracts, participants, amounts and status.", input_schema: { type: "object", properties: { status: { type: "string", enum: ["pending", "active", "completed", "disputed", "cancelled"] }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_freelancers", description: "Read freelancer profiles, skills, locations and verification status.", input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_clients", description: "Read client profiles and company details.", input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
-  { name: "list_services", description: "Read the Venus Digital Solutions public service catalogue and package prices.", input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
+  { name: "list_services", description: "Read the live Venus Digital Solutions public service catalogue and package prices. Active services are returned by default; include_inactive only when the owner asks about inactive catalogue entries. Always use this tool before quoting services or prices.", input_schema: { type: "object", properties: { include_inactive: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_movie_products", description: "Read Movie Shop catalogue listings and publication/rights flags.", input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_movie_orders", description: "Read Movie Shop orders, customer email and WhatsApp contact, payment and fulfilment status.", input_schema: { type: "object", properties: { status: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "propose_update_movie_product", description: "Prepare an approval-gated edit to a Movie Shop listing's title, synopsis, price or published state. Distribution-rights and test-only flags cannot be changed by Gemma.", input_schema: { type: "object", properties: { id: { type: "string" }, title: { type: "string", maxLength: 160 }, synopsis: { type: "string", maxLength: 1200 }, price_kes: { type: "integer", minimum: 3, maximum: 100000 }, is_published: { type: "boolean" } }, required: ["id"], additionalProperties: false } },
@@ -210,7 +210,9 @@ async function readTool(admin: ReturnType<typeof serviceClient>, user: ReturnTyp
     fail(error); return data ?? [];
   }
   if (name === "list_services") {
-    const { data, error } = await admin.from("service_catalog").select("id,service_key,title,category,description,packages,is_active,billing_period,sort_order").order("sort_order", { ascending: true }).limit(limit);
+    let query = admin.from("service_catalog").select("id,service_key,title,category,description,packages,is_active,billing_period,sort_order").order("sort_order", { ascending: true }).limit(limit);
+    if (input.include_inactive !== true) query = query.eq("is_active", true);
+    const { data, error } = await query;
     fail(error); return data ?? [];
   }
   if (name === "list_movie_products") {
