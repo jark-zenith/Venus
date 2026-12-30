@@ -81,7 +81,6 @@ export default function GemmaPage({ embedded = false, onClose }: { embedded?: bo
   const [voiceStatus, setVoiceStatus] = useState<"idle" | "connecting" | "connected" | "listening" | "speaking">("idle");
   const conversationRef = useRef<Awaited<ReturnType<typeof Conversation.startSession>> | null>(null);
   const messagesRef = useRef<ChatMessage[]>([WELCOME]);
-  const [providerStatus, setProviderStatus] = useState<{ anthropic: boolean; elevenlabs: boolean } | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -99,9 +98,6 @@ export default function GemmaPage({ embedded = false, onClose }: { embedded?: bo
       setOwnerAccess(isOwner ? "allowed" : "denied");
       if (!isOwner) return;
       try {
-        const { data: statusData, error: statusError } = await client.functions.invoke("gemma-assistant", { body: { mode: "status" } });
-        if (statusError) throw statusError;
-        if (active && statusData?.providers) setProviderStatus({ anthropic: statusData.providers.anthropic === true, elevenlabs: statusData.providers.elevenlabs === true });
         const { data: pendingData, error: pendingError } = await client.functions.invoke("gemma-assistant", { body: { mode: "pending_actions" } });
         if (pendingError) {
           if (active) setError(errorMessage(pendingError));
