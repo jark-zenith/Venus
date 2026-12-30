@@ -7,8 +7,7 @@ Gemma is the owner-only AI operations assistant in the React admin workspace at
 ## Access and approval model
 
 - The React page is visible to the Venus owner only.
-- Every Edge Function request authenticates the Supabase user, requires an verified Venus owner identity
-  session, and checks the user's ID against \`public.admin_users\`.
+- Every Edge Function request authenticates the Supabase user, requires a verified authenticated session, and checks the user's ID against \`public.admin_users\`.
 - Read operations use allow-listed queries and existing admin RPCs. Gemma has no
   arbitrary SQL execution tool.
 - Every write is prepared as a ten-minute approval request in the existing
@@ -92,7 +91,7 @@ Supabase Edge Function secrets for production voice mode.
 2. Apply the Gemma action-type migration.
 3. Deploy the \`gemma-assistant\` Edge Function.
 4. Deploy the React application.
-5. Sign in as the owner with an verified Venus owner identity session and test chat, read tools,
+5. Sign in as the owner with a verified authenticated owner session and test chat, read tools,
    proposal/approval/rejection, microphone permission, transcription and TTS.
 
 The current implementation uses turn-based recording rather than a continuous
