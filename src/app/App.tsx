@@ -64,6 +64,12 @@ function IvyWidgetLoader() {
   return null;
 }
 
+function PublicIssueWidget() {
+  const { pathname } = useRouter();
+  if (pathname.startsWith("/admin")) return null;
+  return <ReportIssueWidget position="right" />;
+}
+
 function PageFallback() {
   return (
     <div className="grid min-h-[50vh] place-items-center">
@@ -178,7 +184,7 @@ export default function App() {
           <WebMcpTools />
           <RouteView />
           <IvyWidgetLoader />
-          <ReportIssueWidget position="right" />
+          <PublicIssueWidget />
         </ToastProvider>
       </AuthProvider>
     </RouterProvider>

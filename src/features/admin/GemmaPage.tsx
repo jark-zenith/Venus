@@ -58,6 +58,17 @@ function errorMessage(error: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
+async function functionErrorMessage(error: unknown): Promise<string> {
+  if (error && typeof error === "object" && "context" in error) {
+    const context = (error as { context?: unknown }).context;
+    if (context instanceof Response) {
+      const payload = await context.clone().json().catch(() => null) as { message?: unknown } | null;
+      if (typeof payload?.message === "string" && payload.message.trim()) return payload.message;
+    }
+  }
+  return errorMessage(error);
+}
+
 function audioBlobFromBase64(value: string, mimeType: string): Blob {
   const binary = atob(value);
   const bytes = new Uint8Array(binary.length);
@@ -125,7 +136,7 @@ export default function GemmaPage({ embedded = false, onClose }: { embedded?: bo
       const { data, error: invokeError } = await client.functions.invoke("gemma-assistant", {
         body: { mode: "voice_speak", text: text.slice(0, 3000) },
       });
-      if (invokeError) throw invokeError;
+      if (invokeError) throw new Error(await functionErrorMessage(invokeError));
       if (!data?.audio_base64) throw new Error(data?.message || "ElevenLabs did not return audio.");
       const blob = audioBlobFromBase64(String(data.audio_base64), String(data.mime_type || "audio/mpeg"));
       const url = URL.createObjectURL(blob);
