@@ -4,7 +4,8 @@ import { getSupabase } from "@/lib/supabase";
 import { RequireOwner } from "../shared/access";
 
 type Item = { id:string; title:string; category:string; description:string; media_type:"image"|"video"|"poster"; media_path:string|null; poster_path:string|null; destination_url:string; cta_label:string; is_active:boolean; display_order:number; duration_seconds:number; is_sponsored:boolean; sponsor_name:string|null };
-type Draft = { title:string; category:string; description:string; media_type:Item["media_type"]; destination_url:string; cta_label:string; is_active:boolean; display_order:number; duration_seconds:number; is_sponsored:boolean; sponsor_name:string };\nconst empty: Draft = { title:"",category:"VENUS",description:"",media_type:"image",destination_url:"/",cta_label:"Explore",is_active:true,display_order:0,duration_seconds:5,is_sponsored:false,sponsor_name:"" };
+type Draft = { title:string; category:string; description:string; media_type:Item["media_type"]; destination_url:string; cta_label:string; is_active:boolean; display_order:number; duration_seconds:number; is_sponsored:boolean; sponsor_name:string };
+const empty: Draft = { title:"",category:"VENUS",description:"",media_type:"image",destination_url:"/",cta_label:"Explore",is_active:true,display_order:0,duration_seconds:5,is_sponsored:false,sponsor_name:"" };
 
 export default function ShowcasePage() { return <RequireOwner what="Homepage showcase"><ShowcaseManager /></RequireOwner>; }
 
