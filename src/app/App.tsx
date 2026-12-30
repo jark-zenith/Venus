@@ -46,7 +46,7 @@ function IvyWidgetLoader() {
 
     window.__VENUS_CHAT_WIDGET_LOADING__ = true;
     const script = document.createElement("script");
-    script.src = "/assets/js/chat-widget.js";
+    script.src = "/assets/js/chat-widget.js?v=ivy-20261230";
     script.async = true;
     script.dataset.venusChatWidget = "true";
     script.onload = () => {
