@@ -294,6 +294,13 @@
     "description": "Operational overview."
   },
   {
+    "path": "/admin/saas/gemma",
+    "area": "admin",
+    "index": false,
+    "title": "Gemma | Venus admin",
+    "description": "Private owner-only AI operations assistant for Venus Digital Solutions."
+  },
+  {
     "path": "/admin/saas/projects",
     "area": "admin",
     "index": false,
