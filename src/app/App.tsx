@@ -11,8 +11,58 @@ import WebMcpTools from "@/features/storefront/WebMcpTools";
 import { RouterProvider, useRouter } from "./router";
 import { matchAppRoute, type AppRoute } from "./routes";
 
+declare global {
+  interface Window {
+    __VENUS_CHAT_WIDGET_LOADED__?: boolean;
+    __VENUS_CHAT_WIDGET_LOADING__?: boolean;
+    VENUS_CHAT_WIDGET_INIT__?: () => void;
+    VENUS_CHAT_WIDGET_DESTROY__?: () => void;
+  }
+}
+
 const WorkspaceLayout = lazy(() => import("@/features/workspace/WorkspaceLayout"));
 const AdminLayout = lazy(() => import("@/features/admin/AdminLayout"));
+
+function IvyWidgetLoader() {
+  const { pathname } = useRouter();
+
+  useEffect(() => {
+    if (pathname.startsWith("/admin")) {
+      window.VENUS_CHAT_WIDGET_DESTROY__?.();
+      return;
+    }
+
+    if (window.VENUS_CHAT_WIDGET_INIT__) {
+      window.VENUS_CHAT_WIDGET_INIT__();
+      return;
+    }
+
+    const existing = document.querySelector<HTMLScriptElement>('script[data-venus-chat-widget="true"]');
+    if (existing) {
+      existing.addEventListener("load", () => window.VENUS_CHAT_WIDGET_INIT__?.(), { once: true });
+      return;
+    }
+    if (window.__VENUS_CHAT_WIDGET_LOADING__) return;
+
+    window.__VENUS_CHAT_WIDGET_LOADING__ = true;
+    const script = document.createElement("script");
+    script.src = "/assets/js/chat-widget.js";
+    script.async = true;
+    script.dataset.venusChatWidget = "true";
+    script.onload = () => {
+      window.__VENUS_CHAT_WIDGET_LOADING__ = false;
+      window.__VENUS_CHAT_WIDGET_LOADED__ = true;
+      window.VENUS_CHAT_WIDGET_INIT__?.();
+    };
+    script.onerror = () => {
+      window.__VENUS_CHAT_WIDGET_LOADING__ = false;
+      window.__VENUS_CHAT_WIDGET_LOADED__ = false;
+    };
+    document.head.appendChild(script);
+  }, [pathname]);
+
+  return null;
+}
 
 function PageFallback() {
   return (
@@ -127,6 +177,7 @@ export default function App() {
         <ToastProvider>
           <WebMcpTools />
           <RouteView />
+          <IvyWidgetLoader />
           <ReportIssueWidget position="right" />
         </ToastProvider>
       </AuthProvider>

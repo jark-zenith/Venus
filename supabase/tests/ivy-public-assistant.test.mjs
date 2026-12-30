@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const edge = readFileSync(new URL("../functions/ivy-public-assistant/index.ts", import.meta.url), "utf8");
+const config = readFileSync(new URL("../config.toml", import.meta.url), "utf8");
+const widget = readFileSync(new URL("../../assets/js/chat-widget.js", import.meta.url), "utf8");
+const app = readFileSync(new URL("../../src/app/App.tsx", import.meta.url), "utf8");
+const legacyShell = readFileSync(new URL("../../src/components/layout/LegacyPublicShell.tsx", import.meta.url), "utf8");
+
+test("public Ivy is a separate endpoint and leaves admin Ivy JWT-gated", () => {
+  assert.match(config, /\[functions\.ivy-assistant\]\s*verify_jwt = true/);
+  assert.match(config, /\[functions\.ivy-public-assistant\]\s*verify_jwt = false/);
+  assert.doesNotMatch(edge, /SUPABASE_SERVICE_ROLE_KEY|serviceClient|admin_users|hasAal2|propose_|approveAction|admin_action/i);
+});
+
+test("public Ivy reads only active public service catalogue rows", () => {
+  assert.match(edge, /SUPABASE_ANON_KEY/);
+  assert.match(edge, /from\("service_catalog"\)/);
+  assert.match(edge, /eq\("is_active", true\)/);
+  assert.match(edge, /select\("title,description,category,packages,sort_order"\)/);
+  assert.doesNotMatch(edge, /SUPABASE_SERVICE_ROLE_KEY|from\("visitor_messages"\)|from\("admin_users"\)/);
+});
+
+test("chat is read-only and uses the server-side Anthropic credential", () => {
+  assert.match(edge, /Deno\.env\.get\("ANTHROPIC_API_KEY"\)/);
+  assert.match(edge, /api\.anthropic\.com\/v1\/messages/);
+  assert.match(edge, /claude-sonnet-5-5/);
+  assert.match(edge, /Do not create accounts, submit forms, make purchases/);
+  assert.match(edge, /Do not claim to have read their private account records/);
+  assert.doesNotMatch(widget, /ANTHROPIC_API_KEY|ELEVENLABS_API_KEY|xi-api-key/);
+});
+
+test("voice transcription and speech use ElevenLabs from the Edge Function only", () => {
+  assert.match(edge, /api\.elevenlabs\.io\/v1\/speech-to-text/);
+  assert.match(edge, /scribe_v3/);
+  assert.match(edge, /api\.elevenlabs\.io\/v1\/text-to-speech/);
+  assert.match(edge, /eleven_flash_v2_5/);
+  assert.match(edge, /Deno\.env\.get\("ELEVENLABS_API_KEY"\)/);
+  assert.match(widget, /getUserMedia/);
+  assert.match(widget, /mode: "transcribe"/);
+  assert.match(widget, /mode: "speak"/);
+});
+
+test("floating Ivy loads on public and workspace React routes but is destroyed on admin routes", () => {
+  assert.match(app, /function IvyWidgetLoader/);
+  assert.match(app, /pathname\.startsWith\("\/admin"\)/);
+  assert.match(app, /VENUS_CHAT_WIDGET_DESTROY__/);
+  assert.match(app, /<IvyWidgetLoader \/>/);
+  assert.match(legacyShell, /ReportIssueWidget position="right"/);
+  assert.match(widget, /Ask Ivy/);
+  assert.match(widget, /window\.location\.pathname\.startsWith\("\/admin"\)/);
+});
+
+test("Ivy rate limits requests and bounds message and recording sizes", () => {
+  assert.match(edge, /RATE_LIMIT_MAX = 30/);
+  assert.match(edge, /length > 12/);
+  assert.match(edge, /length > 2000/);
+  assert.match(edge, /MAX_AUDIO_BASE64_CHARS/);
+  assert.match(widget, /MAX_RECORDING_MS = 15000/);
+});

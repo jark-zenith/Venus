@@ -9,7 +9,7 @@ import "@/styles/app.css";
 
 /**
  * Shared navigation for public legacy content while those pages are migrated
- * into the React storefront. Staff/account routes keep their dedicated shell.
+ * into the React storefront. Staff/account routes keep their dedicated shells.
  */
 export default function LegacyPublicShell({ children }: { children: ReactNode }) {
   return (
@@ -27,7 +27,7 @@ export default function LegacyPublicShell({ children }: { children: ReactNode })
             {children}
           </div>
           <SiteFooter />
-          <ReportIssueWidget position="left" />
+          <ReportIssueWidget position="right" />
         </div>
       </AuthProvider>
     </RouterProvider>
