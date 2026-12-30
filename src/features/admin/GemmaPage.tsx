@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useRouter } from "@/app/router";
-import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle, PageHeader } from "@/components/ui";
+import { Alert, Button, PageHeader } from "@/components/ui";
 import { getSupabase } from "@/lib/supabase";
+import { Conversation } from "@elevenlabs/client";
 
 type ChatMessage = {
   role: "user" | "assistant";
@@ -19,7 +20,7 @@ type PendingAction = {
 
 const WELCOME: ChatMessage = {
   role: "assistant",
-  content: "I’m Gemma, your Venus operations assistant. I can review live business records, the service catalogue, quotations, orders, projects, meetings and finance reports. I can also prepare supported changes for your approval. What would you like me to check?",
+  content: "Hi, I’m Gemma. I’m here with you. What would you like to talk about?",
 };
 
 const SECTION_PATHS: Record<string, string> = {
@@ -77,11 +78,15 @@ export default function GemmaPage({ embedded = false, onClose }: { embedded?: bo
   const [error, setError] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [assistantMode, setAssistantMode] = useState<"chat" | "voice">("chat");
-  const [providerStatus, setProviderStatus] = useState<{ anthropic: boolean; elevenlabs: boolean } | null>(null);
+  const [voiceStatus, setVoiceStatus] = useState<"idle" | "connecting" | "connected" | "listening" | "speaking">("idle");
+  const conversationRef = useRef<Awaited<ReturnType<typeof Conversation.startSession>> | null>(null);
+  const messagesRef = useRef<ChatMessage[]>([WELCOME]);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const audioUrlsRef = useRef<string[]>([]);
+
+  useEffect(() => { messagesRef.current = messages; }, [messages]);
 
   useEffect(() => {
     let active = true;
@@ -93,9 +98,6 @@ export default function GemmaPage({ embedded = false, onClose }: { embedded?: bo
       setOwnerAccess(isOwner ? "allowed" : "denied");
       if (!isOwner) return;
       try {
-        const { data: statusData, error: statusError } = await client.functions.invoke("gemma-assistant", { body: { mode: "status" } });
-        if (statusError) throw statusError;
-        if (active && statusData?.providers) setProviderStatus({ anthropic: statusData.providers.anthropic === true, elevenlabs: statusData.providers.elevenlabs === true });
         const { data: pendingData, error: pendingError } = await client.functions.invoke("gemma-assistant", { body: { mode: "pending_actions" } });
         if (pendingError) {
           if (active) setError(errorMessage(pendingError));
@@ -112,6 +114,7 @@ export default function GemmaPage({ embedded = false, onClose }: { embedded?: bo
       active = false;
       if (recorderRef.current?.state === "recording") recorderRef.current.stop();
       streamRef.current?.getTracks().forEach((track) => track.stop());
+      void conversationRef.current?.endSession(); conversationRef.current = null;
       audioUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
     };
   }, []);
@@ -240,6 +243,38 @@ export default function GemmaPage({ embedded = false, onClose }: { embedded?: bo
     if (recorderRef.current?.state === "recording") recorderRef.current.stop();
   };
 
+
+  const startVoiceCall = async () => {
+    if (voiceStatus === "connecting" || voiceStatus === "connected" || busy || voiceBusy || recording) return;
+    setVoiceError(null); setError(null); setVoiceStatus("connecting");
+    try {
+      const client = await getSupabase();
+      const { data, error: sessionError } = await client.functions.invoke("gemma-voice-session", { body: { mode: "signed_url" } });
+      if (sessionError) throw sessionError;
+      if (!data?.ok || typeof data.signed_url !== "string") throw new Error(data?.message || "Gemma could not create a secure voice session.");
+      const session = await Conversation.startSession({ signedUrl: data.signed_url, connectionType: "websocket",
+        onConnect: () => setVoiceStatus("connected"),
+        onDisconnect: () => { conversationRef.current = null; setVoiceStatus("idle"); setAssistantMode("chat"); },
+        onStatusChange: ({ status }) => setVoiceStatus(status === "connecting" ? "connecting" : status === "connected" ? "connected" : "idle"),
+        onModeChange: ({ mode }) => setVoiceStatus(mode === "speaking" ? "speaking" : "listening"),
+        onMessage: (event) => { const content = String(event.message || "").trim(); if (!content) return; const role = event.role === "user" || event.source === "user" ? "user" : "assistant"; setMessages((current) => [...current, { role, content }]); },
+        onError: (message) => setVoiceError(message || "The live voice connection encountered an error."),
+        clientTools: { ask_venus_gemma: async ({ message }: { message: string }) => {
+          const prompt = String(message || "").trim(); if (!prompt) return "No request was provided.";
+          const history = messagesRef.current.slice(-12).filter((item) => item.content.trim()).map(({ role, content }) => ({ role, content }));
+          if (history.length && history[history.length - 1].role === "user" && history[history.length - 1].content === prompt) history.pop();
+          const conversation = [...history, { role: "user" as const, content: prompt }].slice(-20); while (conversation.length && conversation[0].role !== "user") conversation.shift();
+          const { data: result, error: gemmaError } = await client.functions.invoke("gemma-assistant", { body: { mode: "chat", messages: conversation } });
+          if (gemmaError) throw gemmaError; if (!result?.ok) throw new Error(result?.message || result?.error || "The Venus Gemma backend could not complete the request.");
+          if (Array.isArray(result.pending_actions) && result.pending_actions.length) setPendingActions((current) => { const existing = new Set(current.map((item) => item.id)); return [...current, ...(result.pending_actions as PendingAction[]).filter((item) => !existing.has(item.id))]; });
+          const reply = String(result.reply || "The Venus Gemma backend returned no reply."); return JSON.stringify({ reply, pending_actions: result.pending_actions || [] });
+        } },
+      });
+      conversationRef.current = session; setAssistantMode("voice");
+    } catch (failure) { setVoiceStatus("idle"); setVoiceError(errorMessage(failure)); }
+  };
+  const endVoiceCall = async () => { const session = conversationRef.current; conversationRef.current = null; setVoiceStatus("idle"); setAssistantMode("chat"); if (session) await session.endSession(); };
+
   const handleApproval = async (action: PendingAction, mode: "approve" | "reject") => {
     if (actionBusy) return;
     setActionBusy(action.id);
@@ -291,129 +326,15 @@ export default function GemmaPage({ embedded = false, onClose }: { embedded?: bo
   }
 
   const openActions = pendingActions.filter((action) => !action.status || action.status === "pending");
-
   return (
-    <div className={embedded ? "fixed bottom-24 right-4 z-[100] flex max-h-[min(84vh,820px)] w-[min(1040px,calc(100vw-2rem))] flex-col gap-4 overflow-y-auto rounded-2xl border border-[#607b9f] bg-[#101c30] p-3 text-[#e8eef8] shadow-[0_24px_80px_rgba(0,0,0,0.58)] sm:p-5" : "grid gap-6"}>
-      <PageHeader
-        eyebrow="Private Venus assistant"
-        title="Gemma"
-        description="Ask questions about Venus operations, inspect live records, and prepare changes for your approval."
-        actions={<div className="flex items-center gap-2"><Badge tone="success">Owner only</Badge>{embedded ? <Button type="button" variant="secondary" size="sm" onClick={onClose}>Close</Button> : null}</div>}
-      />
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <Card className={embedded ? "overflow-hidden border-[#3d5878] bg-[#172a43] text-[#e8eef8]" : "overflow-hidden"}>
-          <CardHeader className="flex flex-row items-center justify-between gap-3">
-            <div>
-              <CardTitle>Conversation</CardTitle>
-              <p className="mt-1 text-xs text-mut">Chat: Anthropic · Voice transcription and speech: ElevenLabs</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" size="sm" variant={assistantMode === "chat" ? "primary" : "secondary"} onClick={() => setAssistantMode("chat")}>Chat</Button>
-              <Button type="button" size="sm" variant={assistantMode === "voice" ? "primary" : "secondary"} onClick={() => setAssistantMode("voice")}>Voice call</Button>
-              <Button type="button" variant="ghost" size="sm" onClick={clearConversation} disabled={busy || voiceBusy || recording}>Clear</Button>
-            </div>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            <div className="grid max-h-[58vh] min-h-[320px] gap-3 overflow-y-auto rounded-xl border border-line bg-bg p-3" aria-live="polite">
-              {messages.map((message, index) => (
-                <div key={index} className={message.role === "user" ? "ml-auto max-w-[92%]" : "mr-auto max-w-[92%]"}>
-                  <div className={message.role === "user" ? "rounded-2xl rounded-br-md bg-accent px-4 py-3 text-sm text-white" : "rounded-2xl rounded-bl-md border border-line bg-card px-4 py-3 text-sm leading-relaxed text-ink"}>
-                    <p className="whitespace-pre-wrap break-words">{message.content}</p>
-                    {message.audioUrl ? <audio className="mt-3 w-full" controls preload="none" src={message.audioUrl}>Audio playback is not supported by this browser.</audio> : null}
-                  </div>
-                  <p className={"mt-1 text-[11px] text-mut " + (message.role === "user" ? "text-right" : "text-left")}>{message.role === "user" ? "You" : "Gemma"}</p>
-                </div>
-              ))}
-              {busy ? <p className="text-xs text-mut">Gemma is checking the live Venus workspace…</p> : null}
-              {voiceBusy ? <p className="text-xs text-mut">Transcribing your recording and preparing a spoken reply…</p> : null}
-            </div>
-
-            {error ? <Alert tone="danger">{error}</Alert> : null}
-            {voiceError ? <Alert tone="warning">{voiceError}</Alert> : null}
-
-            {assistantMode === "chat" ? <form onSubmit={sendDraft} className="grid gap-3">
-              <label htmlFor="gemma-message" className="text-sm font-medium text-ink">Message Gemma</label>
-              <textarea
-                id="gemma-message"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                maxLength={4000}
-                rows={3}
-                placeholder="Ask about services, payments, orders, projects, meetings or a business decision…"
-                className="w-full resize-y rounded-xl border border-line bg-bg px-3 py-3 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
-                disabled={busy || voiceBusy || recording}
-              />
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-2">
-                  {recording ? (
-                    <Button type="button" variant="danger" onClick={stopRecording}>Stop recording</Button>
-                  ) : (
-                    <Button type="button" variant="secondary" onClick={() => void startRecording()} disabled={busy || voiceBusy}>Speak to Gemma</Button>
-                  )}
-                  <span className="self-center text-xs text-mut">Record a voice turn, stop recording, and Gemma will transcribe and speak its reply.</span>
-                </div>
-                <Button type="submit" disabled={!draft.trim() || busy || voiceBusy || recording}>Send message</Button>
-              </div>
-            </form> : <div className="grid justify-items-center gap-4 rounded-xl border border-[#405a7b] bg-[#102039] px-5 py-8 text-center">
-              <div className="grid size-20 place-items-center rounded-full border border-[#b7c7dc] bg-[#1b3e68] text-3xl text-white shadow-[0_0_0_8px_rgba(80,130,190,0.12)]">G</div>
-              <div className="grid gap-1"><p className="font-semibold text-[#f2f6fc]">Talk to Gemma</p><p className="max-w-md text-sm text-[#b9c9dd]">Tap to start recording, speak your instruction, then tap stop. Gemma will transcribe it and speak her response.</p></div>
-              {recording ? <Badge tone="danger">Recording · microphone active</Badge> : <Badge tone="success">Microphone starts only when you press the button</Badge>}
-              {recording ? <Button type="button" variant="danger" onClick={stopRecording}>Stop and send recording</Button> : <Button type="button" onClick={() => void startRecording()} disabled={busy || voiceBusy}>Start voice conversation</Button>}
-            </div>}
-          </CardContent>
-        </Card>
-
-        <aside className={embedded ? "grid content-start gap-4" : "grid content-start gap-4"}>
-          <Card>
-            <CardHeader><CardTitle>Approval queue</CardTitle></CardHeader>
-            <CardContent className="grid gap-3">
-              {openActions.length ? openActions.map((action) => (
-                <div key={action.id} className="rounded-xl border border-line bg-bg p-3">
-                  <Badge tone="warning">Awaiting approval</Badge>
-                  <p className="mt-2 text-sm font-medium text-ink">{action.summary}</p>
-                  <p className="mt-2 text-xs text-mut">Expires {new Date(action.expires_at).toLocaleString()}</p>
-                  <div className="mt-3 flex gap-2">
-                    <Button type="button" size="sm" onClick={() => void handleApproval(action, "approve")} loading={actionBusy === action.id} disabled={Boolean(actionBusy) || busy || voiceBusy}>Approve</Button>
-                    <Button type="button" size="sm" variant="secondary" onClick={() => void handleApproval(action, "reject")} disabled={Boolean(actionBusy) || busy || voiceBusy}>Reject</Button>
-                  </div>
-                </div>
-              )) : <p className="text-sm text-mut">No pending changes. When Gemma proposes an edit, you will review it here before it is applied.</p>}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader><CardTitle>What Gemma can manage</CardTitle></CardHeader>
-            <CardContent>
-              <ul className="grid gap-2 text-sm text-mut">
-                <li>• Live Venus services and package pricing</li>
-                <li>• Clients, quotations, requests, team and career applications</li>
-                <li>• Marketplace jobs, contracts, freelancers and account status</li>
-                <li>• Venus Shop and Movie Shop catalogues, orders and enquiries</li>
-                <li>• Projects, task updates, Host Meeting attendance and file metadata</li>
-                <li>• Team directory, staff permission assignments, notifications and audit history</li>
-                <li>• FX rates and the retail sources behind Venus Shop prices</li>
-                <li>• Finance reports, payments, refunds and expenses (read-only)</li>
-                <li>• Approval-gated updates to supported records and settings</li>
-              </ul>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader><CardTitle>Security</CardTitle></CardHeader>
-            <CardContent className="grid gap-2 text-sm text-mut">
-              <p>Gemma is owner-only. The server checks your signed-in Venus owner identity on every request; staff accounts cannot use this assistant.</p>
-              <div className="grid gap-1.5 text-xs">
-                <p className="font-semibold text-ink">Provider configuration</p>
-                <p>Anthropic: {providerStatus ? providerStatus.anthropic ? "Configured" : "Missing key" : "Checking…"}</p>
-                <p>ElevenLabs: {providerStatus ? providerStatus.elevenlabs ? "Configured" : "Missing key" : "Checking…"}</p>
-              </div>
-              <p>Provider API keys stay in Supabase Edge Function secrets, never in the browser.</p>
-              <p>Conversation history is held in this page session and is cleared when you clear the conversation or leave the page.</p>
-            </CardContent>
-          </Card>
-        </aside>
-      </div>
+    <div className={embedded ? "fixed bottom-24 right-4 z-[100] flex max-h-[min(88vh,860px)] w-[min(860px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-[#536f91] bg-[#0b1423] text-[#e8eef8] shadow-[0_24px_90px_rgba(0,0,0,0.65)]" : "mx-auto grid w-full max-w-5xl gap-4"}>
+      <header className="flex items-center justify-between gap-3 border-b border-[#334a67] px-4 py-4 sm:px-6"><div className="flex min-w-0 items-center gap-3"><div className="grid size-11 shrink-0 place-items-center rounded-full border border-[#7293ba] bg-gradient-to-br from-[#5ca9ed] via-[#24578f] to-[#101f39] text-lg font-semibold text-white shadow-[0_0_24px_rgba(75,155,235,0.32)]">G</div><div className="min-w-0"><h1 className="truncate text-lg font-semibold tracking-wide text-white">Gemma</h1><p className="text-xs text-[#9fb4ce]">Personal AI · Venus owner workspace</p></div><span className="hidden rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-1 text-[10px] text-emerald-200 sm:inline-flex">Private</span></div><div className="flex shrink-0 items-center gap-2"><Button type="button" size="sm" variant="secondary" onClick={clearConversation} disabled={busy || voiceBusy || recording || voiceStatus === "connected"}>Clear</Button>{embedded ? <Button type="button" size="sm" variant="ghost" onClick={onClose}>Close</Button> : null}</div></header>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-4 sm:px-6"><div className="flex items-center justify-center gap-2 text-[11px] text-[#8298b4]"><span className="size-1.5 rounded-full bg-emerald-400"/> Private owner session · Anthropic reasoning · ElevenLabs voice</div>
+        <div className="grid min-h-[280px] max-h-[52vh] gap-4 overflow-y-auto px-1 py-2 sm:min-h-[360px]" aria-live="polite">{messages.map((message, index) => <div key={index} className={message.role === "user" ? "ml-auto flex max-w-[88%] flex-col items-end" : "mr-auto flex max-w-[92%] flex-col items-start"}><div className={message.role === "user" ? "rounded-2xl rounded-br-md bg-[#2563c7] px-4 py-3 text-sm leading-relaxed text-white shadow-lg" : "rounded-2xl rounded-bl-md border border-[#344b69] bg-[#172438] px-4 py-3 text-sm leading-relaxed text-[#e5edf8]"}><p className="whitespace-pre-wrap break-words">{message.content}</p>{message.audioUrl ? <audio className="mt-3 w-full" controls preload="none" src={message.audioUrl}>Audio playback is not supported by this browser.</audio> : null}</div><span className="mt-1 px-1 text-[10px] text-[#758ba7]">{message.role === "user" ? "You" : "Gemma"}</span></div>)}{busy ? <p className="text-xs text-[#9db0c8]">Gemma is thinking…</p> : null}{voiceBusy ? <p className="text-xs text-[#9db0c8]">Transcribing your voice message…</p> : null}
+          {openActions.map((action) => <div key={action.id} className="mr-auto w-full max-w-lg rounded-2xl border border-amber-300/30 bg-amber-300/10 p-4"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold uppercase tracking-wider text-amber-100">Approval required</p><span className="text-[10px] text-amber-100/70">Expires {new Date(action.expires_at).toLocaleTimeString()}</span></div><p className="mt-2 text-sm text-[#f6edda]">{action.summary}</p><div className="mt-3 flex gap-2"><Button type="button" size="sm" onClick={() => void handleApproval(action, "approve")} loading={actionBusy === action.id} disabled={Boolean(actionBusy) || busy || voiceBusy}>Approve</Button><Button type="button" size="sm" variant="secondary" onClick={() => void handleApproval(action, "reject")} disabled={Boolean(actionBusy) || busy || voiceBusy}>Reject</Button></div></div>)}
+        </div>{error ? <Alert tone="danger">{error}</Alert> : null}{voiceError ? <Alert tone="warning">{voiceError}</Alert> : null}</div>
+      <form onSubmit={sendDraft} className="border-t border-[#334a67] bg-[#101c2d] px-3 pb-3 pt-3 sm:px-5 sm:pb-5"><div className="flex items-end gap-2 rounded-2xl border border-[#435d7c] bg-[#080f1b] p-2 shadow-inner focus-within:border-[#6da6e8]"><textarea id="gemma-message" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); if (draft.trim() && !busy && !voiceBusy && voiceStatus !== "connected") void sendMessage(draft).then(() => setDraft("")); } }} maxLength={4000} rows={2} placeholder="Message Gemma…" aria-label="Message Gemma" className="max-h-36 min-h-[48px] flex-1 resize-y bg-transparent px-2 py-2 text-sm text-white outline-none placeholder:text-[#74869d]" disabled={busy || voiceBusy || recording || voiceStatus === "connected"}/>{recording ? <Button type="button" variant="danger" size="sm" onClick={stopRecording} aria-label="Stop recording">Stop</Button> : <Button type="button" variant="ghost" size="sm" onClick={() => void startRecording()} disabled={busy || voiceBusy || voiceStatus === "connected"} aria-label="Record a voice message"><span className="text-lg">🎙</span></Button>}<Button type="submit" size="sm" className="size-9 px-0" disabled={!draft.trim() || busy || voiceBusy || recording || voiceStatus === "connected"} aria-label="Send message"><svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></Button></div><div className="mt-3 flex items-center justify-between gap-3"><p className="text-[10px] text-[#7186a0]">Enter to send · Shift + Enter for a new line</p><Button type="button" size="sm" onClick={() => void startVoiceCall()} disabled={voiceStatus === "connecting" || voiceStatus === "connected" || busy || voiceBusy || recording} className="rounded-full bg-[#1d4f91] text-white hover:bg-[#2867b7]"><span className="mr-1">☎</span>{voiceStatus === "connecting" ? "Connecting…" : "Live call"}</Button></div></form>
+      {assistantMode === "voice" || voiceStatus === "connecting" ? <div className="fixed inset-0 z-[200] grid place-items-center bg-[#050a13]/95 px-5 py-8 backdrop-blur-xl"><div className="absolute right-5 top-5"><Button type="button" variant="secondary" size="sm" onClick={() => void endVoiceCall()}>End call</Button></div><div className="grid justify-items-center gap-8 text-center"><div className="relative grid size-64 place-items-center sm:size-80"><div className="absolute inset-0 rounded-full border border-[#4d83bb]/30 animate-ping" style={{ animationDuration: "3s" }}/><div className="absolute inset-5 rounded-full border border-[#6cb8f2]/30 animate-pulse"/><div className="absolute inset-10 rounded-full bg-[radial-gradient(circle,rgba(73,160,235,0.22),rgba(17,42,76,0.04)_65%,transparent_72%)] blur-md"/><div className="relative grid size-36 place-items-center rounded-full border border-[#9bc8f2]/70 bg-[radial-gradient(circle_at_32%_24%,#b8e8ff,#438dd2_30%,#163b70_68%,#071629)] text-5xl font-semibold text-white shadow-[0_0_55px_rgba(63,153,235,0.55),inset_0_0_30px_rgba(255,255,255,0.25)] sm:size-44">G</div></div><div className="grid gap-2"><h2 className="text-2xl font-semibold text-white">Gemma</h2><p className="text-sm text-[#b7cbe3]">{voiceStatus === "connecting" ? "Connecting securely…" : voiceStatus === "speaking" ? "Gemma is speaking" : voiceStatus === "listening" ? "Listening to you…" : voiceStatus === "connected" ? "Connected · Speak naturally" : "Starting your private voice session…"}</p></div><div className="flex items-center gap-3"><span className={"size-2 rounded-full " + (voiceStatus === "speaking" ? "bg-sky-300 animate-ping" : "bg-emerald-400 animate-pulse")}/><span className="text-xs uppercase tracking-[0.24em] text-[#8faac9]">{voiceStatus === "speaking" ? "Speaking" : "Live voice"}</span></div><Button type="button" variant="danger" onClick={() => void endVoiceCall()} className="rounded-full px-8">End conversation</Button></div></div> : null}
     </div>
   );
 }
