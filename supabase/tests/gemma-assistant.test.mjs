@@ -5,6 +5,7 @@ import test from "node:test";
 const edge = readFileSync(new URL("../functions/gemma-assistant/index.ts", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../migrations/20261230120000_gemma_assistant_expanded_actions.sql", import.meta.url), "utf8");
 const page = readFileSync(new URL("../../src/features/admin/GemmaPage.tsx", import.meta.url), "utf8");
+const voiceSession = readFileSync(new URL("../functions/gemma-voice-session/index.ts", import.meta.url), "utf8");
 const routes = readFileSync(new URL("../../src/app/routes.json", import.meta.url), "utf8");
 
 test("Gemma is owner-gated without forcing AAL2 on the owner session", () => {
@@ -43,9 +44,13 @@ test("The approval constraint includes the expanded action set", () => {
 
 test("Gemma UI is owner-gated and provider keys stay server-side", () => {
   assert.match(page, /my_staff_access/);
-  assert.match(page, /providerStatus/);
+  assert.match(page, /voiceStatus/);
   assert.match(page, /assistantMode/);
-  assert.match(page, /Start voice conversation/);
+  assert.match(page, /Conversation\\.startSession/);
+  assert.match(page, /Live call/);
+  assert.match(page, /Enter to send/);
+  assert.match(page, /ask_venus_gemma/);
+  assert.doesNotMatch(page, /What Gemma can manage|Approval queue/);
   assert.match(page, /fixed bottom-24/);
   assert.doesNotMatch(page, /ANTHROPIC_API_KEY|ELEVENLABS_API_KEY|xi-api-key/);
   assert.match(routes, /\/admin\/saas\/gemma/);
@@ -74,4 +79,14 @@ test("Pending approvals survive navigation away from Gemma", () => {
   assert.match(edge, /mode === "pending_actions"/);
   assert.match(edge, /name === "list_pending_actions"/);
   assert.match(page, /mode: "pending_actions"/);
+});
+
+test("Gemma live voice sessions require an authenticated Venus owner", () => {
+  assert.match(voiceSession, /auth\\.getUser/);
+  assert.match(voiceSession, /my_staff_access/);
+  assert.match(voiceSession, /is_owner/);
+  assert.match(voiceSession, /get_signed_url/);
+  assert.match(voiceSession, /ELEVENLABS_API_KEY/);
+  assert.match(voiceSession, /Access-Control-Allow-Origin/);
+  assert.doesNotMatch(voiceSession, /SUPABASE_SERVICE_ROLE_KEY/);
 });
