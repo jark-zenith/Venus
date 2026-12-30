@@ -962,7 +962,7 @@ async function speakWithElevenLabs(req: Request, text: string): Promise<Response
   if (!apiKey) return json(req, { error: "gemma_voice_not_configured", message: "Gemma voice is installed, but the ElevenLabs API key is not configured in Supabase Edge Function secrets." }, 503);
   const clean = text.trim();
   if (!clean || clean.length > 3000) return json(req, { error: "invalid_speech_text", message: "Voice responses must contain between 1 and 3,000 characters." }, 400);
-  const voiceId = Deno.env.get("GEMMA_ELEVENLABS_VOICE_ID") || "GWbdtRVAGfxByHrmRcdM";
+  const voiceId = Deno.env.get("GEMMA_ELEVENLABS_VOICE_ID") || "6fLd3vCll0LutxnciLI8";
   const modelId = Deno.env.get("GEMMA_ELEVENLABS_TTS_MODEL") || "eleven_flash_v2_5";
   const response = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(voiceId) + "?output_format=mp3_44100_128", {
     method: "POST",
