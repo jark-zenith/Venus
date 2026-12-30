@@ -16,6 +16,7 @@
     "test": "node --test --test-reporter=spec \"src/**/*.test.ts\" \"supabase/tests/*.test.mjs\""
   },
   "dependencies": {
+    "@elevenlabs/client": "1.45.0",
     "clsx": "2.1.1",
     "html-react-parser": "6.1.13",
     "pdfjs-dist": "6.5.438",
