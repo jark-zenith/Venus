@@ -1,5 +1,4 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { hasAal2 } from "./jwt-aal.js";
 
 const SITE_ORIGINS = [
   Deno.env.get("SITE_ORIGIN") ?? "",
@@ -117,7 +116,7 @@ const tools = [
 
 const SYSTEM_PROMPT = [
   "You are Gemma, the private AI operations assistant for Venus Digital Solutions.",
-  "You operate only inside the authenticated Venus owner dashboard. The server independently verifies the signed-in owner and AAL2 session on every request.",
+  "You operate only inside the authenticated Venus owner dashboard. The server independently verifies the signed-in owner account on every request.",
   "Venus's public website is https://venuswork.co.ke. The live public.service_catalog table is the source of truth for every Venus service, package tier, description and price. Before describing services or quoting prices, call list_services. Never invent or rely on stale service lists.",
   "Be concise, professional, practical and operationally useful. Address the owner as Mr. Pruden when natural. Use KSh for Kenyan shilling amounts and preserve source currencies where the records show USD.",
   "Use live tools for questions about the catalogue, customers, quotations, payments, refunds, expenses, FX rates, products and their retail price sources, orders, Movie Shop, marketplace, projects, project members and updates, meetings and attendance, team directory and staff permission assignments, admin notifications, audit history, enquiries, homepage showcase and workspace settings. Never invent counts, people, statuses, dates, financial results or business facts.",
@@ -993,10 +992,6 @@ Deno.serve(async (req: Request) => {
     const { data: authData, error: authError } = await user.auth.getUser();
     const actor = authData?.user;
     if (authError || !actor) return json(req, { error: "authentication_required" }, 401);
-    if (!hasAal2(req)) {
-      return json(req, { error: "mfa_required", message: "Complete multi-factor authentication before using the Venus admin assistant." }, 403);
-    }
-
     const admin = serviceClient();
     const { data: adminRow, error: adminError } = await admin.from("admin_users").select("user_id").eq("user_id", actor.id).maybeSingle();
     if (adminError || !adminRow) return json(req, { error: "administrator_access_required" }, 403);
@@ -1013,6 +1008,15 @@ Deno.serve(async (req: Request) => {
     try { body = await req.json(); } catch { return json(req, { error: "invalid_request" }, 400); }
     const mode = String(body.mode ?? "chat");
 
+    if (mode === "status") {
+      return json(req, {
+        ok: true,
+        providers: {
+          anthropic: Boolean(Deno.env.get("ANTHROPIC_API_KEY")),
+          elevenlabs: Boolean(Deno.env.get("ELEVENLABS_API_KEY")),
+        },
+      });
+    }
 
     if (mode === "voice_speak") {
       return await speakWithElevenLabs(req, String(body.text ?? ""));

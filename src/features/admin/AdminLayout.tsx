@@ -8,6 +8,7 @@ import { getSupabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { DASHBOARDS, dashboardForPath, dashboardHome, visibleItems, type AccessContext } from "./nav";
 import { GoogleMark, OrDivider } from "@/features/auth/shared";
+import GemmaPage from "./GemmaPage";
 
 function passkeyFailureMessage(failure: unknown, action: "sign-in" | "register"): string {
   const details = failure && typeof failure === "object"
@@ -385,6 +386,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const { access, can, isStaff, user, profile, signOut, refresh } = useAuth();
   const { pathname } = useRouter();
   const [verifiedUserId, setVerifiedUserId] = useState<string | null>(null);
+  const [gemmaOpen, setGemmaOpen] = useState(false);
 
   const verifyAccount = async (userId: string) => {
     const client = await getSupabase();
@@ -415,6 +417,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const name = displayName(profile, user);
 
   return (
+    <>
     <AppShell
       label={`${current.label} navigation`}
       className="venus-dashboard-background"
@@ -446,5 +449,22 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     >
       {children}
     </AppShell>
+    {access.isOwner && pathname !== "/admin/saas/gemma" ? (
+      <>
+        {gemmaOpen ? <GemmaPage embedded onClose={() => setGemmaOpen(false)} /> : null}
+        <button
+          type="button"
+          onClick={() => setGemmaOpen((open) => !open)}
+          aria-label={gemmaOpen ? "Close Gemma assistant" : "Open Gemma assistant"}
+          aria-expanded={gemmaOpen}
+          className="fixed bottom-5 right-5 z-[110] flex items-center gap-2 rounded-full border border-[#a8bfdc] bg-[#173b68] px-4 py-3 text-sm font-semibold text-white shadow-[0_12px_36px_rgba(8,20,40,0.42)] transition hover:bg-[#24558e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e6edf7]"
+        >
+          <span className="grid size-8 place-items-center rounded-full border border-[#d0dbea] bg-[#a62e43] text-base font-bold">G</span>
+          <span>Gemma</span>
+          <span aria-hidden="true" className="text-lg leading-none">{gemmaOpen ? "×" : "+"}</span>
+        </button>
+      </>
+    ) : null}
+    </>
   );
 }

@@ -7,10 +7,11 @@ const migration = readFileSync(new URL("../migrations/20261230120000_gemma_assis
 const page = readFileSync(new URL("../../src/features/admin/GemmaPage.tsx", import.meta.url), "utf8");
 const routes = readFileSync(new URL("../../src/app/routes.json", import.meta.url), "utf8");
 
-test("Gemma is owner- and AAL2-gated", () => {
-  assert.match(edge, /hasAal2\(req\)/);
+test("Gemma is owner-gated without forcing AAL2 on the owner session", () => {
+  assert.doesNotMatch(edge, /hasAal2\(req\)|mfa_required/);
   assert.match(edge, /from\("admin_users"\)/);
   assert.match(edge, /authentication_required/);
+  assert.match(edge, /administrator_access_required/);
 });
 
 test("Gemma reads the live Venus service catalogue", () => {
@@ -29,6 +30,8 @@ test("Gemma writes only through the approval queue", () => {
 
 test("ElevenLabs credentials are read only from server environment", () => {
   assert.match(edge, /Deno\.env\.get\("ELEVENLABS_API_KEY"\)/);
+  assert.match(edge, /mode === "status"/);
+  assert.match(edge, /Deno\.env\.get\("ANTHROPIC_API_KEY"\)/);
   assert.doesNotMatch(edge, /xi-[A-Za-z0-9_-]{24,}/);
 });
 
@@ -40,8 +43,19 @@ test("The approval constraint includes the expanded action set", () => {
 
 test("Gemma UI is owner-gated and provider keys stay server-side", () => {
   assert.match(page, /my_staff_access/);
+  assert.match(page, /providerStatus/);
+  assert.match(page, /assistantMode/);
+  assert.match(page, /Start voice conversation/);
+  assert.match(page, /fixed bottom-24/);
   assert.doesNotMatch(page, /ANTHROPIC_API_KEY|ELEVENLABS_API_KEY|xi-api-key/);
   assert.match(routes, /\/admin\/saas\/gemma/);
+});
+
+test("Owner admin layout mounts a floating Gemma launcher outside the dedicated assistant page", () => {
+  const layout = readFileSync(new URL("../../src/features/admin/AdminLayout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /GemmaPage embedded/);
+  assert.match(layout, /Open Gemma assistant/);
+  assert.match(layout, /access\.isOwner/);
 });
 
 test("Gemma uses verified ElevenLabs speech models and default voice", () => {
