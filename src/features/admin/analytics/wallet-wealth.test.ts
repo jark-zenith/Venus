@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allocateWalletBalances, DEFAULT_WALLET_ALLOCATION, getWalletWealthTier } from "./wallet-wealth";
+import { allocateWalletBalances, DEFAULT_WALLET_ALLOCATION, getWalletWealthTier } from "./wallet-wealth.ts";
 
 test("wealth card changes colour at each ten-dollar milestone below fifty", () => {
   assert.equal(getWalletWealthTier(0).id, "frost");
