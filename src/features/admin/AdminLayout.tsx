@@ -461,7 +461,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           onClick={() => setGemmaOpen((open) => !open)}
           aria-label={gemmaOpen ? "Close Gemma assistant" : "Open Gemma assistant"}
           aria-expanded={gemmaOpen}
-          className="fixed bottom-5 right-5 z-[110] flex items-center gap-2 rounded-full border border-[#a8bfdc] bg-[#173b68] px-4 py-3 text-sm font-semibold text-white shadow-[0_12px_36px_rgba(8,20,40,0.42)] transition hover:bg-[#24558e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e6edf7]"
+          className="venus-gemma-launcher fixed bottom-5 right-5 z-[110] flex items-center gap-2 rounded-full border border-[#a8bfdc] bg-[#173b68] px-4 py-3 text-sm font-semibold text-white shadow-[0_12px_36px_rgba(8,20,40,0.42)] transition hover:bg-[#24558e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e6edf7]"
         >
           <span className="grid size-8 place-items-center rounded-full border border-[#d0dbea] bg-[#a62e43] text-base font-bold">G</span>
           <span>Gemma</span>

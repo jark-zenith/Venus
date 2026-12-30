@@ -45,7 +45,7 @@ export function SiteHeader() {
     <header className="no-print sticky top-0 z-40 border-b border-line bg-bg/92 backdrop-blur supports-[backdrop-filter]:bg-bg/80">
       <Container className="flex h-[68px] items-center gap-4">
         <Logo />
-        <nav aria-label="Main navigation" className="ml-4 hidden items-center gap-1 lg:flex">
+        <nav aria-label="Main navigation" className="ml-4 hidden items-center gap-1 xl:flex">
           {PRIMARY_LINKS.map((link) => {
             const isMeeting = link.to === "/host-meeting";
             const active = !link.disabled && (pathname === link.to || (isMeeting && pathname.startsWith("/host-meeting/")));
@@ -106,7 +106,7 @@ export function SiteHeader() {
         </Link>
         <button
           type="button"
-          className="grid size-11 place-items-center rounded-full text-ink hover:bg-card lg:hidden"
+          className="grid size-11 place-items-center rounded-full text-ink hover:bg-card xl:hidden"
           aria-expanded={open}
           aria-controls="venus-mobile-nav"
           aria-label={open ? "Close navigation" : "Open navigation"}
@@ -116,7 +116,7 @@ export function SiteHeader() {
         </button>
       </Container>
       {open ? (
-        <nav id="venus-mobile-nav" aria-label="Mobile navigation" className="border-t border-line bg-bg lg:hidden">
+        <nav id="venus-mobile-nav" aria-label="Mobile navigation" className="border-t border-line bg-bg xl:hidden">
           <Container className="grid gap-1 py-3">
             {PRIMARY_LINKS.map((link) => link.disabled ? (
               <span key={link.to} aria-disabled="true" title="Coming soon" className="cursor-not-allowed rounded-xl px-3 py-3 text-[15px] font-semibold text-mut/70">

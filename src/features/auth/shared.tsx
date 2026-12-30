@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useState, type InputHTMLAttributes, type ReactNo
 import { useRouter } from "@/app/router";
 import { safeNextPath } from "@/app/routes";
 import { Card, Container, Input } from "@/components/ui";
+import { Logo } from "@/components/layout/Logo";
 import { useAuth } from "@/lib/auth";
 import { toUserError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -65,12 +66,30 @@ export function AuthLayout({
   wide?: boolean;
 }) {
   return (
-    <Container className="py-12 sm:py-16">
-      <div className={cn("mx-auto w-full", wide ? "max-w-xl" : "max-w-md")}>
-        <h1 className="text-center text-2xl font-bold tracking-tight text-ink sm:text-[28px]">{title}</h1>
-        {description ? <p className="mx-auto mt-2 max-w-sm text-center text-[15px] leading-relaxed text-mut">{description}</p> : null}
-        <Card className="mt-8 p-6 sm:p-8">{children}</Card>
-        {footer ? <div className="mt-6 text-center text-sm text-mut">{footer}</div> : null}
+    <Container className={cn("py-8 sm:py-12", wide && "lg:py-14")}>
+      <div className={cn("mx-auto w-full", wide ? "max-w-6xl lg:grid lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1fr)] lg:items-center lg:gap-10 xl:gap-16" : "max-w-md")}>
+        {wide ? (
+          <aside className="venus-auth-story" aria-label="About Venus Digital Solutions">
+            <Logo className="text-white" />
+            <div className="mt-14 max-w-lg">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a9caff]">VENUS DIGITAL SOLUTIONS · KENYA</p>
+              <h2 className="mt-4 text-4xl font-bold leading-[1.04] tracking-tight text-white xl:text-5xl">Your next step starts here.</h2>
+              <p className="mt-5 max-w-md text-base leading-relaxed text-blue-100/80">A single place to explore digital services, request quotations, follow projects and keep your Venus account organised.</p>
+              <ul className="mt-8 grid gap-3 text-sm font-medium text-blue-50/90">
+                <li className="flex items-center gap-3"><span className="venus-auth-check" aria-hidden="true">✓</span>Track quotations, payments and project progress</li>
+                <li className="flex items-center gap-3"><span className="venus-auth-check" aria-hidden="true">✓</span>Keep orders, receipts and support together</li>
+                <li className="flex items-center gap-3"><span className="venus-auth-check" aria-hidden="true">✓</span>Apply to join the Venus team</li>
+              </ul>
+            </div>
+            <p className="mt-auto pt-12 text-xs font-semibold tracking-[0.16em] text-blue-100/55">BUILD · CONNECT · GROW</p>
+          </aside>
+        ) : null}
+        <div className="mx-auto w-full max-w-xl min-w-0 lg:max-w-none">
+          <h1 className="text-center text-2xl font-bold tracking-tight text-ink sm:text-[28px]">{title}</h1>
+          {description ? <p className="mx-auto mt-2 max-w-sm text-center text-[15px] leading-relaxed text-mut">{description}</p> : null}
+          <Card className="mt-6 p-5 sm:mt-8 sm:p-8">{children}</Card>
+          {footer ? <div className="mt-5 text-center text-sm text-mut">{footer}</div> : null}
+        </div>
       </div>
     </Container>
   );

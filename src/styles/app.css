@@ -387,3 +387,203 @@
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
+
+
+/* Venus responsive system: shared safeguards for public, auth, workspace,
+   admin and legacy pages. Keep the existing page layouts; prevent viewport
+   overflow and make overlays and controls safe on touch devices. */
+:root {
+  --venus-safe-top: env(safe-area-inset-top, 0px);
+  --venus-safe-right: env(safe-area-inset-right, 0px);
+  --venus-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --venus-safe-left: env(safe-area-inset-left, 0px);
+}
+html {
+  min-width: 320px;
+  scroll-padding-top: 5.5rem;
+  overflow-x: clip;
+}
+body {
+  min-width: 320px;
+  overflow-x: clip;
+}
+#root {
+  min-height: 100vh;
+  min-height: 100dvh;
+  min-width: 0;
+}
+img, video, canvas, svg {
+  max-width: 100%;
+}
+main, main > *, section, article, form, fieldset {
+  min-width: 0;
+}
+input, select, textarea {
+  min-width: 0;
+  max-width: 100%;
+  font-size: max(16px, 1em);
+}
+pre, code, td, th, p, h1, h2, h3, h4, a, button, label {
+  overflow-wrap: anywhere;
+}
+button, [role="button"], input[type="checkbox"], input[type="radio"] {
+  touch-action: manipulation;
+}
+
+/* Auth: the 21st.dev split-screen composition is deliberately limited to
+   the existing wide sign-up flow; authentication behaviour stays native. */
+.venus-auth-story {
+  position: relative;
+  display: none;
+  min-height: 610px;
+  overflow: hidden;
+  flex-direction: column;
+  border: 1px solid rgba(154, 190, 245, .24);
+  border-radius: 30px;
+  padding: clamp(28px, 4vw, 52px);
+  background:
+    radial-gradient(ellipse at 82% 12%, rgba(67, 132, 255, .34), transparent 42%),
+    radial-gradient(ellipse at 8% 88%, rgba(207, 169, 92, .15), transparent 38%),
+    linear-gradient(145deg, #07172f 0%, #0d2b52 58%, #10213b 100%);
+  box-shadow: 0 28px 80px rgba(7, 22, 46, .16);
+}
+.venus-auth-story::after {
+  position: absolute;
+  right: -100px;
+  bottom: -150px;
+  width: 360px;
+  height: 360px;
+  border: 1px solid rgba(186, 210, 245, .13);
+  border-radius: 50%;
+  box-shadow: 0 0 0 36px rgba(186, 210, 245, .035), 0 0 0 72px rgba(186, 210, 245, .025);
+  content: "";
+  pointer-events: none;
+}
+.venus-auth-story > * { position: relative; z-index: 1; }
+.venus-auth-story > a { color: #fff; }
+.venus-auth-check {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  place-items: center;
+  border: 1px solid rgba(185, 211, 255, .35);
+  border-radius: 50%;
+  color: #f3d79d;
+  background: rgba(255, 255, 255, .08);
+}
+
+/* Public navigation: avoid squeezing the full link set into small laptops. */
+#venus-mobile-nav {
+  max-height: calc(100dvh - 68px - var(--venus-safe-top));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: max(.75rem, var(--venus-safe-bottom));
+}
+.venus-shell-drawer {
+  padding-top: max(1rem, var(--venus-safe-top));
+  padding-bottom: max(1rem, var(--venus-safe-bottom));
+  overscroll-behavior: contain;
+}
+.venus-dashboard-background,
+.venus-dashboard-background > div,
+.venus-dashboard-background > div > main {
+  min-width: 0;
+}
+.venus-dashboard-background > div > main {
+  width: 100%;
+}
+.venus-dashboard-background [role="dialog"]:not([aria-label$="navigation"]),
+.venus-dashboard-background dialog,
+.venus-dashboard-background [data-popover-panel] {
+  max-width: min(calc(100% - 24px), 46rem);
+  max-height: calc(100dvh - var(--venus-safe-top) - var(--venus-safe-bottom) - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.venus-gemma-launcher {
+  right: max(1.25rem, var(--venus-safe-right));
+  bottom: max(1.25rem, var(--venus-safe-bottom));
+  max-width: calc(100vw - 24px - var(--venus-safe-left) - var(--venus-safe-right));
+}
+.venus-dashboard-background .overflow-x-auto,
+.venus-legacy-content .overflow-x-auto {
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.venus-showcase-hero {
+  min-width: 0;
+}
+.venus-poster-frame,
+.venus-poster-caption {
+  max-width: 100%;
+}
+
+@media (min-width: 1024px) {
+  .venus-auth-story { display: flex; }
+}
+
+@media (max-width: 1023px) {
+  .venus-dashboard-background { background-attachment: scroll; }
+  .venus-dashboard-background > div > main {
+    padding-left: clamp(1rem, 3vw, 1.5rem);
+    padding-right: clamp(1rem, 3vw, 1.5rem);
+  }
+}
+
+@media (max-width: 767px) {
+  html { scroll-padding-top: 4.75rem; }
+  .venus-public-shell,
+  .venus-dashboard-background { background-attachment: scroll; }
+  .venus-showcase-hero > .relative.z-10 {
+    gap: clamp(1.5rem, 6vw, 2.25rem);
+    padding-top: 1.5rem;
+    padding-bottom: 2rem;
+  }
+  .venus-poster-frame { width: min(100%, 340px); }
+  .venus-poster-card { border-radius: 20px; }
+  .venus-poster-content { padding: 18px; }
+  .venus-poster-content h2 { font-size: clamp(23px, 7.4vw, 30px); }
+  .venus-poster-footer { margin-top: 14px; }
+  .venus-showcase-copy h1 { font-size: clamp(2.15rem, 10vw, 3.25rem); }
+  .venus-gemma-launcher {
+    right: max(.75rem, var(--venus-safe-right));
+    bottom: max(.75rem, var(--venus-safe-bottom));
+    padding: .55rem .8rem;
+  }
+  .venus-gemma-launcher > span:first-child { width: 1.9rem; height: 1.9rem; }
+  .venus-dashboard-background [role="dialog"]:not([aria-label$="navigation"]),
+  .venus-dashboard-background dialog {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+  }
+  .venus-legacy-content img,
+  .venus-legacy-content video { height: auto; }
+  .venus-legacy-content pre,
+  .venus-legacy-content .code-block { max-width: 100%; overflow-x: auto; }
+}
+
+@media (max-width: 420px) {
+  .venus-poster-frame { width: min(100%, 310px); }
+  .venus-poster-top { left: 13px; right: 13px; }
+  .venus-poster-brand { font-size: 8px; letter-spacing: .12em; }
+  .venus-poster-content { padding: 15px; }
+  .venus-poster-content h2 { font-size: clamp(22px, 7.6vw, 27px); }
+  .venus-poster-content p { font-size: 11px; }
+  .venus-poster-footer { gap: 8px; font-size: 6px; letter-spacing: .08em; }
+  .venus-auth-story { border-radius: 22px; }
+  .venus-dashboard-background > div > main { padding-left: 12px; padding-right: 12px; }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .venus-showcase-hero > .relative.z-10 {
+    grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+    gap: clamp(1.5rem, 4vw, 3rem);
+  }
+  .venus-poster-frame { width: min(100%, 360px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .venus-auth-story::after { box-shadow: none; }
+}
