@@ -70,7 +70,7 @@ export function ShowcaseHero({ services, products, featuredMovie }: {
         const client = await getSupabase();
         const { data, error } = await client.from("hero_showcase_items").select("*").eq("is_active", true).order("display_order", { ascending: true });
         if (error) throw error;
-        if (!alive || !data?.length) return;
+        if (!alive) return;
         const rows = data as ManagedShowcaseRow[];
         const mapped = rows.map((row): ShowcaseItem => ({
           id: row.id, kind: "experience", title: row.title, category: row.category, description: row.description,
@@ -80,7 +80,9 @@ export function ShowcaseHero({ services, products, featuredMovie }: {
             : row.poster_path
               ? client.storage.from("hero-showcase").getPublicUrl(row.poster_path).data.publicUrl
               : "/assets/img/a-1920.jpg",
-          mediaType: row.media_type,\n          posterUrl: row.poster_path ? client.storage.from("hero-showcase").getPublicUrl(row.poster_path).data.publicUrl : null,\n          durationSeconds: row.duration_seconds,
+          mediaType: row.media_type,
+          posterUrl: row.poster_path ? client.storage.from("hero-showcase").getPublicUrl(row.poster_path).data.publicUrl : null,
+          durationSeconds: row.duration_seconds,
           sponsored: row.is_sponsored, sponsorName: row.sponsor_name,
         }));
         setManagedItems(mapped);
