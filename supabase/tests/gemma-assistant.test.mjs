@@ -46,7 +46,7 @@ test("Gemma UI is owner-gated and provider keys stay server-side", () => {
   assert.match(page, /my_staff_access/);
   assert.match(page, /voiceStatus/);
   assert.match(page, /assistantMode/);
-  assert.match(page, /Conversation\\.startSession/);
+  assert.match(page, /Conversation\.startSession/);
   assert.match(page, /Live call/);
   assert.match(page, /Enter to send/);
   assert.match(page, /ask_venus_gemma/);
