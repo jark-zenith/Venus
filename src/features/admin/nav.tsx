@@ -86,6 +86,7 @@ export const DASHBOARDS: DashboardDefinition[] = [
       { to: "/admin/saas/quote-payments", label: "Quote payments", icon: <IconCard size={18} />, visible: any("finance.view") },
       { to: "/admin/saas/catalogue", label: "Service catalogue", icon: <IconList size={18} />, visible: any("catalogue.manage") },
       { to: "/admin/saas/products", label: "Shop products", icon: <IconCard size={18} />, visible: ownersOnly },
+      { to: "/admin/saas/showcase", label: "Homepage showcase", icon: <IconLayers size={18} />, visible: ownersOnly },
       { to: "/admin/saas/meetings", label: "Virtual meetings", icon: <IconVideo size={18} />, visible: any("meetings.manage") },
       { to: "/admin/saas/projects", label: "Projects", icon: <IconFolder size={18} />, visible: any("projects.manage") },
       { to: "/admin/saas/team", label: "Team and access", icon: <IconShield size={18} />, visible: ownersOnly },

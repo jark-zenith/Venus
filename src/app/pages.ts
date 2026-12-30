@@ -26,6 +26,7 @@ export const pages: Record<string, LazyExoticComponent<ComponentType>> = {
   // Customer and freelancer workspace
   "/workspace": lazy(() => import("@/features/workspace/OverviewPage")),
   "/workspace/orders": lazy(() => import("@/features/workspace/OrdersPage")),
+  "/admin/saas/showcase": lazy(() => import("@/features/admin/saas/ShowcasePage")),
   "/workspace/job-submit": lazy(() => import("@/features/workspace/JobSubmitPage")),
   "/workspace/requests": lazy(() => import("@/features/workspace/RequestsPage")),
   "/workspace/quotations": lazy(() => import("@/features/workspace/QuotationsPage")),

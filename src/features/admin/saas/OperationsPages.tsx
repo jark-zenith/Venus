@@ -10,7 +10,7 @@ type ModuleKey = "contracts" | "jobs" | "freelancers" | "clients" | "movie-shop"
 
 const MODULES: Record<ModuleKey, { title: string; description: string; table?: string; orderBy?: string; fields: string[] }> = {
   contracts: { title: "Marketplace contracts", description: "Review client and freelancer agreements, amounts and current contract states.", table: "contracts", orderBy: "created_at", fields: ["id", "job_id", "client_id", "freelancer_id", "amount_kes", "status", "created_at"] },
-  jobs: { title: "Marketplace jobs", description: "Review job listings, budgets and publication status.", table: "jobs", orderBy: "created_at", fields: ["title", "category", "description", "required_skills", "budget_kes", "deadline", "status", "client_id", "created_at"] },
+  jobs: { title: "Marketplace jobs", description: "Review job listings, budgets and publication status.", table: "jobs", orderBy: "created_at", fields: ["title", "category", "description", "required_skills", "budget_kes", "deadline", "work_arrangement", "experience_level", "estimated_duration", "attachments", "status", "client_id", "created_at"] },
   freelancers: { title: "Freelancers", description: "Search freelancer accounts and review their professional profiles and verification state.", fields: ["user_id", "first_name", "last_name", "email", "account_type", "verification_status", "is_suspended", "headline", "skills", "location", "created_at"] },
   clients: { title: "Clients", description: "Search client accounts and inspect their account records.", fields: ["user_id", "first_name", "last_name", "email", "account_type", "is_suspended", "company_name", "created_at"] },
   "movie-shop": { title: "Movie Shop catalogue", description: "Review all published titles, release details, posters, KES prices and the confirmed-rights status. Customer enquiries are available; online checkout remains closed until live payment and secure delivery are configured.", table: "movie_shop_products", orderBy: "created_at", fields: ["title", "product_type", "release_year", "price_kes", "synopsis", "genres", "poster_path", "trailer_url", "rights_confirmed", "is_test_only", "is_published", "created_at"] },
@@ -47,6 +47,27 @@ function displayValue(value: unknown, key: string): string {
   }
   if (key === "amount_kes" || key === "budget_kes") return `KES ${Number(value).toLocaleString()}`;
   return String(value);
+}
+
+function JobAttachmentLinks({ value }: { value: unknown }) {
+  const [links, setLinks] = useState<Array<{ name: string; url: string }> | null>(null);
+  useEffect(() => {
+    let active = true;
+    const attachments = Array.isArray(value) ? value.filter((item): item is { name?: string; path?: string } => Boolean(item && typeof item === "object" && typeof (item as { path?: unknown }).path === "string")) : [];
+    if (!attachments.length) { setLinks([]); return () => { active = false; }; }
+    void (async () => {
+      const client = await getSupabase();
+      const results = await Promise.all(attachments.map(async (item) => {
+        const { data, error } = await client.storage.from("job-attachments").createSignedUrl(item.path!, 3600);
+        return !error && data?.signedUrl ? { name: item.name || "Project attachment", url: data.signedUrl } : null;
+      }));
+      if (active) setLinks(results.filter((item): item is { name: string; url: string } => item !== null));
+    })();
+    return () => { active = false; };
+  }, [value]);
+  if (links === null) return <span className="text-mut">Preparing secure links…</span>;
+  if (!links.length) return <span className="text-mut">No attachments</span>;
+  return <ul className="mt-1 grid gap-1">{links.map((item) => <li key={item.url}><a href={item.url} target="_blank" rel="noreferrer" className="font-medium text-link underline">{item.name}</a></li>)}</ul>;
 }
 
 function visibleFields(row: Row, configured: string[]): string[] {
@@ -219,7 +240,7 @@ export default function OperationsPage() {
                       {fields.map((field) => (
                         <div key={field} className="min-w-0">
                           <p className="text-[11px] font-semibold uppercase tracking-wide text-mut">{field.replaceAll("_", " ")}</p>
-                          <p className="mt-1 break-words text-sm text-ink">{displayValue(row[field], field)}</p>
+                          <p className="mt-1 break-words text-sm text-ink">{field === "attachments" ? <JobAttachmentLinks value={row[field]} /> : displayValue(row[field], field)}</p>
                         </div>
                       ))}
                     </div>
