@@ -4,14 +4,14 @@ import { getSupabase } from "@/lib/supabase";
 import { RequireOwner } from "../shared/access";
 
 type Item = { id:string; title:string; category:string; description:string; media_type:"image"|"video"|"poster"; media_path:string|null; poster_path:string|null; destination_url:string; cta_label:string; is_active:boolean; display_order:number; duration_seconds:number; is_sponsored:boolean; sponsor_name:string|null };
-const empty = { title:"",category:"VENUS",description:"",media_type:"image" as const,destination_url:"/",cta_label:"Explore",is_active:true,display_order:0,duration_seconds:5,is_sponsored:false,sponsor_name:"" };
+type Draft = { title:string; category:string; description:string; media_type:Item["media_type"]; destination_url:string; cta_label:string; is_active:boolean; display_order:number; duration_seconds:number; is_sponsored:boolean; sponsor_name:string };\nconst empty: Draft = { title:"",category:"VENUS",description:"",media_type:"image",destination_url:"/",cta_label:"Explore",is_active:true,display_order:0,duration_seconds:5,is_sponsored:false,sponsor_name:"" };
 
 export default function ShowcasePage() { return <RequireOwner what="Homepage showcase"><ShowcaseManager /></RequireOwner>; }
 
 function ShowcaseManager() {
   const toast=useToast();
   const [items,setItems]=useState<Item[]>([]);
-  const [draft,setDraft]=useState({...empty});
+  const [draft,setDraft]=useState<Draft>({...empty});
   const [editing,setEditing]=useState<string|null>(null);
   const [media,setMedia]=useState<File|null>(null);
   const [poster,setPoster]=useState<File|null>(null);
@@ -20,7 +20,7 @@ function ShowcaseManager() {
   const [error,setError]=useState("");
   const load=async()=>{setLoading(true);try{const client=await getSupabase();const {data,error}=await client.from("hero_showcase_items").select("*").order("display_order",{ascending:true});if(error)throw error;setItems((data??[]) as Item[]);}catch(cause){setError(cause instanceof Error?cause.message:"Could not load showcase items.");}finally{setLoading(false);}};
   useEffect(()=>{void load();},[]);
-  const set=(key:keyof typeof empty,value:string|boolean|number)=>setDraft(current=>({...current,[key]:value}) as typeof empty);
+  const set=(key:keyof typeof empty,value:string|boolean|number)=>setDraft(current=>({...current,[key]:value}) as Draft);
   const upload=async(file:File)=>{const client=await getSupabase();const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);const path="items/"+crypto.randomUUID()+"-"+safe;const {error}=await client.storage.from("hero-showcase").upload(path,file,{upsert:false,contentType:file.type});if(error)throw error;return path;};
   async function save(event:FormEvent){event.preventDefault();setSaving(true);setError("");const newPaths:string[]=[];try{
     const client=await getSupabase();let mediaPath:string|null=null,posterPath:string|null=null;
