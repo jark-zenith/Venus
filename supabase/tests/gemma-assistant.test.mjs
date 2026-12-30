@@ -4,6 +4,8 @@ import test from "node:test";
 
 const edge = readFileSync(new URL("../functions/gemma-assistant/index.ts", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../migrations/20261230120000_gemma_assistant_expanded_actions.sql", import.meta.url), "utf8");
+const page = readFileSync(new URL("../../src/features/admin/GemmaPage.tsx", import.meta.url), "utf8");
+const routes = readFileSync(new URL("../../src/app/routes.json", import.meta.url), "utf8");
 
 test("Gemma is owner- and AAL2-gated", () => {
   assert.match(edge, /hasAal2\(req\)/);
@@ -33,4 +35,10 @@ test("The approval constraint includes the expanded action set", () => {
   for (const action of ["update_shop_product", "update_shop_order_fulfillment", "update_project", "update_project_task", "update_workspace_settings", "update_showcase_item", "end_host_meeting"]) {
     assert.match(migration, new RegExp("'" + action + "'"));
   }
+});
+
+test("Gemma UI is owner-gated and provider keys stay server-side", () => {
+  assert.match(page, /my_staff_access/);
+  assert.doesNotMatch(page, /ANTHROPIC_API_KEY|ELEVENLABS_API_KEY|xi-api-key/);
+  assert.match(routes, /\/admin\/saas\/gemma/);
 });
