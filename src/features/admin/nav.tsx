@@ -69,6 +69,7 @@ export const DASHBOARDS: DashboardDefinition[] = [
     icon: <IconGrid size={18} />,
     items: [
       { to: "/admin/saas", label: "Overview", icon: <IconGrid size={18} />, visible: everyone },
+      { to: "/admin/saas/gemma", label: "Gemma", icon: <IconGrid size={18} />, visible: ownersOnly },
       { to: "/admin/saas/contracts", label: "Contracts", icon: <IconBriefcase size={18} />, visible: any("operations.manage") },
       { to: "/admin/saas/jobs", label: "Jobs", icon: <IconList size={18} />, visible: any("operations.manage") },
       { to: "/admin/saas/freelancers", label: "Freelancers", icon: <IconUsers size={18} />, visible: any("users.view", "operations.manage") },

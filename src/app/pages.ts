@@ -55,6 +55,7 @@ export const pages: Record<string, LazyExoticComponent<ComponentType>> = {
 
   // SaaS workspace dashboard
   "/admin/saas": lazy(() => import("@/features/admin/saas/OverviewPage")),
+  "/admin/saas/gemma": lazy(() => import("@/features/admin/GemmaPage")),
   "/admin/saas/projects": lazy(() => import("@/features/admin/saas/ProjectsPage")),
   "/admin/saas/team": lazy(() => import("@/features/admin/saas/TeamPage")),
   "/admin/saas/settings": lazy(() => import("@/features/admin/saas/SettingsPage")),
