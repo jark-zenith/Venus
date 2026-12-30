@@ -47,7 +47,8 @@ test("floating Ivy loads on public and workspace React routes but is destroyed o
   assert.match(app, /pathname\.startsWith\("\/admin"\)/);
   assert.match(app, /VENUS_CHAT_WIDGET_DESTROY__/);
   assert.match(app, /<IvyWidgetLoader \/>/);
-  assert.match(legacyShell, /ReportIssueWidget position="right"/);
+  assert.match(app, /<ReportIssueWidget position="right" \/>/);
+  assert.doesNotMatch(legacyShell, /<ReportIssueWidget position="right" \/>/);
   assert.match(widget, /Ask Ivy/);
   assert.match(widget, /window\.location\.pathname\.startsWith\("\/admin"\)/);
 });

@@ -13,6 +13,13 @@
   var voicePanel = null;
   var voiceButton = null;
   var voiceStatus = null;
+  var voiceNoteButton = null;
+  var muteButton = null;
+  var endCallButton = null;
+  var liveConversation = null;
+  var isLiveCall = false;
+  var isConnecting = false;
+  var isMuted = false;
   var chatForm = null;
   var messageInput = null;
   var sendButton = null;
@@ -136,9 +143,10 @@
 
   function updateVoiceButton() {
     if (!voiceButton) return;
-    voiceButton.textContent = isRecording ? "Stop recording" : "Start speaking";
-    voiceButton.classList.toggle("is-recording", isRecording);
-    voiceButton.setAttribute("aria-pressed", String(isRecording));
+    if (!voiceNoteButton) return;
+    voiceNoteButton.textContent = isRecording ? "Stop voice note" : "Send a voice note";
+    voiceNoteButton.classList.toggle("is-recording", isRecording);
+    voiceNoteButton.setAttribute("aria-pressed", String(isRecording));
   }
 
   function setMode(mode) {
@@ -154,10 +162,7 @@
     if (chatForm) chatForm.hidden = mode !== "chat";
     if (quickPrompts) quickPrompts.hidden = mode !== "chat" || messages.length > 0;
     if (mode === "voice") {
-      ensureAudioContext().catch(function () {
-        setStatus("Voice playback is unavailable in this browser. You can still use chat.");
-      });
-      setStatus("Tap Start speaking, talk, then tap Stop recording.");
+      setStatus("Start a live call with Ivy, or send a short voice note.");
     } else {
       setStatus("");
       if (messageInput) messageInput.focus();
@@ -168,6 +173,7 @@
     isOpen = Boolean(open);
     if (!panel || !launcher) return;
     panel.hidden = !isOpen;
+    document.body.classList.toggle("venus-ivy-open", isOpen);
     launcher.setAttribute("aria-expanded", String(isOpen));
     launcher.setAttribute("aria-label", isOpen ? "Close Ivy assistant" : "Open Ivy assistant");
     if (isOpen && panel.dataset.mode === "chat" && messageInput) {
@@ -351,6 +357,119 @@
     }
   }
 
+  function updateLiveCallControls() {
+    if (voiceButton) {
+      voiceButton.textContent = isLiveCall ? "Live call connected" : isConnecting ? "Connecting…" : "Start live call";
+      voiceButton.disabled = isLiveCall || isConnecting || isBusy;
+      voiceButton.classList.toggle("is-connected", isLiveCall);
+    }
+    if (muteButton) {
+      muteButton.hidden = !isLiveCall;
+      muteButton.textContent = isMuted ? "Unmute microphone" : "Mute microphone";
+      muteButton.setAttribute("aria-pressed", String(isMuted));
+    }
+    if (endCallButton) endCallButton.hidden = !isLiveCall;
+    if (voiceNoteButton) voiceNoteButton.hidden = isLiveCall;
+  }
+
+  function liveMessage(event) {
+    if (!event) return;
+    var text = String(event.message || event.text || "").trim();
+    if (!text) return;
+    var source = String(event.source || event.role || "").toLowerCase();
+    var role = source === "user" || source === "user_transcript" ? "user" : "assistant";
+    addMessage(role, text);
+  }
+
+  async function startLiveCall() {
+    if (isLiveCall || destroyed) return;
+    var sdk = window.VENUS_ELEVENLABS_CONVERSATION__;
+    if (!sdk || typeof sdk.startSession !== "function") {
+      setStatus("Live voice is still loading. Please refresh and try again.");
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus("This browser does not support microphone access. You can still use chat.");
+      return;
+    }
+    isConnecting = true;
+    updateLiveCallControls();
+    setStatus("Connecting to Ivy. Allow microphone access when your browser asks.");
+    try {
+      var session = await sdk.startSession({
+        agentId: "agent_0001mb3zpt58fs4adrbmpswmnpa9",
+        connectionType: "webrtc",
+        onConnect: function () {
+          isLiveCall = true;
+          isMuted = false;
+          updateLiveCallControls();
+          setStatus("You’re connected to Ivy. Speak naturally; you can close this panel and keep talking.");
+        },
+        onDisconnect: function () {
+          liveConversation = null;
+          isConnecting = false;
+          isLiveCall = false;
+          isMuted = false;
+          updateLiveCallControls();
+          setStatus("The live call has ended. Start another call whenever you’re ready.");
+        },
+        onMessage: liveMessage,
+        onError: function (error) {
+          var detail = typeof error === "string" ? error : (error && error.message) || "The live call encountered an error.";
+          setStatus(detail);
+        },
+        onStatusChange: function (status) {
+          if (status === "connecting") setStatus("Connecting securely to Ivy…");
+          if (status === "connected") setStatus("Connected. Ivy is listening.");
+          if (status === "disconnected" && !isLiveCall) updateLiveCallControls();
+        },
+        onModeChange: function (mode) {
+          var value = typeof mode === "string" ? mode : mode && mode.mode;
+          if (value === "speaking") setStatus("Ivy is speaking…");
+          else if (value === "listening") setStatus("Ivy is listening. Go ahead.");
+        }
+      });
+      if (destroyed) {
+        try { await session.endSession(); } catch (_) {}
+        isConnecting = false;
+        return;
+      }
+      liveConversation = session;
+      isConnecting = false;
+      isLiveCall = true;
+      updateLiveCallControls();
+      setStatus("You’re connected to Ivy. Speak naturally; you can close this panel and keep talking.");
+    } catch (error) {
+      liveConversation = null;
+      isConnecting = false;
+      isLiveCall = false;
+      updateLiveCallControls();
+      var reason = error && error.message ? error.message : "The live call could not be started.";
+      setStatus(reason + " You can still send a voice note or use chat.");
+    }
+  }
+
+  async function endLiveCall() {
+    var session = liveConversation;
+    liveConversation = null;
+    isConnecting = false;
+    isLiveCall = false;
+    isMuted = false;
+    updateLiveCallControls();
+    if (session && typeof session.endSession === "function") {
+      try { await session.endSession(); } catch (_) {}
+    }
+    setStatus("The live call has ended.");
+  }
+
+  function toggleLiveMute() {
+    if (!liveConversation || !isLiveCall || typeof liveConversation.setMicMuted !== "function") return;
+    isMuted = !isMuted;
+    liveConversation.setMicMuted(isMuted);
+    updateLiveCallControls();
+    setStatus(isMuted ? "Your microphone is muted." : "Your microphone is on. Ivy is listening.");
+  }
+
   function addStylesheet() {
     if (document.getElementById("venus-chat-widget-styles")) return;
     var stylesheet = document.createElement("link");
@@ -394,10 +513,16 @@
         '</div>' +
         '<div class="venus-chat-voice" hidden>' +
           '<div class="venus-chat-voice-orb" aria-hidden="true">✦</div>' +
+          '<p class="venus-chat-live-eyebrow">REAL-TIME VOICE</p>' +
           '<h3>Talk to Ivy</h3>' +
-          '<p>Tap the button, speak your question, then stop recording. Ivy will answer aloud.</p>' +
-          '<button class="venus-chat-voice-button" type="button">Start speaking</button>' +
-          '<span class="venus-chat-voice-status">Tap Start speaking to begin.</span>' +
+          '<p>Start a live browser call. Ivy can hear you and respond naturally while you keep browsing Venus.</p>' +
+          '<button class="venus-chat-voice-button" type="button">Start live call</button>' +
+          '<div class="venus-chat-call-actions">' +
+            '<button class="venus-chat-mute-button" type="button" hidden>Mute microphone</button>' +
+            '<button class="venus-chat-end-button" type="button" hidden>End call</button>' +
+          '</div>' +
+          '<button class="venus-chat-voice-note" type="button">Send a voice note instead</button>' +
+          '<span class="venus-chat-voice-status" role="status" aria-live="polite">Your microphone is only used after you start a call. Live calls are processed by ElevenLabs and may be recorded under ElevenLabs retention settings.</span>' +
         '</div>' +
         '<form class="venus-chat-form">' +
           '<label class="venus-chat-input-wrap"><span class="sr-only">Message Ivy</span><textarea rows="1" maxlength="2000" placeholder="Ask Ivy about Venus..." required></textarea></label>' +
@@ -414,6 +539,9 @@
     voicePanel = root.querySelector(".venus-chat-voice");
     voiceButton = root.querySelector(".venus-chat-voice-button");
     voiceStatus = root.querySelector(".venus-chat-voice-status");
+    voiceNoteButton = root.querySelector(".venus-chat-voice-note");
+    muteButton = root.querySelector(".venus-chat-mute-button");
+    endCallButton = root.querySelector(".venus-chat-end-button");
     chatForm = root.querySelector(".venus-chat-form");
     messageInput = root.querySelector("textarea");
     sendButton = root.querySelector(".venus-chat-send");
@@ -435,10 +563,14 @@
       event.preventDefault();
       void sendMessage(messageInput.value, false);
     });
-    voiceButton.addEventListener("click", function () {
+    voiceButton.addEventListener("click", function () { void startLiveCall(); });
+    voiceNoteButton.addEventListener("click", function () {
       if (isRecording) stopRecording();
       else void startRecording();
     });
+    muteButton.addEventListener("click", toggleLiveMute);
+    endCallButton.addEventListener("click", function () { void endLiveCall(); });
+    updateLiveCallControls();
 
     escapeHandler = function (event) {
       if (event.key === "Escape" && isOpen) setOpen(false);
@@ -451,6 +583,15 @@
 
   function destroy() {
     destroyed = true;
+    if (liveConversation && typeof liveConversation.endSession === "function") {
+      var sessionToEnd = liveConversation;
+      liveConversation = null;
+      try { void sessionToEnd.endSession(); } catch (_) {}
+    }
+    isConnecting = false;
+    isLiveCall = false;
+    isMuted = false;
+    document.body.classList.remove("venus-ivy-open");
     if (recordTimer) window.clearTimeout(recordTimer);
     recordTimer = null;
     if (activeRecorder && activeRecorder.state === "recording") {
@@ -479,6 +620,9 @@
     voicePanel = null;
     voiceButton = null;
     voiceStatus = null;
+    voiceNoteButton = null;
+    muteButton = null;
+    endCallButton = null;
     chatForm = null;
     messageInput = null;
     sendButton = null;
