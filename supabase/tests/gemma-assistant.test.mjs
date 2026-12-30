@@ -55,3 +55,9 @@ test("Gemma revalidates fulfilment before applying it", () => {
   assert.match(edge, /Gemma cannot cancel a paid Movie Shop order/);
   assert.match(edge, /This Host Meeting is no longer active/);
 });
+
+test("Pending approvals survive navigation away from Gemma", () => {
+  assert.match(edge, /mode === "pending_actions"/);
+  assert.match(edge, /name === "list_pending_actions"/);
+  assert.match(page, /mode: "pending_actions"/);
+});
