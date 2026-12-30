@@ -9,7 +9,14 @@ import { getSupabase } from "@/lib/supabase";
 type ShowcaseItem = {
   id: string; kind: "experience" | "service" | "product" | "movie";
   title: string; category: string; description: string; href: string; cta: string;
-  price: number | null; period: "one_time" | "monthly" | null; brand: string | null; imageUrl: string;\n  mediaType?: "image" | "video" | "poster"; durationSeconds?: number; sponsored?: boolean; sponsorName?: string | null;
+  price: number | null; period: "one_time" | "monthly" | null; brand: string | null; imageUrl: string;
+  mediaType?: "image" | "video" | "poster"; durationSeconds?: number; sponsored?: boolean; sponsorName?: string | null;
+};
+
+type ManagedShowcaseRow = {
+  id: string; title: string; category: string; description: string; destination_url: string; cta_label: string;
+  media_type: "image" | "video" | "poster"; media_path: string | null; poster_path: string | null;
+  duration_seconds: number; is_sponsored: boolean; sponsor_name: string | null;
 };
 
 function makeItems(services: Service[], products: ShopProduct[], featuredMovie: MovieListing | null): ShowcaseItem[] {
@@ -37,7 +44,7 @@ function makeItems(services: Service[], products: ShopProduct[], featuredMovie: 
     title: featuredMovie ? "Discover " + featuredMovie.title : "Discover the Venus Movie Shop.",
     category: "VENUS MOVIE SHOP",
     description: "Browse the Movie Shop catalogue and send an enquiry so Venus can confirm availability and current pricing.",
-    href: "/movie-shop", cta: "Visit the Movie Shop", price: featuredMovie?.priceKes ?? null,
+    href: "/shop", cta: "Visit the Movie Shop", price: featuredMovie?.priceKes ?? null,
     period: null, brand: null, imageUrl: featuredMovie?.posterUrl || "/assets/img/j-1920.jpg",
   };
   return [experience, ...serviceItems, ...productItems, movie];
@@ -47,13 +54,43 @@ function PosterImage({ item }: { item: ShowcaseItem }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [item.imageUrl]);
   if (failed) return <div className="venus-poster-image-fallback" aria-hidden="true"><span>VENUS</span><strong>{item.title}</strong><small>{item.category}</small></div>;
+  if (item.mediaType === "video") return <video src={item.imageUrl} muted autoPlay loop playsInline aria-hidden="true" onError={() => setFailed(true)} />;
   return <img src={item.imageUrl} alt="" aria-hidden="true" loading="eager" decoding="async" onError={() => setFailed(true)} />;
 }
 
 export function ShowcaseHero({ services, products, featuredMovie }: {
   services: Service[]; products: ShopProduct[]; featuredMovie: MovieListing | null;
 }) {
-  const defaults = useMemo(() => makeItems(services, products, featuredMovie), [services, products, featuredMovie]);\n  const [managedItems, setManagedItems] = useState<ShowcaseItem[] | null>(null);\n  useEffect(() => { let alive = true; void (async () => { try { const client = await getSupabase(); const { data, error } = await client.from("hero_showcase_items").select("*").eq("is_active", true).order("display_order", { ascending: true }); if (error) throw error; if (!alive || !data?.length) return; const mapped: ShowcaseItem[] = data.map((row: any) => ({ id: row.id, kind: "experience", title: row.title, category: row.category, description: row.description, href: row.destination_url, cta: row.cta_label, price: null, period: null, brand: null, imageUrl: row.media_path ? client.storage.from("hero-showcase").getPublicUrl(row.media_path).data.publicUrl : row.poster_path ? client.storage.from("hero-showcase").getPublicUrl(row.poster_path).data.publicUrl : "/assets/img/a-1920.jpg", mediaType: row.media_type, durationSeconds: row.duration_seconds, sponsored: row.is_sponsored, sponsorName: row.sponsor_name })); setManagedItems(mapped); } catch { /* Keep the live catalogue fallback available if the showcase service is temporarily unavailable. */ } })(); return () => { alive = false; }; }, []);\n  const items = managedItems?.length ? managedItems : defaults;
+  const defaults = useMemo(() => makeItems(services, products, featuredMovie), [services, products, featuredMovie]);
+  const [managedItems, setManagedItems] = useState<ShowcaseItem[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const client = await getSupabase();
+        const { data, error } = await client.from("hero_showcase_items").select("*").eq("is_active", true).order("display_order", { ascending: true });
+        if (error) throw error;
+        if (!alive || !data?.length) return;
+        const rows = data as ManagedShowcaseRow[];
+        const mapped = rows.map((row): ShowcaseItem => ({
+          id: row.id, kind: "experience", title: row.title, category: row.category, description: row.description,
+          href: row.destination_url, cta: row.cta_label, price: null, period: null, brand: null,
+          imageUrl: row.media_path
+            ? client.storage.from("hero-showcase").getPublicUrl(row.media_path).data.publicUrl
+            : row.poster_path
+              ? client.storage.from("hero-showcase").getPublicUrl(row.poster_path).data.publicUrl
+              : "/assets/img/a-1920.jpg",
+          mediaType: row.media_type, durationSeconds: row.duration_seconds,
+          sponsored: row.is_sponsored, sponsorName: row.sponsor_name,
+        }));
+        setManagedItems(mapped);
+      } catch {
+        // Keep the live catalogue fallback available if the showcase service is temporarily unavailable.
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+  const items = managedItems?.length ? managedItems : defaults;
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [interacting, setInteracting] = useState(false);
@@ -71,8 +108,8 @@ export function ShowcaseHero({ services, products, featuredMovie }: {
   useEffect(() => {
     if (paused || interacting || reducedMotion || items.length < 2) return;
     const timer = window.setTimeout(() => setIndex((current) => (current + 1) % items.length), Math.max(3, active?.durationSeconds ?? 5) * 1000);
-    return () => window.clearInterval(timer);
-  }, [items.length, paused, interacting, reducedMotion]);
+    return () => window.clearTimeout(timer);
+  }, [items.length, active?.durationSeconds, activeIndex, paused, interacting, reducedMotion]);
 
   return (
     <section className="venus-showcase-hero" aria-label="Venus services, products and experiences"
