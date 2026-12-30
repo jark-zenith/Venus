@@ -977,7 +977,10 @@ async function speakWithElevenLabs(req: Request, text: string): Promise<Response
   });
   if (!response.ok) {
     console.error("Gemma ElevenLabs speech generation failed", response.status);
-    return json(req, { error: "gemma_speech_failed", message: "ElevenLabs could not generate the voice response. The text reply is still available." }, 502);
+    const message = response.status === 402
+      ? "ElevenLabs returned 402 Payment Required. Check the ElevenLabs subscription, billing status and remaining usage credits. Gemma's text reply is still available."
+      : "ElevenLabs could not generate the voice response. Gemma's text reply is still available.";
+    return json(req, { error: "gemma_speech_failed", provider_status: response.status, message }, 502);
   }
   const audio = new Uint8Array(await response.arrayBuffer());
   return json(req, { ok: true, mime_type: "audio/mpeg", audio_base64: bytesToBase64(audio) });
