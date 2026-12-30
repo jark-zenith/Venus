@@ -86,8 +86,17 @@ export default function GemmaPage() {
     void getSupabase().then(async (client) => {
       const { data, error: accessError } = await client.rpc("my_staff_access");
       if (accessError) throw accessError;
-      if (active) setOwnerAccess((data as { is_owner?: unknown } | null)?.is_owner === true ? "allowed" : "denied");
-    }).catch(() => {
+      const isOwner = (data as { is_owner?: unknown } | null)?.is_owner === true;
+      if (!active) return;
+      setOwnerAccess(isOwner ? "allowed" : "denied");
+      if (!isOwner) return;
+      const { data: pendingData, error: pendingError } = await client.functions.invoke("gemma-assistant", { body: { mode: "pending_actions" } });
+      if (pendingError) {
+        if (active) setError(errorMessage(pendingError));
+        return;
+      }
+      if (active && Array.isArray(pendingData?.pending_actions)) setPendingActions(pendingData.pending_actions as PendingAction[]);
+    }).catch((failure) => {
       if (active) setOwnerAccess("denied");
     });
     return () => {
