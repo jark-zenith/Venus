@@ -20,7 +20,7 @@ type PendingAction = {
 
 const WELCOME: ChatMessage = {
   role: "assistant",
-  content: "I’m Gemma, your Venus operations assistant. I can review live business records, the service catalogue, quotations, orders, projects, meetings and finance reports. I can also prepare supported changes for your approval. What would you like me to check?",
+  content: "Hi, I’m Gemma. I’m here with you. What would you like to talk about?",
 };
 
 const SECTION_PATHS: Record<string, string> = {
@@ -267,7 +267,7 @@ export default function GemmaPage({ embedded = false, onClose }: { embedded?: bo
           const { data: result, error: gemmaError } = await client.functions.invoke("gemma-assistant", { body: { mode: "chat", messages: conversation } });
           if (gemmaError) throw gemmaError; if (!result?.ok) throw new Error(result?.message || result?.error || "The Venus Gemma backend could not complete the request.");
           if (Array.isArray(result.pending_actions) && result.pending_actions.length) setPendingActions((current) => { const existing = new Set(current.map((item) => item.id)); return [...current, ...(result.pending_actions as PendingAction[]).filter((item) => !existing.has(item.id))]; });
-          const reply = String(result.reply || "The Venus Gemma backend returned no reply."); setMessages((current) => [...current, { role: "assistant", content: reply }]); return JSON.stringify({ reply, pending_actions: result.pending_actions || [] });
+          const reply = String(result.reply || "The Venus Gemma backend returned no reply."); return JSON.stringify({ reply, pending_actions: result.pending_actions || [] });
         } },
       });
       conversationRef.current = session; setAssistantMode("voice");
