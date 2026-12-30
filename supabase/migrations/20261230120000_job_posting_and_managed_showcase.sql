@@ -85,6 +85,6 @@ from (values
  ('Host a Meeting in 3D','VIRTUAL VENUE','Explore the Venus Tower and create a private virtual meeting room for your guests.','/host-meeting','Host a meeting',20),
  ('Explore Venus Services','DIGITAL SERVICES','Discover websites, software, mobile apps, AI automation, cloud and creative services from Venus.','/services','Explore services',30),
  ('Shop Technology','VENUS SHOP','Browse electronics and technology products and request a quotation from Venus.','/shop','Visit the shop',40),
- ('Explore Movie Shop','MOVIE SHOP','Browse the Venus Movie Shop catalogue and send a purchase enquiry.','/movie-shop','Visit Movie Shop',50)
+ ('Explore Movie Shop','MOVIE SHOP','Browse the Venus Movie Shop catalogue and send a purchase enquiry.','/shop','Visit Movie Shop',50)
 ) as v(title,category,description,destination_url,cta_label,display_order)
 where not exists (select 1 from public.hero_showcase_items);
