@@ -358,7 +358,9 @@ export default function GemmaPage() {
                 <li>• Live Venus services and package pricing</li>
                 <li>• Clients, quotations, requests and marketplace operations</li>
                 <li>• Venus Shop and Movie Shop catalogues, orders and enquiries</li>
-                <li>• Projects, tasks, Host Meetings and homepage showcase</li>
+                <li>• Projects, task updates, Host Meeting attendance and file metadata</li>
+                <li>• Team directory, staff permission assignments, notifications and audit history</li>
+                <li>• FX rates and the retail sources behind Venus Shop prices</li>
                 <li>• Finance reports, payments, refunds and expenses (read-only)</li>
                 <li>• Approval-gated updates to supported records and settings</li>
               </ul>
