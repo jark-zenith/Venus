@@ -76,13 +76,13 @@ const tools = [
 
   { name: "list_customer_orders", description: "Read website service orders submitted by clients, including order totals and current status.", input_schema: { type: "object", properties: { status: { type: "string", enum: ["submitted", "cancelled"] }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_shop_products", description: "Read Venus Shop electronics listings, source-backed prices, stock notes and publication state.", input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
-  { name: "list_shop_orders", description: "Read Venus Shop orders, customer contact, payment and fulfilment status.", input_schema: { type: "object", properties: { status: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
+  { name: "list_shop_orders", description: "Read Venus Shop orders, customer contact, payment and fulfilment status.", input_schema: { type: "object", properties: { status: { type: "string", enum: ["pending", "paid", "failed", "review_required", "cancelled"] }, fulfillment_status: { type: "string", enum: ["pending_stock_confirmation", "awaiting_delivery", "sent", "cancelled"] }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_shop_product_enquiries", description: "Read customer enquiries about Venus Shop electronics products.", input_schema: { type: "object", properties: { status: { type: "string", enum: ["new", "contacted", "quoted", "closed", "lost"] }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_movie_shop_enquiries", description: "Read customer requests and enquiries about Movie Shop titles.", input_schema: { type: "object", properties: { status: { type: "string", enum: ["new", "contacted", "quoted", "closed", "lost"] }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_service_quotes", description: "Read quotations and payment milestone status. Payment tokens and checkout URLs are never returned.", input_schema: { type: "object", properties: { status: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_projects", description: "Read Venus client projects and their current status, dates and task summaries.", input_schema: { type: "object", properties: { status: { type: "string", enum: ["planning", "active", "on_hold", "completed", "cancelled"] }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_project_tasks", description: "Read project tasks, assignments, priorities, deadlines and customer visibility.", input_schema: { type: "object", properties: { project_id: { type: "string" }, status: { type: "string", enum: ["todo", "in_progress", "review", "done", "blocked"] }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
-  { name: "list_host_meetings", description: "Read Venus Host Meeting room status and operational details. Invite codes and host credentials are excluded.", input_schema: { type: "object", properties: { status: { type: "string", enum: ["scheduled", "active", "ended"] }, search: { type: "string", maxLength: 100 }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
+  { name: "list_host_meetings", description: "Read Venus Host Meeting room status and operational details. Invite codes and host credentials are excluded.", input_schema: { type: "object", properties: { status: { type: "string", enum: ["scheduled", "active", "ended", "expired"] }, search: { type: "string", maxLength: 100 }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_business_metrics", description: "Read verified Venus business metrics for a date range, including revenue, refunds, expenses, requests and orders. Defaults to the last 30 days.", input_schema: { type: "object", properties: { from: { type: "string", description: "ISO date or timestamp, inclusive." }, to: { type: "string", description: "ISO date or timestamp, inclusive." } }, additionalProperties: false } },
   { name: "list_payment_records", description: "Read verified payment ledger records for a date range. Never expose payment credentials or authentication tokens.", input_schema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_expenses", description: "Read recorded Venus business expenses and their currency conversion metadata.", input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
@@ -224,6 +224,7 @@ async function readTool(admin: ReturnType<typeof serviceClient>, user: ReturnTyp
   if (name === "list_shop_orders") {
     let query = admin.from("shop_orders").select("id,product_title,quantity,unit_price_kes,amount_kes,delivery_fee_kes,customer_name,customer_email,customer_phone,delivery_location,status,fulfillment_status,payment_reference,test_mode,created_at,paid_at,delivered_at").order("created_at", { ascending: false }).limit(limit);
     if (input.status) query = query.eq("status", String(input.status));
+    if (input.fulfillment_status) query = query.eq("fulfillment_status", String(input.fulfillment_status));
     const { data, error } = await query; fail(error); return data ?? [];
   }
   if (name === "list_shop_product_enquiries") {
@@ -486,8 +487,9 @@ async function buildProposal(admin: ReturnType<typeof serviceClient>, name: stri
     for (const key of ["title", "category", "brand", "model", "description", "condition", "availability_note", "warranty_note"]) {
       if (input[key] !== undefined) {
         const value = String(input[key]).trim();
-        if (value.length > (key === "description" ? 2000 : key === "availability_note" || key === "warranty_note" ? 500 : 160)) throw new Error("The " + key + " field is too long.");
-        if (["title", "category"].includes(key) && !value) throw new Error("Product title and category cannot be empty.");
+        const maxLength = key === "description" ? 1200 : key === "availability_note" || key === "warranty_note" ? 300 : key === "brand" ? 80 : key === "model" ? 120 : key === "category" ? 80 : 160;
+        if (value.length > maxLength) throw new Error("The " + key + " field is too long.");
+        if (["title", "category"].includes(key) && value.length < 2) throw new Error("Product title and category must contain at least two characters.");
         if (key === "condition" && !["new", "refurbished", "used", "confirm"].includes(value)) throw new Error("Product condition must be new, refurbished, used or confirm.");
         payload[key] = value || null;
       }
@@ -534,16 +536,16 @@ async function buildProposal(admin: ReturnType<typeof serviceClient>, name: stri
   }
   if (name === "propose_update_project") {
     const id = uuid(input.id);
-    const { data: project, error } = await admin.from("projects").select("id,name").eq("id", id).maybeSingle();
+    const { data: project, error } = await admin.from("projects").select("id,name,start_date,due_date").eq("id", id).maybeSingle();
     if (error) throw new Error(error.message);
     if (!project) throw new Error("That Venus project could not be found.");
     const payload: Record<string, unknown> = { id };
     if (input.name !== undefined) {
       const value = String(input.name).trim();
-      if (!value || value.length > 160) throw new Error("Project name must contain 1–160 characters.");
+      if (value.length < 3 || value.length > 140) throw new Error("Project name must contain 3–140 characters.");
       payload.name = value;
     }
-    if (input.summary !== undefined) payload.summary = String(input.summary).trim().slice(0, 3000) || null;
+    if (input.summary !== undefined) payload.summary = String(input.summary).trim().slice(0, 2000) || null;
     if (input.status !== undefined) {
       const status = String(input.status);
       if (!["planning", "active", "on_hold", "completed", "cancelled"].includes(status)) throw new Error("Invalid project status.");
@@ -556,6 +558,9 @@ async function buildProposal(admin: ReturnType<typeof serviceClient>, name: stri
         payload[key] = value;
       }
     }
+    const finalStart = payload.start_date !== undefined ? payload.start_date : project.start_date;
+    const finalDue = payload.due_date !== undefined ? payload.due_date : project.due_date;
+    if (finalStart && finalDue && String(finalDue) < String(finalStart)) throw new Error("Project due date cannot be earlier than its start date.");
     if (Object.keys(payload).length === 1) throw new Error("Specify at least one project field to edit.");
     return { action_type: "update_project", payload, record_id: id, summary: "Edit project " + project.name + ": " + Object.keys(payload).filter((key) => key !== "id").join(", ") + "." };
   }
@@ -567,7 +572,7 @@ async function buildProposal(admin: ReturnType<typeof serviceClient>, name: stri
     const payload: Record<string, unknown> = { id };
     if (input.title !== undefined) {
       const value = String(input.title).trim();
-      if (!value || value.length > 160) throw new Error("Task title must contain 1–160 characters.");
+      if (value.length < 2 || value.length > 200) throw new Error("Task title must contain 2–200 characters.");
       payload.title = value;
     }
     if (input.description !== undefined) payload.description = String(input.description).trim().slice(0, 3000) || null;
@@ -602,7 +607,7 @@ async function buildProposal(admin: ReturnType<typeof serviceClient>, name: stri
     }
     if (input.support_phone !== undefined) {
       const phone = String(input.support_phone).trim();
-      if (phone.length > 40) throw new Error("Support phone is too long.");
+      if (phone && !/^\+?[0-9 ]{9,18}$/.test(phone)) throw new Error("Support phone must contain 9–18 digits, spaces and an optional leading +.");
       payload.support_phone = phone || null;
     }
     if (!Object.keys(payload).length) throw new Error("Specify at least one workspace setting to edit.");
@@ -610,15 +615,16 @@ async function buildProposal(admin: ReturnType<typeof serviceClient>, name: stri
   }
   if (name === "propose_update_showcase_item") {
     const id = uuid(input.id);
-    const { data: item, error } = await admin.from("hero_showcase_items").select("id,title").eq("id", id).maybeSingle();
+    const { data: item, error } = await admin.from("hero_showcase_items").select("id,title,starts_at,ends_at").eq("id", id).maybeSingle();
     if (error) throw new Error(error.message);
     if (!item) throw new Error("That homepage showcase item could not be found.");
     const payload: Record<string, unknown> = { id };
     for (const key of ["title", "description", "destination_url", "cta_label"]) {
       if (input[key] !== undefined) {
         const value = String(input[key]).trim();
-        if (value.length > (key === "description" ? 1200 : key === "destination_url" ? 1000 : key === "title" ? 160 : 60)) throw new Error("The " + key + " field is too long.");
-        if (key === "title" && !value) throw new Error("Showcase title cannot be empty.");
+        if (value.length > (key === "description" ? 2000 : key === "destination_url" ? 1000 : key === "title" ? 160 : 48)) throw new Error("The " + key + " field is too long.");
+        if (key === "title" && value.length < 2) throw new Error("Showcase title must contain at least two characters.");
+        if (key === "cta_label" && !value) throw new Error("Showcase call-to-action label cannot be empty.");
         if (key === "destination_url" && value && !(value.startsWith("/") || /^https:\/\//i.test(value))) throw new Error("Showcase destination must be a same-site path or HTTPS URL.");
         payload[key] = value || null;
       }
@@ -639,9 +645,12 @@ async function buildProposal(admin: ReturnType<typeof serviceClient>, name: stri
     }
     if (input.duration_seconds !== undefined) {
       const duration = Number(input.duration_seconds);
-      if (!Number.isInteger(duration) || duration < 1 || duration > 60) throw new Error("Showcase duration must be 1–60 seconds.");
+      if (!Number.isInteger(duration) || duration < 3 || duration > 30) throw new Error("Showcase duration must be 3–30 seconds.");
       payload.duration_seconds = duration;
     }
+    const finalStart = payload.starts_at !== undefined ? payload.starts_at : item.starts_at;
+    const finalEnd = payload.ends_at !== undefined ? payload.ends_at : item.ends_at;
+    if (finalStart && finalEnd && new Date(String(finalEnd)).getTime() < new Date(String(finalStart)).getTime()) throw new Error("Showcase end time cannot be earlier than its start time.");
     if (Object.keys(payload).length === 1) throw new Error("Specify at least one showcase field to edit.");
     return { action_type: "update_showcase_item", payload, record_id: id, summary: "Edit homepage showcase item " + item.title + ": " + Object.keys(payload).filter((key) => key !== "id").join(", ") + "." };
   }
