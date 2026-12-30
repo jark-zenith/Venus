@@ -941,7 +941,7 @@ async function transcribeVoice(req: Request, form: FormData): Promise<Response> 
   }
   const payload = new FormData();
   payload.append("file", file, file.name || "gemma-voice.webm");
-  payload.append("model_id", "scribe_v2");
+  payload.append("model_id", "scribe_v3");
   const response = await fetch("https://api.elevenlabs.io/v1/speech-to-text", {
     method: "POST",
     headers: { "xi-api-key": apiKey },
