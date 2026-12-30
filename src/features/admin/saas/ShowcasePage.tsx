@@ -20,7 +20,7 @@ function ShowcaseManager() {
   const [error,setError]=useState("");
   const load=async()=>{setLoading(true);try{const client=await getSupabase();const {data,error}=await client.from("hero_showcase_items").select("*").order("display_order",{ascending:true});if(error)throw error;setItems((data??[]) as Item[]);}catch(cause){setError(cause instanceof Error?cause.message:"Could not load showcase items.");}finally{setLoading(false);}};
   useEffect(()=>{void load();},[]);
-  const set=(key:string,value:unknown)=>setDraft(current=>({...current,[key]:value}));
+  const set=(key:keyof typeof empty,value:string|boolean|number)=>setDraft(current=>({...current,[key]:value}) as typeof empty);
   const upload=async(file:File)=>{const client=await getSupabase();const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);const path="items/"+crypto.randomUUID()+"-"+safe;const {error}=await client.storage.from("hero-showcase").upload(path,file,{upsert:false,contentType:file.type});if(error)throw error;return path;};
   async function save(event:FormEvent){event.preventDefault();setSaving(true);setError("");const newPaths:string[]=[];try{
     const client=await getSupabase();let mediaPath:string|null=null,posterPath:string|null=null;
