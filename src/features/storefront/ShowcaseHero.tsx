@@ -94,7 +94,6 @@ export function ShowcaseHero({ services, products, featuredMovie }: {
   }, []);
   const items = managedItems !== null ? [...managedItems, ...defaults.filter((item) => item.kind === "service" || item.kind === "product")] : defaults;
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
   const [interacting, setInteracting] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const activeIndex = items.length ? index % items.length : 0;
@@ -108,10 +107,10 @@ export function ShowcaseHero({ services, products, featuredMovie }: {
     return () => query.removeEventListener?.("change", update);
   }, []);
   useEffect(() => {
-    if (paused || interacting || reducedMotion || items.length < 2) return;
-    const timer = window.setTimeout(() => setIndex((current) => (current + 1) % items.length), Math.max(3, active?.durationSeconds ?? 5) * 1000);
+    if (interacting || reducedMotion || items.length < 2) return;
+    const timer = window.setTimeout(() => setIndex((current) => (current + 1) % items.length), 5000);
     return () => window.clearTimeout(timer);
-  }, [items.length, active?.durationSeconds, activeIndex, paused, interacting, reducedMotion]);
+  }, [items.length, activeIndex, interacting, reducedMotion]);
 
   return (
     <section className="venus-showcase-hero" aria-label="Venus services, products and experiences"
@@ -134,9 +133,6 @@ export function ShowcaseHero({ services, products, featuredMovie }: {
             </article> : <article className="venus-poster-card"><div className="venus-poster-image"><img src="/assets/img/i-1920.jpg" alt="" /></div><div className="venus-poster-scrim" aria-hidden="true" /><div className="venus-poster-content"><span className="venus-poster-kicker">VENUS DIGITAL SOLUTIONS</span><h2>Technology that moves you forward.</h2></div></article>}
           </div>
           <div className="venus-poster-caption"><span>THE VENUS COLLECTION</span></div>
-          <div className="venus-poster-controls" aria-label="Slideshow controls">
-            <button type="button" onClick={() => setPaused((value) => !value)} aria-pressed={paused}>{paused ? "Play" : "Pause"}</button>
-          </div>
         </div>
         <div className="venus-showcase-copy">
           <Eyebrow>Venus Digital Solutions · Kenya</Eyebrow>

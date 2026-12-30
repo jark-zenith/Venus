@@ -119,7 +119,7 @@ export function AppShell({
         {open ? (
           <div className="no-print fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={label}>
             <button type="button" className="absolute inset-0 bg-black/40" aria-label="Close navigation" onClick={() => setOpen(false)} />
-            <div id="venus-shell-drawer" className="absolute inset-y-0 left-0 flex w-[min(300px,86vw)] flex-col overflow-y-auto bg-surface p-4 shadow-2xl">
+            <div id="venus-shell-drawer" className="venus-shell-drawer absolute inset-y-0 left-0 flex w-[min(320px,88vw)] flex-col overflow-y-auto bg-surface p-4 shadow-2xl">
               <div className="mb-4 flex items-center justify-between">
                 <Logo />
                 <button type="button" className="grid size-10 place-items-center rounded-full hover:bg-card" aria-label="Close navigation" onClick={() => setOpen(false)}>
