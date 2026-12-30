@@ -388,6 +388,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const [verifiedUserId, setVerifiedUserId] = useState<string | null>(null);
   const [gemmaOpen, setGemmaOpen] = useState(false);
 
+  useEffect(() => {
+    if (pathname === "/admin/saas/gemma") setGemmaOpen(true);
+  }, [pathname]);
+
   const verifyAccount = async (userId: string) => {
     const client = await getSupabase();
     const { data: current, error: currentError } = await client.auth.getUser();
@@ -447,11 +451,11 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         </>
       }
     >
-      {children}
+      {pathname === "/admin/saas/gemma" ? null : children}
     </AppShell>
-    {access.isOwner && pathname !== "/admin/saas/gemma" ? (
+    {access.isOwner ? (
       <>
-        {gemmaOpen ? <GemmaPage embedded onClose={() => setGemmaOpen(false)} /> : null}
+        <GemmaPage embedded open={gemmaOpen} onClose={() => setGemmaOpen(false)} />
         <button
           type="button"
           onClick={() => setGemmaOpen((open) => !open)}
