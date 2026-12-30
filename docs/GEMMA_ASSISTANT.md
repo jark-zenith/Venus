@@ -38,7 +38,7 @@ projects, project members and updates, Host Meetings and attendance/file metadat
 
 ## Voice
 
-Voice mode is turn-based push-to-talk:
+Voice mode is a turn-based record-and-send conversation:
 
 1. The browser records a short audio clip with \`MediaRecorder\`.
 2. The authenticated Edge Function forwards the clip to ElevenLabs Scribe
@@ -95,5 +95,5 @@ Supabase Edge Function secrets for production voice mode.
 5. Sign in as the owner with an AAL2 session and test chat, read tools,
    proposal/approval/rejection, microphone permission, transcription and TTS.
 
-The current implementation uses push-to-talk rather than a continuous
+The current implementation uses turn-based recording rather than a continuous
 real-time Conversational AI session.
