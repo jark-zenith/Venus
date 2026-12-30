@@ -630,9 +630,10 @@ async function buildProposal(admin: ReturnType<typeof serviceClient>, name: stri
     }
     for (const key of ["starts_at", "ends_at"]) {
       if (input[key] !== undefined) {
-        const value = input[key] === null || input[key] === "" ? null : new Date(String(input[key])).toISOString();
-        if (value !== null && !Number.isFinite(new Date(String(input[key])).getTime())) throw new Error("Showcase schedule dates must be valid ISO date-times.");
-        payload[key] = value;
+        const raw = input[key] === null || input[key] === "" ? null : String(input[key]);
+        const timestamp = raw === null ? null : new Date(raw).getTime();
+        if (timestamp !== null && !Number.isFinite(timestamp)) throw new Error("Showcase schedule dates must be valid ISO date-times.");
+        payload[key] = timestamp === null ? null : new Date(timestamp).toISOString();
       }
     }
     if (input.duration_seconds !== undefined) {
