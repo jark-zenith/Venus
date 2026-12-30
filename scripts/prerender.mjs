@@ -130,7 +130,7 @@ const appContentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https://lh3.googleusercontent.com " + supabaseOrigin,
   "font-src 'self'",
-  "connect-src 'self' " + supabaseOrigin + " wss://xfaiafiftivdekhuqwnz.supabase.co",
+  "connect-src 'self' " + supabaseOrigin + " wss://xfaiafiftivdekhuqwnz.supabase.co https://api.elevenlabs.io wss://api.elevenlabs.io",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

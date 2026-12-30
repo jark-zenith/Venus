@@ -7,6 +7,11 @@ const config = readFileSync(new URL("../config.toml", import.meta.url), "utf8");
 const widget = readFileSync(new URL("../../assets/js/chat-widget.js", import.meta.url), "utf8");
 const app = readFileSync(new URL("../../src/app/App.tsx", import.meta.url), "utf8");
 const legacyShell = readFileSync(new URL("../../src/components/layout/LegacyPublicShell.tsx", import.meta.url), "utf8");
+const headers = readFileSync(new URL("../../_headers", import.meta.url), "utf8");
+const renderConfig = readFileSync(new URL("../../render.yaml", import.meta.url), "utf8");
+const vercelConfig = readFileSync(new URL("../../vercel.json", import.meta.url), "utf8");
+const prerender = readFileSync(new URL("../../scripts/prerender.mjs", import.meta.url), "utf8");
+const legacyIndex = readFileSync(new URL("../../src/legacy-pages/index.html", import.meta.url), "utf8");
 
 test("public Ivy is a separate endpoint and leaves admin Ivy JWT-gated", () => {
   assert.match(config, /\[functions\.ivy-assistant\]\s*verify_jwt = true/);
@@ -51,6 +56,15 @@ test("floating Ivy loads on public and workspace React routes but is destroyed o
   assert.doesNotMatch(legacyShell, /<ReportIssueWidget position="right" \/>/);
   assert.match(widget, /Ask Ivy/);
   assert.match(widget, /window\.location\.pathname\.startsWith\("\/admin"\)/);
+});
+
+test("public Ivy live voice endpoints are allowed by every app Content Security Policy", () => {
+  for (const policySource of [headers, renderConfig, vercelConfig, prerender, legacyIndex]) {
+    const policyTokens = policySource.replace(/["'\\]/g, " ").split(/\s+/).map((token) => token.replace(/[;,]+$/g, ""));
+    const allowedOrigins = new Set(policyTokens);
+    assert.ok(allowedOrigins.has("https://api.elevenlabs.io"));
+    assert.ok(allowedOrigins.has("wss://api.elevenlabs.io"));
+  }
 });
 
 test("Ivy rate limits requests and bounds message and recording sizes", () => {
