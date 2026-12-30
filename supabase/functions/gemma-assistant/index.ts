@@ -828,6 +828,11 @@ async function applyAction(admin: ReturnType<typeof serviceClient>, user: Return
     if (error) throw new Error(error.message);
     result = data;
   } else if (actionType === "update_shop_order_fulfillment") {
+    const { data: current, error: readError } = await admin.from("shop_orders").select("status,test_mode,fulfillment_status").eq("id", payload.id).single();
+    if (readError) throw new Error(readError.message);
+    if (current.status !== "paid" || current.test_mode === true) throw new Error("Only paid, non-test Venus Shop orders can be fulfilled.");
+    if (payload.fulfillment_status === "awaiting_delivery" && current.fulfillment_status !== "pending_stock_confirmation") throw new Error("The order is no longer awaiting stock confirmation.");
+    if (payload.fulfillment_status === "sent" && current.fulfillment_status !== "awaiting_delivery") throw new Error("The order is no longer awaiting delivery.");
     if (payload.fulfillment_status === "sent" && payload.delivery_confirmed !== true) throw new Error("Delivery confirmation is required before marking this order sent.");
     const { data, error } = await user.rpc("admin_set_shop_order_fulfilment", { p_order_id: payload.id, p_status: payload.fulfillment_status });
     if (error) throw new Error(error.message);
