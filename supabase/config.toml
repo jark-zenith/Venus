@@ -20,6 +20,10 @@ verify_jwt = false
 [functions.ivy-assistant]
 verify_jwt = true
 
+# Public Ivy is isolated from the admin assistant and uses only the public catalogue.
+[functions.ivy-public-assistant]
+verify_jwt = false
+
 [functions.service-quote-customer-link]
 verify_jwt = false
 
