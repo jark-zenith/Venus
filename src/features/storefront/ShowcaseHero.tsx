@@ -92,7 +92,7 @@ export function ShowcaseHero({ services, products, featuredMovie }: {
     })();
     return () => { alive = false; };
   }, []);
-  const items = managedItems !== null ? managedItems : defaults;
+  const items = managedItems !== null ? [...managedItems, ...defaults.filter((item) => item.kind === "service" || item.kind === "product")] : defaults;
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [interacting, setInteracting] = useState(false);
