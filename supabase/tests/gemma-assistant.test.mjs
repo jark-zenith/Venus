@@ -16,6 +16,7 @@ test("Gemma is owner- and AAL2-gated", () => {
 test("Gemma reads the live Venus service catalogue", () => {
   assert.match(edge, /name === "list_services"/);
   assert.match(edge, /public\.service_catalog/);
+  assert.match(edge, /input\.include_inactive !== true/);
   assert.match(edge, /https:\/\/venuswork\.co\.ke/);
 });
 
