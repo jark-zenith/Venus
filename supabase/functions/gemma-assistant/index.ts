@@ -125,7 +125,7 @@ const SYSTEM_PROMPT = [
   "All writes must use the relevant propose_* tool. A proposal is not a completed change. Explain the exact intended change and wait for the owner to approve it in the Gemma interface. Approval requests expire after ten minutes.",
   "You may edit service descriptions, package tiers and prices, and active state; Movie Shop listing text, price and publication state; Venus Shop product descriptive fields and publication state; enquiry notes/status; team and career application review status; quote and customer order statuses; marketplace job/contract/account statuses; project and task fields; homepage showcase text/schedule/active state; workspace contact/order settings; and supported paid-order fulfilment transitions.",
   "Venus Shop product prices are calculated from recorded Kenyan retail sources plus 5% upkeep. Delivery is quoted separately. Never set a Venus Shop price directly or claim it changed unless the pricing RPC confirms the calculated result.",
-  "Only mark a Venus Shop order sent after the owner confirms the actual delivery. The order must be paid, non-test and in the valid fulfilment state. Only mark a Movie Shop order sent after actual delivery confirmation and only for paid, non-test titles with confirmed distribution rights. For Movie Shop email fulfilment, report only the order's recorded fulfilment status and delivered_at value; do not claim an email was delivered unless a record proves it.",
+  "Only mark a Venus Shop order sent after the owner confirms the actual delivery. The order must be paid, non-test and in the valid fulfilment state. Only mark a Movie Shop order sent after actual delivery confirmation and only for paid, non-test titles with confirmed distribution rights. Gemma may cancel only unpaid Movie Shop orders; paid order cancellations require the provider refund workflow. For Movie Shop email fulfilment, report only the order's recorded fulfilment status and delivered_at value; do not claim an email was delivered unless a record proves it.",
   "You may prepare an end-meeting request only for an active Host Meeting. Warn that approval immediately disconnects attendees.",
   "You can read financial records and reports, but you must not initiate provider refunds, create or send payment links, alter provider credentials, webhook secrets, payment settings, distribution rights, test-only flags, or licence status. Refund entries may only be recorded through the existing finance workflow after the provider refund has actually occurred.",
   "Do not change staff permissions, owner access, login methods, API keys, payment credentials, host credentials, or authentication settings. These remain owner-controlled manual actions.",
@@ -510,14 +510,17 @@ async function buildProposal(admin: ReturnType<typeof serviceClient>, name: stri
     const status = String(input.fulfillment_status ?? "");
     if (!["awaiting_delivery", "sent", "cancelled"].includes(status)) throw new Error("Invalid movie order fulfilment status.");
     const { data: order, error } = await admin.from("movie_shop_orders")
-      .select("id,product_title,status,test_mode,product:movie_shop_products(rights_confirmed,is_test_only)")
+      .select("id,product_title,status,test_mode,fulfillment_status,product:movie_shop_products(rights_confirmed,is_test_only)")
       .eq("id", id).maybeSingle();
     if (error) throw new Error(error.message);
     if (!order) throw new Error("That Movie Shop order could not be found.");
     const product = Array.isArray(order.product) ? order.product[0] : order.product;
+    if (status === "cancelled" && order.status === "paid") throw new Error("Gemma cannot cancel a paid Movie Shop order. Complete the approved provider refund workflow first.");
     if (status !== "cancelled" && (order.status !== "paid" || order.test_mode || product?.rights_confirmed !== true || product?.is_test_only === true)) {
       throw new Error("Fulfilment is blocked: this must be a paid, non-test order for a title with confirmed distribution rights.");
     }
+    if (status === "awaiting_delivery" && !["blocked_pending_rights", "awaiting_delivery"].includes(order.fulfillment_status)) throw new Error("This Movie Shop order is not in a state that can be released for delivery.");
+    if (status === "sent" && order.fulfillment_status !== "awaiting_delivery") throw new Error("Only Movie Shop orders awaiting delivery can be marked sent.");
     if (status === "sent" && input.delivery_confirmed !== true) {
       throw new Error("Before marking this order sent, explicitly confirm delivery_confirmed=true after the authorized delivery has actually been sent.");
     }
@@ -792,19 +795,18 @@ async function applyAction(admin: ReturnType<typeof serviceClient>, user: Return
     const { data, error } = await admin.from("service_catalog").update(update).eq("id", payload.id).select("id,title,description,packages,is_active").single();
     if (error) throw new Error(error.message); result = data;
   } else if (actionType === "update_movie_order_fulfillment") {
-    if (payload.fulfillment_status !== "cancelled") {
-      const { data: current, error: readError } = await admin.from("movie_shop_orders")
-        .select("status,test_mode,product:movie_shop_products(rights_confirmed,is_test_only)")
-        .eq("id", payload.id).single();
-      if (readError) throw new Error(readError.message);
-      const product = Array.isArray(current.product) ? current.product[0] : current.product;
-      if (current.status !== "paid" || current.test_mode || product?.rights_confirmed !== true || product?.is_test_only === true) {
-        throw new Error("Fulfilment blocked: the order must be paid, non-test and covered by confirmed distribution rights.");
-      }
-      if (payload.fulfillment_status === "sent" && !payload.delivered_at) {
-        throw new Error("A sent order must include a delivery timestamp.");
-      }
+    const { data: current, error: readError } = await admin.from("movie_shop_orders")
+      .select("status,test_mode,fulfillment_status,product:movie_shop_products(rights_confirmed,is_test_only)")
+      .eq("id", payload.id).single();
+    if (readError) throw new Error(readError.message);
+    const product = Array.isArray(current.product) ? current.product[0] : current.product;
+    if (payload.fulfillment_status === "cancelled" && current.status === "paid") throw new Error("Gemma cannot cancel a paid Movie Shop order. Complete the approved provider refund workflow first.");
+    if (payload.fulfillment_status !== "cancelled" && (current.status !== "paid" || current.test_mode || product?.rights_confirmed !== true || product?.is_test_only === true)) {
+      throw new Error("Fulfilment blocked: the order must be paid, non-test and covered by confirmed distribution rights.");
     }
+    if (payload.fulfillment_status === "awaiting_delivery" && !["blocked_pending_rights", "awaiting_delivery"].includes(current.fulfillment_status)) throw new Error("The Movie Shop order is no longer in a state that can be released for delivery.");
+    if (payload.fulfillment_status === "sent" && current.fulfillment_status !== "awaiting_delivery") throw new Error("Only Movie Shop orders awaiting delivery can be marked sent.");
+    if (payload.fulfillment_status === "sent" && !payload.delivered_at) throw new Error("A sent order must include a delivery timestamp.");
     const update: Record<string, unknown> = { fulfillment_status: payload.fulfillment_status };
     if (payload.delivered_at) update.delivered_at = payload.delivered_at;
     const { data, error } = await admin.from("movie_shop_orders").update(update).eq("id", payload.id).select("id,product_title,fulfillment_status,delivered_at").single();
