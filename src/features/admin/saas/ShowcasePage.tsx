@@ -27,8 +27,8 @@ function ShowcaseManager() {
     if(media){mediaPath=await upload(media);newPaths.push(mediaPath);}
     if(poster){posterPath=await upload(poster);newPaths.push(posterPath);}
     const payload={title:draft.title.trim(),category:draft.category.trim(),description:draft.description.trim(),media_type:draft.media_type,destination_url:draft.destination_url.trim(),cta_label:draft.cta_label.trim(),is_active:draft.is_active,display_order:Number(draft.display_order)||0,duration_seconds:Number(draft.duration_seconds)||5,is_sponsored:draft.is_sponsored,sponsor_name:draft.is_sponsored?draft.sponsor_name.trim()||null:null,...(mediaPath?{media_path:mediaPath}:{}),...(posterPath?{poster_path:posterPath}:{})};
-    const query=editing?client.from("hero_showcase_items").update(payload).eq("id",editing):client.from("hero_showcase_items").insert({...payload,created_by:(await client.auth.getUser()).data.user?.id});
-    const {error}=await query;if(error)throw error;
+    if(editing){const {error}=await client.from("hero_showcase_items").update(payload).eq("id",editing);if(error)throw error;}
+    else {const {data:auth}=await client.auth.getUser();const {error}=await client.from("hero_showcase_items").insert({...payload,created_by:auth.user?.id});if(error)throw error;}
     toast(editing?"Showcase item updated.":"Showcase item added.","success");setDraft({...empty});setEditing(null);setMedia(null);setPoster(null);await load();
   }catch(cause){if(newPaths.length){const client=await getSupabase();await client.storage.from("hero-showcase").remove(newPaths);}setError(cause instanceof Error?cause.message:"Could not save this showcase item.");}finally{setSaving(false);}}
   function edit(item:Item){setEditing(item.id);setDraft({title:item.title,category:item.category,description:item.description,media_type:item.media_type,destination_url:item.destination_url,cta_label:item.cta_label,is_active:item.is_active,display_order:item.display_order,duration_seconds:item.duration_seconds,is_sponsored:item.is_sponsored,sponsor_name:item.sponsor_name??""});setMedia(null);setPoster(null);}
