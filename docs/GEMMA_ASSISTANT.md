@@ -34,7 +34,7 @@ Gemma can read the current admin workspace data for service requests and quotes,
 customer orders, clients and freelancers, team and career applications,
 marketplace jobs and contracts, Venus Shop products and orders, Movie Shop
 products and orders, product enquiries, payment records, refunds, expenses,
-projects, tasks, Host Meetings, homepage showcase items and workspace settings.
+projects, project members and updates, Host Meetings and attendance/file metadata, team directory and staff permission assignments, admin notifications, audit history, homepage showcase items, FX rates and workspace settings.
 
 ## Voice
 
