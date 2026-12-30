@@ -202,3 +202,112 @@
   .venus-chat-voice { padding: 18px 15px; }
   .venus-chat-voice-orb { width: 72px; height: 72px; }
 }
+
+
+/* Ivy interface refresh and collision-safe floating controls. */
+#venus-chat-root {
+  left: 22px;
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  z-index: 80;
+}
+.venus-chat-launcher {
+  min-height: 58px;
+  min-width: 58px;
+  padding: 0 19px;
+  border: 1px solid rgba(220, 232, 249, .85);
+  background: linear-gradient(135deg, #071a35 0%, #123e76 58%, #2474c8 100%);
+  box-shadow: 0 14px 34px rgba(4, 22, 48, .34), inset 0 1px 0 rgba(255,255,255,.2);
+}
+.venus-chat-launcher-icon {
+  width: 31px; height: 31px; border-color: rgba(255,255,255,.58);
+  color: #f7d98a; background: rgba(255,255,255,.09);
+}
+.venus-chat-panel {
+  left: 0;
+  bottom: 76px;
+  width: min(430px, calc(100vw - 32px));
+  height: min(680px, calc(100dvh - 160px));
+  min-height: 330px;
+  border: 1px solid #cbd8e8;
+  border-radius: 24px;
+  background: #f8fafd;
+  box-shadow: 0 28px 88px rgba(3, 18, 42, .34), 0 4px 14px rgba(3, 18, 42, .1);
+}
+.venus-chat-header {
+  position: relative;
+  min-height: 92px;
+  padding: 17px 18px;
+  border-top: 0;
+  border-bottom: 1px solid rgba(255,255,255,.12);
+  background: radial-gradient(circle at 82% 4%, rgba(67, 137, 216, .34), transparent 34%), linear-gradient(128deg, #06162e 0%, #0b2d57 62%, #124b85 100%);
+}
+.venus-chat-header::after {
+  position: absolute; content: ""; left: 0; right: 0; bottom: 0; height: 2px;
+  background: linear-gradient(90deg, #d8ad52, #f0d99c 42%, transparent 100%);
+}
+.venus-chat-avatar {
+  width: 46px; height: 46px; flex-basis: 46px;
+  border: 1px solid rgba(236, 215, 163, .78);
+  color: #f7dfaa; background: linear-gradient(145deg, #1b5b9d, #0b2447);
+  box-shadow: 0 0 0 4px rgba(255,255,255,.06);
+}
+.venus-chat-brand p { margin-bottom: 4px; color: #d7b96f; font-size: 9px; letter-spacing: .17em; }
+.venus-chat-brand h2 { font-size: 21px; letter-spacing: -.025em; }
+.venus-chat-brand span { color: #c7d7ea; font-size: 11px; }
+.venus-chat-close { width: 36px; height: 36px; flex-basis: 36px; border-color: rgba(216,230,248,.32); background: rgba(255,255,255,.09); }
+.venus-chat-tabs { gap: 5px; padding: 10px 13px 0; border-bottom-color: #dce5ef; background: #eef3f9; }
+.venus-chat-tabs button { flex: 1; min-height: 38px; border: 1px solid transparent; border-bottom: 2px solid transparent; border-radius: 10px 10px 0 0; color: #63748a; font-size: 12px; }
+.venus-chat-tabs button.is-active { border-color: #d9e2ed; border-bottom-color: #c39a43; color: #0c315d; background: #fff; box-shadow: 0 -2px 8px rgba(16,48,84,.04); }
+.venus-chat-messages { gap: 13px; padding: 18px 16px 20px; background: linear-gradient(180deg, #f7f9fc 0%, #f0f4f9 100%); }
+.venus-chat-message { max-width: 90%; padding: 12px 14px; border-color: #dce5ef; border-radius: 16px; box-shadow: 0 5px 16px rgba(14, 39, 69, .045); }
+.venus-chat-message-assistant { border-top-left-radius: 5px; color: #20344d; }
+.venus-chat-messages > .venus-chat-message-assistant:first-child { border-color: #c8d8ea; background: linear-gradient(145deg, #fff, #f4f8fd); box-shadow: 0 8px 22px rgba(13, 55, 102, .08); }
+.venus-chat-messages > .venus-chat-message-assistant:first-child .venus-chat-message-label { color: #a27a2d; letter-spacing: .08em; }
+.venus-chat-message-user { border-color: #164b87; background: linear-gradient(135deg, #164b87, #0c3260); box-shadow: 0 6px 16px rgba(13, 55, 102, .14); }
+.venus-chat-message p { font-size: 13px; line-height: 1.62; }
+.venus-chat-quick-prompts { gap: 8px; padding: 0 15px 15px; background: #f0f4f9; }
+.venus-chat-quick-prompts p { color: #63758c; font-size: 10px; letter-spacing: .09em; text-transform: uppercase; }
+.venus-chat-quick-prompts button { min-height: 39px; padding: 9px 12px; border-color: #d6e1ee; border-radius: 11px; color: #174778; background: #fff; font-size: 11px; font-weight: 750; box-shadow: 0 2px 6px rgba(16,48,84,.035); transition: border-color .15s ease, background .15s ease, transform .15s ease; }
+.venus-chat-quick-prompts button:hover { border-color: #9cb9dc; background: #f8fbff; transform: translateY(-1px); }
+.venus-chat-form { gap: 8px; padding: 12px 13px 10px; border-top: 1px solid #dce5ef; background: #fff; }
+.venus-chat-form textarea { min-height: 45px; padding: 12px 13px; border-color: #d5dfeb; border-radius: 13px; background: #f9fbfd; font-size: 13px; }
+.venus-chat-form textarea:focus { border-color: #3979bb; box-shadow: 0 0 0 3px rgba(37, 105, 177, .11); background: #fff; }
+.venus-chat-send { width: 45px; height: 45px; flex-basis: 45px; border-radius: 13px; background: linear-gradient(145deg, #1a5da2, #0b3769); box-shadow: 0 5px 12px rgba(14, 61, 111, .2); }
+.venus-chat-footer { min-height: 36px; padding: 0 15px 10px; background: #fff; }
+.venus-chat-footer a { color: #205b96; font-size: 10px; }
+.venus-chat-status { color: #8793a3; font-size: 10px; }
+.venus-chat-voice { background: radial-gradient(circle at 50% 20%, #fff 0%, #f2f6fb 68%); }
+.venus-chat-voice h3 { color: #0b2d57; letter-spacing: -.025em; }
+.venus-chat-voice-orb { animation: ivy-orb-breathe 3.4s ease-in-out infinite; }
+@keyframes ivy-orb-breathe { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 9px rgba(35,105,183,.08), 0 15px 38px rgba(13,52,101,.24); } 50% { transform: scale(1.045); box-shadow: 0 0 0 14px rgba(35,105,183,.055), 0 18px 42px rgba(13,52,101,.2); } }
+/* Keep the issue control above Ivy, while reserving a separate top safe zone for it. */
+body.venus-ivy-open .venus-report-issue-button {
+  position: fixed !important;
+  top: calc(12px + env(safe-area-inset-top, 0px)) !important;
+  right: 12px !important;
+  bottom: auto !important;
+  left: auto !important;
+  z-index: 82 !important;
+  min-height: 38px;
+  padding: 7px 11px;
+  border: 1px solid rgba(196, 211, 231, .9);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(4, 22, 48, .14);
+}
+@media (max-width: 760px) {
+  .venus-chat-panel { height: min(640px, calc(100dvh - 170px)); bottom: 76px; }
+  body.venus-ivy-open .venus-report-issue-button { min-height: 36px; padding: 6px 10px; font-size: 11px; }
+}
+@media (max-width: 520px) {
+  #venus-chat-root { left: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .venus-chat-launcher { min-height: 54px; min-width: 54px; padding: 0 14px; }
+  .venus-chat-panel { left: 0; bottom: 66px; width: calc(100vw - 24px); height: min(690px, calc(100dvh - 150px - env(safe-area-inset-top, 0px))); min-height: 300px; border-radius: 19px; }
+  .venus-chat-header { min-height: 82px; padding: 13px 14px; }
+  .venus-chat-brand h2 { font-size: 19px; }
+  .venus-chat-messages { padding: 14px 12px 16px; }
+  .venus-chat-quick-prompts { padding: 0 12px 12px; }
+  .venus-chat-voice { padding: 17px 13px; }
+  .venus-chat-voice-orb { width: 72px; height: 72px; }
+}
+@media (prefers-reduced-motion: reduce) { .venus-chat-voice-orb { animation: none; } .venus-chat-quick-prompts button { transition: none; } }
