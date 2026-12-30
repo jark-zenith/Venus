@@ -10,7 +10,7 @@ type ShowcaseItem = {
   id: string; kind: "experience" | "service" | "product" | "movie";
   title: string; category: string; description: string; href: string; cta: string;
   price: number | null; period: "one_time" | "monthly" | null; brand: string | null; imageUrl: string;
-  mediaType?: "image" | "video" | "poster"; durationSeconds?: number; sponsored?: boolean; sponsorName?: string | null;
+  mediaType?: "image" | "video" | "poster"; posterUrl?: string | null; durationSeconds?: number; sponsored?: boolean; sponsorName?: string | null;
 };
 
 type ManagedShowcaseRow = {
@@ -54,7 +54,7 @@ function PosterImage({ item }: { item: ShowcaseItem }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [item.imageUrl]);
   if (failed) return <div className="venus-poster-image-fallback" aria-hidden="true"><span>VENUS</span><strong>{item.title}</strong><small>{item.category}</small></div>;
-  if (item.mediaType === "video") return <video src={item.imageUrl} muted autoPlay loop playsInline aria-hidden="true" onError={() => setFailed(true)} />;
+  if (item.mediaType === "video") return <video src={item.imageUrl} poster={item.posterUrl ?? undefined} muted autoPlay loop playsInline aria-hidden="true" onError={() => setFailed(true)} />;
   return <img src={item.imageUrl} alt="" aria-hidden="true" loading="eager" decoding="async" onError={() => setFailed(true)} />;
 }
 
@@ -80,7 +80,7 @@ export function ShowcaseHero({ services, products, featuredMovie }: {
             : row.poster_path
               ? client.storage.from("hero-showcase").getPublicUrl(row.poster_path).data.publicUrl
               : "/assets/img/a-1920.jpg",
-          mediaType: row.media_type, durationSeconds: row.duration_seconds,
+          mediaType: row.media_type,\n          posterUrl: row.poster_path ? client.storage.from("hero-showcase").getPublicUrl(row.poster_path).data.publicUrl : null,\n          durationSeconds: row.duration_seconds,
           sponsored: row.is_sponsored, sponsorName: row.sponsor_name,
         }));
         setManagedItems(mapped);
@@ -90,7 +90,7 @@ export function ShowcaseHero({ services, products, featuredMovie }: {
     })();
     return () => { alive = false; };
   }, []);
-  const items = managedItems?.length ? managedItems : defaults;
+  const items = managedItems !== null ? managedItems : defaults;
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [interacting, setInteracting] = useState(false);
