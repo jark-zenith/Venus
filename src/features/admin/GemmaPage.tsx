@@ -92,7 +92,7 @@ export default function GemmaPage() {
     });
     return () => {
       active = false;
-      recorderRef.current?.stop();
+      if (recorderRef.current?.state === "recording") recorderRef.current.stop();
       streamRef.current?.getTracks().forEach((track) => track.stop());
       audioUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
     };
@@ -328,7 +328,7 @@ export default function GemmaPage() {
                   ) : (
                     <Button type="button" variant="secondary" onClick={() => void startRecording()} disabled={busy || voiceBusy}>Speak to Gemma</Button>
                   )}
-                  <span className="self-center text-xs text-mut">Voice is push-to-talk; recordings are sent to ElevenLabs for transcription.</span>
+                  <span className="self-center text-xs text-mut">Record a voice turn, stop recording, and Gemma will transcribe and speak its reply.</span>
                 </div>
                 <Button type="submit" disabled={!draft.trim() || busy || voiceBusy || recording}>Send message</Button>
               </div>
