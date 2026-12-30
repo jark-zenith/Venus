@@ -111,7 +111,7 @@ export function ReportIssueWidget({ position = "right" }: { position?: "left" | 
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className={`fixed z-20 max-w-[calc(100vw-40px)] shadow-xl ${isHostMeetingPage ? "left-4 right-auto top-[calc(68px+16px+env(safe-area-inset-top))] bottom-auto" : `bottom-[calc(20px+env(safe-area-inset-bottom))] ${position === "left" ? "left-5" : "right-5"}`}`}
+        className={`venus-report-issue-button fixed z-20 max-w-[calc(100vw-40px)] shadow-xl ${isHostMeetingPage ? "left-4 right-auto top-[calc(68px+16px+env(safe-area-inset-top))] bottom-auto" : `bottom-[calc(20px+env(safe-area-inset-bottom))] ${position === "left" ? "left-5" : "right-5"}`}`}
       >
         <IconAlert size={17} />
         Report an issue

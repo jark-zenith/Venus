@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { RouterProvider } from "@/app/router";
 import { AuthProvider } from "@/lib/auth";
-import { ReportIssueWidget } from "./ReportIssueWidget";
 import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
 import "@/styles/tailwind.css";
@@ -27,7 +26,6 @@ export default function LegacyPublicShell({ children }: { children: ReactNode })
             {children}
           </div>
           <SiteFooter />
-          <ReportIssueWidget position="right" />
         </div>
       </AuthProvider>
     </RouterProvider>

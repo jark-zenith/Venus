@@ -1,4 +1,5 @@
 import { Component, Suspense, lazy, useEffect, type ErrorInfo, type ReactNode } from "react";
+import { Conversation } from "@elevenlabs/client";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { ReportIssueWidget } from "@/components/layout/ReportIssueWidget";
 import { RequireAuth } from "@/components/layout/RequireAuth";
@@ -17,6 +18,7 @@ declare global {
     __VENUS_CHAT_WIDGET_LOADING__?: boolean;
     VENUS_CHAT_WIDGET_INIT__?: () => void;
     VENUS_CHAT_WIDGET_DESTROY__?: () => void;
+    VENUS_ELEVENLABS_CONVERSATION__?: typeof Conversation;
   }
 }
 
@@ -27,6 +29,7 @@ function IvyWidgetLoader() {
   const { pathname } = useRouter();
 
   useEffect(() => {
+    window.VENUS_ELEVENLABS_CONVERSATION__ = Conversation;
     if (pathname.startsWith("/admin")) {
       window.VENUS_CHAT_WIDGET_DESTROY__?.();
       return;
@@ -46,7 +49,7 @@ function IvyWidgetLoader() {
 
     window.__VENUS_CHAT_WIDGET_LOADING__ = true;
     const script = document.createElement("script");
-    script.src = "/assets/js/chat-widget.js?v=ivy-20261230";
+    script.src = "/assets/js/chat-widget.js?v=ivy-live-20261230";
     script.async = true;
     script.dataset.venusChatWidget = "true";
     script.onload = () => {
