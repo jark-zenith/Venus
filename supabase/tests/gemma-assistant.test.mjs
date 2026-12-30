@@ -42,3 +42,15 @@ test("Gemma UI is owner-gated and provider keys stay server-side", () => {
   assert.doesNotMatch(page, /ANTHROPIC_API_KEY|ELEVENLABS_API_KEY|xi-api-key/);
   assert.match(routes, /\/admin\/saas\/gemma/);
 });
+
+test("Gemma uses verified ElevenLabs speech models and default voice", () => {
+  assert.match(edge, /model_id", "scribe_v3"/);
+  assert.match(edge, /6fLd3vCll0LutxnciLI8/);
+  assert.match(edge, /eleven_flash_v2_5/);
+});
+
+test("Gemma revalidates fulfilment before applying it", () => {
+  assert.match(edge, /Only paid, non-test Venus Shop orders can be fulfilled/);
+  assert.match(edge, /Gemma cannot cancel a paid Movie Shop order/);
+  assert.match(edge, /This Host Meeting is no longer active/);
+});
