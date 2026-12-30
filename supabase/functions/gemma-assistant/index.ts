@@ -488,6 +488,7 @@ async function buildProposal(admin: ReturnType<typeof serviceClient>, name: stri
         const value = String(input[key]).trim();
         if (value.length > (key === "description" ? 2000 : key === "availability_note" || key === "warranty_note" ? 500 : 160)) throw new Error("The " + key + " field is too long.");
         if (["title", "category"].includes(key) && !value) throw new Error("Product title and category cannot be empty.");
+        if (key === "condition" && !["new", "refurbished", "used", "confirm"].includes(value)) throw new Error("Product condition must be new, refurbished, used or confirm.");
         payload[key] = value || null;
       }
     }
