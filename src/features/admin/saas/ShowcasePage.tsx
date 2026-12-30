@@ -22,8 +22,11 @@ function ShowcaseManager() {
   const load=async()=>{setLoading(true);try{const client=await getSupabase();const {data,error}=await client.from("hero_showcase_items").select("*").order("display_order",{ascending:true});if(error)throw error;setItems((data??[]) as Item[]);}catch(cause){setError(cause instanceof Error?cause.message:"Could not load showcase items.");}finally{setLoading(false);}};
   useEffect(()=>{void load();},[]);
   const set=(key:keyof typeof empty,value:string|boolean|number)=>setDraft(current=>({...current,[key]:value}) as Draft);
-  const upload=async(file:File)=>{const client=await getSupabase();const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);const path="items/"+crypto.randomUUID()+"-"+safe;const {error}=await client.storage.from("hero-showcase").upload(path,file,{upsert:false,contentType:file.type});if(error)throw error;return path;};
+  const upload=async(file:File)=>{if(file.size>50*1024*1024)throw new Error("Showcase media must be 50 MB or smaller.");const client=await getSupabase();const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-100);const path="items/"+crypto.randomUUID()+"-"+safe;const {error}=await client.storage.from("hero-showcase").upload(path,file,{upsert:false,contentType:file.type});if(error)throw error;return path;};
   async function save(event:FormEvent){event.preventDefault();setSaving(true);setError("");const newPaths:string[]=[];try{
+    if(draft.is_sponsored&&!draft.sponsor_name.trim())throw new Error("Enter the sponsor or business name for a paid placement.");
+    const existing=editing?items.find(item=>item.id===editing):null;
+    if(existing&&existing.media_type!==draft.media_type&&!media)throw new Error("Upload a new media file when changing the media type.");
     const client=await getSupabase();let mediaPath:string|null=null,posterPath:string|null=null;
     if(media){mediaPath=await upload(media);newPaths.push(mediaPath);}
     if(poster){posterPath=await upload(poster);newPaths.push(posterPath);}
