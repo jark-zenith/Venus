@@ -239,7 +239,7 @@ export default function LegacyPage() {
     const loadChatWidget = () => {
       if (window.__VENUS_CHAT_WIDGET_LOADED__ || window.location.pathname.startsWith("/admin")) return;
       window.__VENUS_CHAT_WIDGET_LOADED__ = true;
-      void loadLegacyScript({ src: "/assets/js/chat-widget.js", content: "", attributes: [] });
+      void loadLegacyScript({ src: "/assets/js/chat-widget.js?v=ivy-20261230", content: "", attributes: [] });
     };
 
     if (!window.__VENUS_LEGACY_SCRIPTS_LOADED__) {
