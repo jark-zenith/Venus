@@ -60,8 +60,10 @@ test("floating Ivy loads on public and workspace React routes but is destroyed o
 
 test("public Ivy live voice endpoints are allowed by every app Content Security Policy", () => {
   for (const policySource of [headers, renderConfig, vercelConfig, prerender, legacyIndex]) {
-    assert.ok(policySource.includes("https://api.elevenlabs.io"));
-    assert.ok(policySource.includes("wss://api.elevenlabs.io"));
+    const policyTokens = policySource.replace(/["'\\]/g, " ").split(/\s+/).map((token) => token.replace(/[;,]+$/g, ""));
+    const allowedOrigins = new Set(policyTokens);
+    assert.ok(allowedOrigins.has("https://api.elevenlabs.io"));
+    assert.ok(allowedOrigins.has("wss://api.elevenlabs.io"));
   }
 });
 
