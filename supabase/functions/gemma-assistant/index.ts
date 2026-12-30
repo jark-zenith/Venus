@@ -46,7 +46,7 @@ const ADMIN_SECTIONS = [
   "overview", "contracts", "jobs", "freelancers", "clients", "quotes", "messages",
   "team-applications", "verifications", "notifications", "profile", "career-applications",
   "services", "quote-payments", "sales", "movie-shop", "settings", "products", "shop-orders",
-  "customer-orders", "projects", "project-tasks", "meetings", "showcase",
+  "customer-orders", "projects", "project-tasks", "meetings", "showcase", "movie-orders", "team",
 ] as const;
 
 const tools = [
