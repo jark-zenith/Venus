@@ -64,7 +64,7 @@ function audioBlobFromBase64(value: string, mimeType: string): Blob {
   return new Blob([bytes], { type: mimeType });
 }
 
-export default function GemmaPage() {
+export default function GemmaPage({ embedded = false, onClose }: { embedded?: boolean; onClose?: () => void }) {
   const { navigate } = useRouter();
   const [ownerAccess, setOwnerAccess] = useState<"checking" | "allowed" | "denied">("checking");
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
@@ -76,6 +76,8 @@ export default function GemmaPage() {
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [assistantMode, setAssistantMode] = useState<"chat" | "voice">("chat");
+  const [providerStatus, setProviderStatus] = useState<{ anthropic: boolean; elevenlabs: boolean } | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -91,6 +93,9 @@ export default function GemmaPage() {
       setOwnerAccess(isOwner ? "allowed" : "denied");
       if (!isOwner) return;
       try {
+        const { data: statusData, error: statusError } = await client.functions.invoke("gemma-assistant", { body: { mode: "status" } });
+        if (statusError) throw statusError;
+        if (active && statusData?.providers) setProviderStatus({ anthropic: statusData.providers.anthropic === true, elevenlabs: statusData.providers.elevenlabs === true });
         const { data: pendingData, error: pendingError } = await client.functions.invoke("gemma-assistant", { body: { mode: "pending_actions" } });
         if (pendingError) {
           if (active) setError(errorMessage(pendingError));
@@ -271,10 +276,11 @@ export default function GemmaPage() {
   };
 
   if (ownerAccess === "checking") {
-    return <div className="grid min-h-[50vh] place-items-center text-sm text-mut">Verifying Venus owner access…</div>;
+    return embedded ? null : <div className="grid min-h-[50vh] place-items-center text-sm text-mut">Verifying Venus owner access…</div>;
   }
 
   if (ownerAccess === "denied") {
+    if (embedded) return null;
     return (
       <div className="grid gap-4">
         <PageHeader eyebrow="Private assistant" title="Gemma" description="Gemma is available to the Venus owner account only." />
@@ -287,22 +293,26 @@ export default function GemmaPage() {
   const openActions = pendingActions.filter((action) => !action.status || action.status === "pending");
 
   return (
-    <div className="grid gap-6">
+    <div className={embedded ? "fixed bottom-24 right-4 z-[100] flex max-h-[min(84vh,820px)] w-[min(1040px,calc(100vw-2rem))] flex-col gap-4 overflow-y-auto rounded-2xl border border-[#607b9f] bg-[#101c30] p-3 text-[#e8eef8] shadow-[0_24px_80px_rgba(0,0,0,0.58)] sm:p-5" : "grid gap-6"}>
       <PageHeader
         eyebrow="Private Venus assistant"
         title="Gemma"
         description="Ask questions about Venus operations, inspect live records, and prepare changes for your approval."
-        actions={<Badge tone="success">Owner only</Badge>}
+        actions={<div className="flex items-center gap-2"><Badge tone="success">Owner only</Badge>{embedded ? <Button type="button" variant="secondary" size="sm" onClick={onClose}>Close</Button> : null}</div>}
       />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <Card className="overflow-hidden">
+        <Card className={embedded ? "overflow-hidden border-[#3d5878] bg-[#172a43] text-[#e8eef8]" : "overflow-hidden"}>
           <CardHeader className="flex flex-row items-center justify-between gap-3">
             <div>
               <CardTitle>Conversation</CardTitle>
-              <p className="mt-1 text-xs text-mut">Text chat uses Anthropic. Voice input and spoken replies use ElevenLabs.</p>
+              <p className="mt-1 text-xs text-mut">Chat: Anthropic · Voice transcription and speech: ElevenLabs</p>
             </div>
-            <Button type="button" variant="ghost" size="sm" onClick={clearConversation} disabled={busy || voiceBusy || recording}>Clear</Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" variant={assistantMode === "chat" ? "primary" : "secondary"} onClick={() => setAssistantMode("chat")}>Chat</Button>
+              <Button type="button" size="sm" variant={assistantMode === "voice" ? "primary" : "secondary"} onClick={() => setAssistantMode("voice")}>Voice call</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={clearConversation} disabled={busy || voiceBusy || recording}>Clear</Button>
+            </div>
           </CardHeader>
           <CardContent className="grid gap-4">
             <div className="grid max-h-[58vh] min-h-[320px] gap-3 overflow-y-auto rounded-xl border border-line bg-bg p-3" aria-live="polite">
@@ -322,7 +332,7 @@ export default function GemmaPage() {
             {error ? <Alert tone="danger">{error}</Alert> : null}
             {voiceError ? <Alert tone="warning">{voiceError}</Alert> : null}
 
-            <form onSubmit={sendDraft} className="grid gap-3">
+            {assistantMode === "chat" ? <form onSubmit={sendDraft} className="grid gap-3">
               <label htmlFor="gemma-message" className="text-sm font-medium text-ink">Message Gemma</label>
               <textarea
                 id="gemma-message"
@@ -345,11 +355,16 @@ export default function GemmaPage() {
                 </div>
                 <Button type="submit" disabled={!draft.trim() || busy || voiceBusy || recording}>Send message</Button>
               </div>
-            </form>
+            </form> : <div className="grid justify-items-center gap-4 rounded-xl border border-[#405a7b] bg-[#102039] px-5 py-8 text-center">
+              <div className="grid size-20 place-items-center rounded-full border border-[#b7c7dc] bg-[#1b3e68] text-3xl text-white shadow-[0_0_0_8px_rgba(80,130,190,0.12)]">G</div>
+              <div className="grid gap-1"><p className="font-semibold text-[#f2f6fc]">Talk to Gemma</p><p className="max-w-md text-sm text-[#b9c9dd]">Tap to start recording, speak your instruction, then tap stop. Gemma will transcribe it and speak her response.</p></div>
+              {recording ? <Badge tone="danger">Recording · microphone active</Badge> : <Badge tone="success">Microphone starts only when you press the button</Badge>}
+              {recording ? <Button type="button" variant="danger" onClick={stopRecording}>Stop and send recording</Button> : <Button type="button" onClick={() => void startRecording()} disabled={busy || voiceBusy}>Start voice conversation</Button>}
+            </div>}
           </CardContent>
         </Card>
 
-        <aside className="grid content-start gap-4">
+        <aside className={embedded ? "grid content-start gap-4" : "grid content-start gap-4"}>
           <Card>
             <CardHeader><CardTitle>Approval queue</CardTitle></CardHeader>
             <CardContent className="grid gap-3">
@@ -387,7 +402,12 @@ export default function GemmaPage() {
           <Card>
             <CardHeader><CardTitle>Security</CardTitle></CardHeader>
             <CardContent className="grid gap-2 text-sm text-mut">
-              <p>Gemma is owner-only and the server checks the signed-in account and AAL2 session on every request.</p>
+              <p>Gemma is owner-only. The server checks your signed-in Venus owner identity on every request; staff accounts cannot use this assistant.</p>
+              <div className="grid gap-1.5 text-xs">
+                <p className="font-semibold text-ink">Provider configuration</p>
+                <p>Anthropic: {providerStatus ? providerStatus.anthropic ? "Configured" : "Missing key" : "Checking…"}</p>
+                <p>ElevenLabs: {providerStatus ? providerStatus.elevenlabs ? "Configured" : "Missing key" : "Checking…"}</p>
+              </div>
               <p>Provider API keys stay in Supabase Edge Function secrets, never in the browser.</p>
               <p>Conversation history is held in this page session and is cleared when you clear the conversation or leave the page.</p>
             </CardContent>
