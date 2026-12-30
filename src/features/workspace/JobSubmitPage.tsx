@@ -5,7 +5,13 @@ import { AudienceGate } from "./components";
 
 const MAX_FILES = 3;
 const MAX_FILE_SIZE = 15 * 1024 * 1024;
-const ACCEPTED = new Set(["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","image/jpeg","image/png","image/webp"]);\n\nfunction submissionErrorMessage(cause: unknown): string {\n  if (cause instanceof Error) return cause.message;\n  if (cause && typeof cause === "object" && "message" in cause && typeof cause.message === "string") return cause.message;\n  return "Your job could not be submitted. Please try again.";\n}
+const ACCEPTED = new Set(["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","image/jpeg","image/png","image/webp"]);
+
+function submissionErrorMessage(cause: unknown): string {
+  if (cause instanceof Error) return cause.message;
+  if (cause && typeof cause === "object" && "message" in cause && typeof cause.message === "string") return cause.message;
+  return "Your job could not be submitted. Please try again.";
+}
 
 export default function JobSubmitPage() {
   return <AudienceGate allow={["client"]}><JobSubmitForm /></AudienceGate>;
