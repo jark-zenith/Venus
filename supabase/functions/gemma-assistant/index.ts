@@ -102,6 +102,7 @@ const tools = [
   { name: "propose_end_host_meeting", description: "Prepare an approval-gated action to end an active Venus Host Meeting room. This immediately disconnects attendees after approval.", input_schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false } },
 
 
+  { name: "list_pending_actions", description: "Read the current owner's unexpired pending Gemma/Ivy approval requests. Returns summaries and expiry only, never action payloads.", input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 20 } }, additionalProperties: false } },
   { name: "list_admin_notifications", description: "Read the signed-in Venus owner's admin notifications and their read state.", input_schema: { type: "object", properties: { unread_only: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_staff_permissions", description: "Read the current staff permission assignments. Gemma can explain access but cannot grant or revoke permissions.", input_schema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
   { name: "list_team_directory", description: "Read the Venus public team directory, roles, engagement types, skills and active state.", input_schema: { type: "object", properties: { active_only: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } },
@@ -308,6 +309,10 @@ async function readTool(admin: ReturnType<typeof serviceClient>, user: ReturnTyp
     fail(error); return data ?? [];
   }
 
+  if (name === "list_pending_actions") {
+    const { data, error } = await admin.from("ivy_action_requests").select("id,action_type,summary,status,created_at,expires_at").eq("admin_user_id", actorId).eq("status", "pending").gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(limit);
+    fail(error); return data ?? [];
+  }
   if (name === "list_admin_notifications") {
     let query = admin.from("admin_notifications").select("id,event_type,title,message,entity_type,entity_id,created_at,read_at").eq("admin_user_id", actorId).order("created_at", { ascending: false }).limit(limit);
     if (input.unread_only === true) query = query.is("read_at", null);
@@ -1019,6 +1024,11 @@ Deno.serve(async (req: Request) => {
     if (mode === "reject") {
       const result = await rejectAction(admin, actor.id, String(body.action_id ?? ""));
       return json(req, { ok: true, result });
+    }
+    if (mode === "pending_actions") {
+      const { data, error } = await admin.from("ivy_action_requests").select("id,action_type,summary,status,created_at,expires_at").eq("admin_user_id", actor.id).eq("status", "pending").gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(20);
+      if (error) throw new Error(error.message);
+      return json(req, { ok: true, pending_actions: data ?? [] });
     }
     if (mode !== "chat") return json(req, { error: "invalid_mode" }, 400);
 
