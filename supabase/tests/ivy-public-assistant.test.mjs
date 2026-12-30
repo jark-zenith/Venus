@@ -5,6 +5,7 @@ import test from "node:test";
 const edge = readFileSync(new URL("../functions/ivy-public-assistant/index.ts", import.meta.url), "utf8");
 const config = readFileSync(new URL("../config.toml", import.meta.url), "utf8");
 const widget = readFileSync(new URL("../../assets/js/chat-widget.js", import.meta.url), "utf8");
+const widgetStyles = readFileSync(new URL("../../assets/css/chat-widget.css", import.meta.url), "utf8");
 const app = readFileSync(new URL("../../src/app/App.tsx", import.meta.url), "utf8");
 const legacyShell = readFileSync(new URL("../../src/components/layout/LegacyPublicShell.tsx", import.meta.url), "utf8");
 const headers = readFileSync(new URL("../../_headers", import.meta.url), "utf8");
@@ -73,4 +74,13 @@ test("Ivy rate limits requests and bounds message and recording sizes", () => {
   assert.match(edge, /length > 2000/);
   assert.match(edge, /MAX_AUDIO_BASE64_CHARS/);
   assert.match(widget, /MAX_RECORDING_MS = 15000/);
+});
+
+test("Ivy and Report an issue have separate collision-safe screen zones", () => {
+  assert.match(widget, /venus-ivy-open/);
+  assert.match(widgetStyles, /body\.venus-ivy-open \.venus-report-issue-button/);
+  assert.match(widgetStyles, /top: calc\(12px \+ env\(safe-area-inset-top/);
+  assert.match(widgetStyles, /height: min\(690px, calc\(100dvh - 150px/);
+  assert.match(widgetStyles, /height: min\(640px, calc\(100dvh - 170px/);
+  assert.match(widgetStyles, /venus-chat-messages > \.venus-chat-message-assistant:first-child/);
 });
