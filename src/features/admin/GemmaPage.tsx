@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@/app/router";
 import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle, PageHeader } from "@/components/ui";
 import { getSupabase } from "@/lib/supabase";
@@ -149,7 +149,7 @@ export default function GemmaPage() {
     }
   };
 
-  const sendDraft = async (event: React.FormEvent<HTMLFormElement>) => {
+  const sendDraft = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = draft;
     setDraft("");
@@ -245,6 +245,8 @@ export default function GemmaPage() {
   };
 
   const clearConversation = () => {
+    audioUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    audioUrlsRef.current = [];
     setMessages([WELCOME]);
     setPendingActions([]);
     setDraft("");
