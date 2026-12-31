@@ -43,7 +43,12 @@ export async function setAvatar(file: File | null) {
 }
 
 /** Venus Work owns the login. The page that hosts the city passes these in; they are absent on the local preview. */
-export interface Identity { token(): Promise<string | null>; signOut(): Promise<void>; signInUrl: string; onSignOut(f: () => void): () => void }
+export interface Identity {
+  token(): Promise<string | null>; signOut(): Promise<void>; signInUrl: string; onSignOut(f: () => void): () => void
+  phoneStatus?(): Promise<{ confirmed: boolean }>
+  startPhoneVerify?(phone: string): Promise<string>
+  confirmPhone?(phone: string, code: string): Promise<void>
+}
 let identity: Identity | undefined
 /** Why the last sign-in failed, shown where people sign in. */
 export const note = { signIn: '' }
@@ -76,6 +81,16 @@ export interface Card { id: string; username: string | null; display_name: strin
 export const myProfile = async () => (await rpc('my_profile', {})) as Card
 export const saveProfile = async (c: Card) => { await run('save_profile', { p_display_name: c.display_name, p_username: c.username ?? '', p_bio: c.bio, p_country: c.country ?? '', p_public: c.public_profile, p_preferences: c.preferences }); await loadMe() }
 export const myWallet = async () => (await rpc('my_wallet', {})) as { balance: number; topped_up: number; granted: number; refunded: number; rent_income?: number; spent: number }
+export const myWelcome = async () => (await rpc('my_welcome', {})) as { claimed: boolean; owner: boolean }
+export const phoneReady = () => !!identity?.phoneStatus
+export const phoneStatus = async () => identity?.phoneStatus ? identity.phoneStatus() : { confirmed: false }
+export const startPhoneVerify = async (phone: string) => { if (!identity?.startPhoneVerify) throw new Error('Phone verification is not available here'); return identity.startPhoneVerify(phone) }
+export const confirmPhone = async (phone: string, code: string) => { if (!identity?.confirmPhone) throw new Error('Phone verification is not available here'); await identity.confirmPhone(phone, code) }
+export async function claimWelcome() {
+  const token = await identity?.token(); if (!token) throw new Error('Please sign in to Venus Work first')
+  const result = await call<{ status: string }>('city-welcome', { token }, 'The welcome coins could not be claimed. Please try again')
+  await loadMe(); return result
+}
 export const myTopups = async () => ok(await supabase.from('topups').select('reference,usd,credits,currency,amount_minor,status,mode,provider_transaction_id,created_at,paid_at').eq('user_id', get().me!.userId).order('created_at', { ascending: false }).limit(50)) as any[]
 export const myPurchases = async () => ok(await supabase.from('purchases').select('id,kind,item_id,credits,unlimited,created_at').eq('user_id', get().me!.userId).order('created_at', { ascending: false }).limit(50)) as any[]
 

@@ -131,10 +131,33 @@ function Wallet() {
   const Sum = ({ t, n }: { t: string; n: number }) => <div><dt>{t}</dt><dd>{Number(n).toLocaleString('en-US')}</dd></div>
   return <Frame title="City wallet">{me.unlimited ? <div className="card golden"><small>Venus City · Owner</small><b>Unlimited</b><span>{me.displayName}</span></div> : <div className="card"><small>Venus Coins</small><b>{Math.round(me.balance).toLocaleString('en-US')}</b><span>{me.displayName}</span></div>}
     {me.unlimited && <p className="dim">Everything in the city is covered. Purchases are recorded at full price, and no coins are taken.</p>}
+    {!me.unlimited && <WelcomeCoins />}
     {sums.data && <dl className="sums"><Sum t="Topped up" n={sums.data.topped_up} /><Sum t="Given by the city" n={sums.data.granted} />{!!sums.data.rent_income && <Sum t="Rent received" n={sums.data.rent_income} />}<Sum t="Spent" n={sums.data.spent} /></dl>}
     {!me.unlimited && <><h3>Top up with M-Pesa</h3>{pay.note}{pay.data && (pay.data.payments_enabled && pay.data.provider === 'mpesa' ? <Mpesa test={pay.data.payment_mode === 'test'} /> : <p>Top-ups are not open yet.</p>)}<p className="dim">$1 = 1,000 Venus Coins. Coins are spent in the city and can't be transferred or cashed out.</p></>}
     <h3>City services</h3>{services.note}{services.data?.map((s) => <Service key={s.id} s={s} />)}
     <p><button className="link" onClick={() => open('transactions')}>See all transactions</button></p></Frame>
+}
+/** New players claim 2,000 coins only after Venus Work confirms their phone. The city never stores the SMS code. */
+function WelcomeCoins() {
+  const welcome = useLoad(api.myWelcome), phone = useLoad(api.phoneStatus, [welcome.data?.claimed])
+  const [number, setNumber] = useState(''), [code, setCode] = useState(''), [sentTo, setSentTo] = useState(''), [note, setNote] = useState(''), a = useAction()
+  if (welcome.note || !welcome.data || welcome.data.claimed || welcome.data.owner) return welcome.note
+  const claim = async () => {
+    const r = await api.claimWelcome()
+    setNote(r.status === 'granted' ? '2,000 Venus Coins are in your wallet.' : r.status === 'phone_used' ? 'This phone number has already claimed the welcome coins.' : r.status === 'already' ? 'These welcome coins were already claimed.' : '')
+    welcome.setData(await api.myWelcome())
+  }
+  if (!api.phoneReady()) return <p>Verify your phone in Venus Work Settings to claim 2,000 Venus Coins. <a href="/workspace/settings">Open Settings</a></p>
+  if (phone.data?.confirmed) return <><p>Your phone is verified. Claim 2,000 Venus Coins once for this number.</p>{note && <p role="status">{note}</p>}{a.error}<button disabled={a.busy} onClick={() => a.run(claim)}>Claim 2,000 coins</button></>
+  return <form onSubmit={(e) => { e.preventDefault(); a.run(async () => {
+    if (!sentTo) { setSentTo(await api.startPhoneVerify(number)); setNote('We sent a code to that phone.'); return }
+    await api.confirmPhone(sentTo, code); phone.setData({ confirmed: true }); await claim()
+  }) }}>
+    <p><b>Verify your phone to claim 2,000 Venus Coins.</b> Each Kenyan mobile number can claim the gift once.</p>
+    {!sentTo ? <label>Kenyan mobile number<input type="tel" required autoComplete="tel" placeholder="0712 345 678" value={number} onChange={(e) => setNumber(e.target.value)} /></label>
+      : <label>Verification code<input inputMode="numeric" required autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} /></label>}
+    {note && <p role="status">{note}</p>}{a.error}<button disabled={a.busy}>{sentTo ? 'Verify and claim coins' : 'Send verification code'}</button>
+  </form>
 }
 /** Sends an M-Pesa prompt to the User's phone, then waits for the server to confirm the payment. */
 function Mpesa({ test }: { test: boolean }) {
@@ -175,7 +198,7 @@ function Account() {
 /** On the site everyone arrives signed in from Venus Work. This form is only for the local preview. */
 function SignIn() {
   const a = useAction()
-  if (import.meta.env.VITE_LOCAL_PREVIEW !== '1') return <Frame title="Join Venus City">{api.note.signIn && <p role="alert">{api.note.signIn}</p>}<p><b>New players get 2,000 free Venus Coins.</b> One free Venus Work account gives you a city profile, a wallet, rides and your own buildings.</p><p><a className="button" href="/signup?next=%2Fvenus-city%2Fworld">Create a free account</a></p><p>Already have a Venus Work account? <a href="/login?next=%2Fvenus-city%2Fworld">Sign in</a></p><p className="dim">If you sign up with email, open the link we send you, then come back here and sign in.</p></Frame>
+  if (import.meta.env.VITE_LOCAL_PREVIEW !== '1') return <Frame title="Join Venus City">{api.note.signIn && <p role="alert">{api.note.signIn}</p>}<p><b>Verify your phone to claim 2,000 free Venus Coins.</b> One free Venus Work account gives you a city profile, a wallet, rides and your own buildings. Each phone number can claim the gift once.</p><p><a className="button" href="/signup?next=%2Fvenus-city%2Fworld">Create a free account</a></p><p>Already have a Venus Work account? <a href="/login?next=%2Fvenus-city%2Fworld">Sign in</a></p><p className="dim">If you sign up with email, open the link we send you, then come back here and sign in. After that, verify your phone in the wallet or in Venus Work Settings.</p></Frame>
   return <Frame title="Sign in"><p className="dim">Local preview only. On venuswork.co.ke you sign in with your Venus Work account.</p><form onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const d = new FormData(e.currentTarget); a.run(async () => { await api.signIn(String(d.get('email')), String(d.get('password'))); toast('Welcome back'); open(null) }) }}><label>Email<input name="email" type="email" required autoComplete="email" /></label><label>Password<input name="password" type="password" required autoComplete="current-password" /></label>{a.error}<button disabled={a.busy}>Sign in</button></form></Frame>
 }
 function Character() {
