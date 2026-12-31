@@ -21,7 +21,7 @@ export function followCamera(px: number, py: number, pz: number, yaw: number, pi
 export function viewCamera(view: View, p: { x: number; y: number; z: number }, yaw: number, pitch: number, zoom: number, solids: SolidGrid, step = 0.25): { eye: [number, number, number]; look: [number, number, number]; seen: boolean } {
   const { x, y, z } = p
   if (view === 'eye') { const a = pitch - 0.16, c = Math.cos(a); return { eye: [x, y + 1.62, z], look: [x - Math.sin(yaw) * c * 10, y + 1.62 - Math.sin(a) * 10, z - Math.cos(yaw) * c * 10], seen: false } }
-  if (view === 'top') { const h = 8 + zoom * 2.4; return { eye: [x + Math.sin(yaw) * h * 0.12, y + h, z + Math.cos(yaw) * h * 0.12], look: [x, y, z], seen: true } } // a slight lean keeps "ahead" at the top of the screen
+  if (view === 'top') { const h = 6 + zoom * 1.3; return { eye: [x + Math.sin(yaw) * h * 0.12, y + h, z + Math.cos(yaw) * h * 0.12], look: [x, y, z], seen: true } } // a slight lean keeps "ahead" at the top of the screen
   const way = view === 'front' ? yaw + Math.PI : yaw, eye = followCamera(x, y, z, way, view === 'front' ? Math.min(pitch, 0.6) : pitch, view === 'front' ? Math.min(zoom, 8) : zoom, solids, step), gap = Math.hypot(eye[0] - x, eye[2] - z), look: [number, number, number] = [x, y + 1.65, z]
   if (gap < 1.4 && view === 'back') { const f = 1 - gap / 1.4; look[0] -= Math.sin(yaw) * 8 * f; look[2] -= Math.cos(yaw) * 8 * f } // back to a wall: look ahead
   return { eye, look, seen: gap > (view === 'front' ? 0.7 : 1.4) }

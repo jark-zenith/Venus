@@ -236,7 +236,7 @@ function addStreetLife(root: THREE.Group, ranged: Ranged[], city: City, solids: 
   }
   instanced(root, ranged, lamp, lamps, 260, 330); instanced(root, ranged, bench, benches, 260, 220)
   const greens = new SolidGrid(city.parks.map((pts) => { const x = pts.reduce((s, p) => s + p[0], 0) / pts.length, z = pts.reduce((s, p) => s + p[1], 0) / pts.length; return { id: '', pts, x, z, r: Math.max(...pts.map((p) => Math.hypot(p[0] - x, p[1] - z))) } }))
-  const grass = buildGrass(city, solids, greens, roads, quality.grass); root.add(grass.mesh); return grass
+  const grass = buildGrass(solids, greens, roads, quality.grass); root.add(grass.mesh); return grass
 }
 
 /** The beach runs down under the water instead of ending in a step. */

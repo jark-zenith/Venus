@@ -1,7 +1,6 @@
 // Trees, shrubs, palms and grass. Every plant is an instance of a small shared shape.
 import * as THREE from 'three'
 import type { SolidGrid } from '../city/collision'
-import type { City } from '../city/types'
 import { painted, rng } from './geometry'
 import { leaf } from './materials'
 
@@ -37,7 +36,7 @@ export function plantFor(place: 'street' | 'park' | 'coast', r: number): Plant {
 }
 
 /** Grass round the player, in parks only. One draw call; the blades are placed again only after a few steps. */
-export function buildGrass(city: City, solids: SolidGrid, greens: SolidGrid, roads: SolidGrid, count: number) {
+export function buildGrass(solids: SolidGrid, greens: SolidGrid, roads: SolidGrid, count: number) {
   const blades: number[] = [], nor: number[] = [], col: number[] = [], r = rng(31)
   for (let i = 0; i < 5; i++) { const a = r() * 6.28, x = (r() - 0.5) * 0.5, z = (r() - 0.5) * 0.5, h = 0.2 + r() * 0.2, w = 0.035, dx = Math.cos(a) * w, dz = Math.sin(a) * w; blades.push(x - dx, 0, z - dz, x + dx, 0, z + dz, x + (r() - 0.5) * 0.16, h, z + (r() - 0.5) * 0.16); for (let j = 0; j < 3; j++) { nor.push(0, 1, 0); const k = j === 2 ? 1 : 0.55; col.push(0.13 * k, 0.27 * k, 0.07 * k) } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(blades, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))

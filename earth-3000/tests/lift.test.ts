@@ -42,6 +42,6 @@ describe('camera views', () => {
     const c = (v: (typeof VIEWS)[number]) => viewCamera(v, p, 0, 0.16, 6.5, none) // facing -z
     expect(c('back').eye[2]).toBeGreaterThan(p.z + 4); expect(c('front').eye[2]).toBeLessThan(p.z - 4); expect(c('front').seen).toBe(true)
     const e = c('eye'); expect(e.eye).toEqual([10, 1.62, 20]); expect(e.look[2]).toBeLessThan(p.z - 9); expect(e.look[1]).toBeCloseTo(1.62); expect(e.seen).toBe(false)
-    const t = c('top'); expect(t.eye[1]).toBeGreaterThan(20); expect(Math.hypot(t.eye[0] - 10, t.eye[2] - 20)).toBeLessThan(t.eye[1] * 0.2); expect(clampPitch(-1, 'eye')).toBe(-1); expect(clampPitch(-1)).toBe(-0.25)
+    const t = c('top'); expect(t.eye[1]).toBeGreaterThan(12); expect(Math.hypot(t.eye[0] - 10, t.eye[2] - 20)).toBeLessThan(t.eye[1] * 0.2); expect(clampPitch(-1, 'eye')).toBe(-1); expect(clampPitch(-1)).toBe(-0.25)
   })
 })

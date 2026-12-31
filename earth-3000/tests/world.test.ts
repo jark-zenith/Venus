@@ -69,7 +69,7 @@ describe('plants', () => {
   it('puts palms on the coast only', () => { for (let r = 0; r < 1; r += 0.01) { expect(plantFor('street', r)).not.toBe('palm'); expect(plantFor('park', r)).not.toBe('palm') } expect(plantFor('coast', 0.2)).toBe('palm') })
   it('grows grass in parks only, the same each visit', () => {
     const box = (id: string, a: number, b: number) => ({ id, pts: [[a, a], [b, a], [b, b], [a, b]] as [number, number][], x: (a + b) / 2, z: (a + b) / 2, r: (b - a) * 0.75 }), none = new SolidGrid([]), greens = new SolidGrid([box('park', 0, 40)]), house = new SolidGrid([box('house', 10, 20)])
-    const grow = (x: number, z: number) => { const g = buildGrass(city, house, greens, none, 1400); g.follow(x, z); return g.mesh }, a = grow(15, 25), b = grow(15, 25), m = new THREE.Matrix4(), p = new THREE.Vector3()
+    const grow = (x: number, z: number) => { const g = buildGrass(house, greens, none, 1400); g.follow(x, z); return g.mesh }, a = grow(15, 25), b = grow(15, 25), m = new THREE.Matrix4(), p = new THREE.Vector3()
     expect(a.count).toBeGreaterThan(100); expect(a.count).toBe(b.count); expect(Array.from(a.instanceMatrix.array)).toEqual(Array.from(b.instanceMatrix.array))
     for (let i = 0; i < a.count; i++) { a.getMatrixAt(i, m); p.setFromMatrixPosition(m); expect(greens.inside(p.x, p.z)).toBe(true); expect(house.inside(p.x, p.z)).toBe(false) }
     expect(grow(500, 500).count).toBe(0)

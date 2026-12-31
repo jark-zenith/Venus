@@ -287,7 +287,7 @@ export default function Game() {
       else if (e.code === 'KeyE' && s.near) set({ panel: s.near === 'deon-industries' ? 'travel' : 'building', selected: s.near })
       else if (e.code === 'KeyM') set({ panel: 'map' })
       else if (e.code === 'KeyV') setView(nextView(s.view))
-      else live.keys.add(e.code)
+      else { live.keys.add(e.code); if (e.code === 'Space' && !e.repeat) live.jump = true } // a quick tap counts, even between two slow frames
     }
     const up = (e: KeyboardEvent) => live.keys.delete(e.code), clear = () => live.keys.clear()
     addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('blur', clear)
