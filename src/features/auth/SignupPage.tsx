@@ -187,7 +187,7 @@ export default function SignupPage() {
       >
         <Alert tone="success" title="Your account has been created">
           Venus sent a confirmation link to <strong className="break-all text-ink">{created}</strong>. Open it to verify your address, then log
-          in. The link opens the Venus homepage.
+          in. The link opens the Venus homepage. After you sign in, verify your phone in Settings to claim 2,000 Venus City coins.
         </Alert>
         <p className="mt-4 text-sm leading-relaxed text-mut">
           No email after a few minutes? Check your spam folder. If the address was wrong, you can{" "}
@@ -206,7 +206,7 @@ export default function SignupPage() {
     <AuthLayout
       wide
       title="Create your Venus account"
-      description="Order digital services and follow quotations, payments and projects, or apply to join the Venus team."
+      description="Order digital services and follow quotations, payments and projects, or apply to join the Venus team. Verify your phone after sign-up to claim 2,000 Venus City coins."
       footer={
         <>
           Already have an account?{" "}
