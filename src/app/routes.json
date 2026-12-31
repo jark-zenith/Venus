@@ -495,5 +495,12 @@
     "index": false,
     "title": "Admin profile | Venus admin",
     "description": "Your Venus admin profile."
+  },
+  {
+    "path": "/venus-city",
+    "area": "store",
+    "index": false,
+    "title": "Venus City | 2026–2027 Countdown",
+    "description": "Celebrate the arrival of 2027 with the live Venus City countdown to midnight East Africa Time."
   }
 ]
