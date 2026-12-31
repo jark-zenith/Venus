@@ -4,13 +4,13 @@ import type { City, Deed } from '../city/types'
 import { spawn } from '../city/player'
 
 export interface Stop { name: string; x: number; z: number }
-export type Panel = null | 'building' | 'directory' | 'wallet' | 'travel' | 'account' | 'map' | 'owner' | 'help'
+export type Panel = null | 'building' | 'directory' | 'wallet' | 'travel' | 'account' | 'map' | 'owner' | 'help' | 'talk'
 export interface Me { userId: string; displayName: string; appearance: any; isAdmin: boolean; balance: number; buildings: string[]; enterprises: any[] }
 export interface State {
   phase: 'loading' | 'ready' | 'intro' | 'city' | 'error'; progress: number; error: string; city: City | null
-  deeds: Record<string, Deed>; near: string | null; selected: string | null; panel: Panel; me: Me | null; toast: string; riding: null | string; district: boolean
+  deeds: Record<string, Deed>; near: string | null; selected: string | null; panel: Panel; me: Me | null; toast: string; riding: null | string; district: boolean; talk: string
 }
-let state: State = { phase: 'loading', progress: 0, error: '', city: null, deeds: {}, near: null, selected: null, panel: null, me: null, toast: '', riding: null, district: false }
+let state: State = { phase: 'loading', progress: 0, error: '', city: null, deeds: {}, near: null, selected: null, panel: null, me: null, toast: '', riding: null, district: false, talk: 'guide' }
 const subs = new Set<() => void>()
 export const get = () => state
 export function set(p: Partial<State>) { state = { ...state, ...p }; subs.forEach((f) => f()) }

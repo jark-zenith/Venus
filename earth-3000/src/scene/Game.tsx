@@ -11,6 +11,7 @@ import type { City, Pt } from '../city/types'
 import { get, live, set, toast, use } from '../lib/store'
 import { buildCharacter, citizenGeometry, toLook } from './character'
 import { along, buildCity, type CityMeshes } from './cityMeshes'
+import { tickLights } from './streets'
 import { Mesher, rng, textTexture } from './geometry'
 import { cubFleet, deonCub } from './cub'
 import { buildLandmarks } from './landmarks'
@@ -139,7 +140,7 @@ function Director({ world }: { world: World }) {
     }
     if (live.view && stage === 'done') { const [e, t] = live.view; cam.position.set(e[0], e[1], e[2]); cam.lookAt(t[0], t[1], t[2]) }
     const q = live.player; avatar.root.position.set(q.x, q.y, q.z); avatar.root.rotation.y = q.heading; avatar.animate(Math.hypot(q.vx, q.vz), q.y > 0.05, dt)
-    skyRef.current!.position.copy(cam.position)
+    skyRef.current!.position.copy(cam.position); tickLights(performance.now() / 1000)
 
     // A few times a second: show nearby detail only, find the nearest building, and adapt to slow computers.
     v.slow += raw; v.frames++; v.sum += raw

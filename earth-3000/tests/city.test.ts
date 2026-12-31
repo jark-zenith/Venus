@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { followCamera, MIN_CAMERA_HEIGHT } from '../src/city/camera'
 import { circleSolid, SolidGrid } from '../src/city/collision'
+import { junctions, streetName } from '../src/scene/streets'
 import { parseCity } from '../src/city/data'
 import { creditsForUsd, deonCubFare } from '../src/city/economy'
 import { cloudCover, INTRO_LENGTH, introAt } from '../src/city/intro'
-import { groundHeight, inland } from '../src/city/island'
+import { groundHeight, inland, inPolygon } from '../src/city/island'
 import { buildNetwork, planRide, poseAt, rideProgress } from '../src/city/routes'
 import { spawn, stepPlayer } from '../src/city/player'
 import { FLEET, orbitAt, ORBITS } from '../src/scene/satellite'
@@ -97,4 +98,17 @@ describe('arrival and money', () => {
     for (const bad of [0, -1, 1.5, 501, NaN]) expect(() => creditsForUsd(bad)).toThrow()
     expect(deonCubFare({ x: 0, z: 0 }, { x: 101, z: 0 })).toBe(70)
   })
+})
+
+describe('skyscrapers and streets', () => {
+  it('stand clear of every existing building, street and landmark', () => {
+    const towers = city.buildings.filter((b) => b.style !== undefined), old = city.buildings.filter((b) => b.style === undefined && Math.hypot(b.x - city.centre[0], b.z - city.centre[1]) < 1100); expect(towers.length).toBeGreaterThan(100)
+    const gap = (p: number[], a: number[], b: number[]) => { const x = b[0] - a[0], z = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * z) / (x * x + z * z || 1))); return Math.hypot(p[0] - a[0] - x * t, p[1] - a[1] - z * t) }
+    for (const t of towers) {
+      for (const l of city.landmarks) expect(Math.hypot(t.x - l.x, t.z - l.z)).toBeGreaterThan(l.r + 10)
+      for (const o of [...old, ...towers]) if (o !== t && Math.hypot(o.x - t.x, o.z - t.z) < o.r + t.r + 3) { for (const p of o.pts) expect(inPolygon(p[0], p[1], t.pts)).toBe(false); for (const p of t.pts) { expect(inPolygon(p[0], p[1], o.pts)).toBe(false); o.pts.forEach((a, i) => expect(gap(p, a, o.pts[(i + 1) % o.pts.length])).toBeGreaterThan(2)) } }
+      for (const r of city.roads) for (let i = 1; i < r.pts.length; i++) if (Math.hypot(r.pts[i][0] - t.x, r.pts[i][1] - t.z) < 400) for (const p of t.pts) expect(gap(p, r.pts[i - 1], r.pts[i])).toBeGreaterThan(r.w / 2 + 2)
+    }
+  })
+  it('gives every street sign a readable name', () => { expect([0, 1, 10, 20, 41].map(streetName)).toEqual(['1st Avenue', '2nd Avenue', '11th Avenue', '1st Street', '22nd Street']); const j = junctions(city.roads, () => true); expect(j.filter((x) => x.big).length).toBeGreaterThan(40) })
 })

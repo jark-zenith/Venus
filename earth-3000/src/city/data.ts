@@ -13,7 +13,7 @@ export function parseCity(d: any): City {
     roads: d.roads.map((r: any) => ({ pts: pairs(r.p), w: r.w, kind: r.k })),
     buildings: d.buildings.map((b: any) => {
       const pts = pairs(b.p), x = pts.reduce((s, p) => s + p[0], 0) / pts.length, z = pts.reduce((s, p) => s + p[1], 0) / pts.length
-      return { id: b.i, pts, h: b.h, x, z, r: Math.max(...pts.map((p) => Math.hypot(p[0] - x, p[1] - z))), central: !!b.c }
+      return { id: b.i, pts, h: b.h, x, z, r: Math.max(...pts.map((p) => Math.hypot(p[0] - x, p[1] - z))), central: !!b.c, style: b.s }
     }),
   }
 }

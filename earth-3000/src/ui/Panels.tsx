@@ -4,6 +4,7 @@ import { creditsForUsd, deonCubFare, formatCredits } from '../city/economy'
 import * as api from '../lib/api'
 import { live, type Panel, set, toast, use } from '../lib/store'
 import { LANDMARK_NAMES } from '../scene/landmarks'
+import { Talk, TalkButton } from './Talk'
 import { BODIES, EXTRAS, HAIR, OUTFITS, toLook } from '../scene/character'
 
 const open = (panel: Panel) => set({ panel })
@@ -16,21 +17,21 @@ export function Frame({ title, children, wide }: { title: string; children: Reac
   return <section ref={ref} tabIndex={-1} role="dialog" aria-label={title} className={`panel${wide ? ' wide' : ''}`}><header><h2>{title}</h2><button className="x" onClick={() => open(null)} aria-label="Close">×</button></header><div className="body">{children}</div></section>
 }
 /** Runs one action at a time and shows its error next to the button. */
-function useAction() {
+export function useAction() {
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   return { busy, error: error && <p className="error" role="alert">{error}</p>, run: async (f: () => Promise<unknown>) => { if (busy) return; setBusy(true); setError(''); try { await f() } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong') } finally { setBusy(false) } } }
 }
-function useLoad<T>(f: () => Promise<T>, deps: unknown[] = []) {
+export function useLoad<T>(f: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null), [error, setError] = useState('')
   useEffect(() => { let off = false; f().then((d) => !off && setData(d), (e) => !off && setError(e.message)); return () => { off = true } }, deps)
   return { data, setData, note: error ? <p className="error" role="alert">{error}</p> : !data ? <p className="dim">Loading…</p> : null }
 }
-const NeedAccount = ({ to }: { to: string }) => <p>Sign in to {to}. <button className="link" onClick={() => open('account')}>Sign in or create an account</button></p>
+export const NeedAccount = ({ to }: { to: string }) => <p>Sign in to {to}. <button className="link" onClick={() => open('account')}>Sign in or create an account</button></p>
 
 function Building() {
   const id = use((s) => s.selected)!, deed = use((s) => s.deeds[id]), me = use((s) => s.me), a = useAction()
   const mine = !!me?.buildings.includes(id), [name, setName] = useState(deed?.display_name ?? ''), [ent, setEnt] = useState(deed?.enterprise_id ?? ''), key = useRef(newKey())
-  if (LANDMARK_NAMES[id]) return <Frame title={LANDMARK_NAMES[id]}><p>{({ 'artir-networks': 'The city\'s first supertall tower, 680 m high and home of a fictional network company.', 'venus-tower': 'VenusHQ, the 450 m headquarters of Venuswork.co.ke, where clients hire freelancers and digital services.', 'tech-house': 'A home for makers, classes and events.', 'pruden-industries': 'Builds and runs the ten Pruden satellites that connect Earth 3000. The dish outside is their ground station.', 'deon-industries': 'Headquarters of Deon Industries, 340 m across and 280 m tall, and the mobility hub for every Deon Cub.', 'teravex-labs': 'A 340 m research campus with twin 280 m towers, working on AI for Africa.', 'kito-exchange': 'A fictional trading house.' } as any)[id]}</p>{id === 'venus-tower' && <p><a href="https://venuswork.co.ke" target="_blank" rel="noopener noreferrer">Visit venuswork.co.ke</a></p>}<p className="dim">City landmark. Not for sale.</p></Frame>
+  if (LANDMARK_NAMES[id]) return <Frame title={LANDMARK_NAMES[id]}><p>{({ 'artir-networks': 'The city\'s first supertall tower, 680 m high and home of a fictional network company.', 'venus-tower': 'VenusHQ, the 450 m headquarters of Venuswork.co.ke, where clients hire freelancers and digital services.', 'tech-house': 'A home for makers, classes and events.', 'pruden-industries': 'Builds and runs the ten Pruden satellites that connect Earth 3000. The dish outside is their ground station.', 'deon-industries': 'Headquarters of Deon Industries, 340 m across and 280 m tall, and the mobility hub for every Deon Cub.', 'teravex-labs': 'A 340 m research campus with twin 280 m towers, working on AI for Africa.', 'kito-exchange': 'A fictional trading house.' } as any)[id]}</p>{id === 'venus-tower' && <p><a href="https://venuswork.co.ke" target="_blank" rel="noopener noreferrer">Visit venuswork.co.ke</a></p>}<p className="dim">City landmark. Not for sale.</p><TalkButton id={id} /></Frame>
   if (!deed) return <Frame title="Building"><p>This building is outside the first district and is not for sale yet.</p></Frame>
   const attached = me?.enterprises.find((e) => e.id === deed.enterprise_id)
   return <Frame title={deed.display_name ?? 'Unnamed building'}>
@@ -87,10 +88,28 @@ function Wallet() {
   const pay = useLoad(api.paymentsOpen), ledger = useLoad(() => (me ? api.loadLedger() : Promise.resolve([])), [me?.balance, me?.userId]), services = useLoad(api.listServices)
   if (!me) return <Frame title="City wallet"><NeedAccount to="use the city wallet" /></Frame>
   return <Frame title="City wallet"><p className="big">{formatCredits(me.balance)}</p><p className="dim">$1 = 1,000 city credits. Credits are spent in the city and can't be transferred or cashed out.</p>
-    <h3>Top up</h3>{pay.note}{pay.data && (pay.data.payments_enabled ? <form onSubmit={(e) => { e.preventDefault(); a.run(async () => { location.assign(await api.startTopup(usd)) }) }}>{pay.data.payment_mode === 'test' && <p className="tag">Test mode: no real money is taken</p>}<label>Amount (US$)<input type="number" min={1} max={500} step={1} value={usd} onChange={(e) => setUsd(Number(e.target.value))} /></label><button disabled={a.busy}>Get {Number.isInteger(usd) && usd > 0 && usd <= 500 ? formatCredits(creditsForUsd(usd)) : 'credits'}</button></form> : <p>Top-ups are not open yet.</p>)}
+    <h3>Top up</h3>{pay.note}{pay.data && (!pay.data.payments_enabled ? <p>Top-ups are not open yet.</p> : pay.data.provider === 'mpesa' ? <Mpesa test={pay.data.payment_mode === 'test'} /> : <form onSubmit={(e) => { e.preventDefault(); a.run(async () => { location.assign(await api.startTopup(usd)) }) }}>{pay.data.payment_mode === 'test' && <p className="tag">Test mode: no real money is taken</p>}<label>Amount (US$)<input type="number" min={1} max={500} step={1} value={usd} onChange={(e) => setUsd(Number(e.target.value))} /></label><button disabled={a.busy}>Get {Number.isInteger(usd) && usd > 0 && usd <= 500 ? formatCredits(creditsForUsd(usd)) : 'credits'}</button></form>)}
     <h3>City services</h3>{services.note}{services.data?.map((s) => <Service key={s.id} s={s} balance={me.balance} />)}
     {a.error}<h3>History</h3>{ledger.note}{ledger.data && !ledger.data.length && <p className="dim">Nothing yet.</p>}
     <table><tbody>{ledger.data?.map((l) => <tr key={l.id}><td>{new Date(l.created_at).toLocaleDateString()}</td><td>{KIND[l.kind]}</td><td className="num">{l.amount > 0 ? '+' : ''}{Number(l.amount).toLocaleString('en-US')}</td></tr>)}</tbody></table></Frame>
+}
+/** Sends an M-Pesa prompt to the User's phone, then waits for the server to confirm the payment. */
+function Mpesa({ test }: { test: boolean }) {
+  const [usd, setUsd] = useState(5), [phone, setPhone] = useState(''), [wait, setWait] = useState<{ ref: string; kes: number } | null>(null), [note, setNote] = useState(''), a = useAction()
+  useEffect(() => {
+    if (!wait) return; let off = false, id = 0; const end = Date.now() + 150_000
+    const look = async () => {
+      const st = await api.topupStatus(wait.ref).catch(() => 'pending' as const); if (off) return
+      if (st === 'pending' && Date.now() < end) { id = window.setTimeout(look, 3000); return }
+      setWait(null); setNote({ paid: 'Payment received. Your credits are in your wallet.', failed: 'The payment was cancelled or did not go through. You were not given credits.', review: 'We received a payment that needs checking. The city owner will look at it.', pending: 'M-Pesa has not confirmed yet. If you paid, your credits will appear here soon.' }[st])
+      if (st === 'paid') api.loadMe().catch(() => {})
+    }
+    id = window.setTimeout(look, 4000); return () => { off = true; clearTimeout(id) }
+  }, [wait])
+  if (wait) return <p role="status">Check your phone and enter your M-Pesa PIN there to pay KSh {wait.kes.toLocaleString('en-US')}. Waiting for confirmation…</p>
+  return <form onSubmit={(e) => { e.preventDefault(); setNote(''); a.run(async () => { const r = await api.startMpesa(usd, phone); setWait({ ref: r.reference, kes: r.amount_kes }) }) }}>{test && <p className="tag">Test mode: no real money is taken</p>}
+    <div className="row"><label>Amount (US$)<input type="number" required min={1} max={500} step={1} value={usd} onChange={(e) => setUsd(Number(e.target.value))} /></label><label>M-Pesa number<input type="tel" required autoComplete="tel" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} /></label></div>
+    <p className="dim">You pay in Kenyan shillings at today's rate. Your phone shows the exact amount before you enter your PIN.</p>{note && <p role="status">{note}</p>}{a.error}<button disabled={a.busy}>Get {Number.isInteger(usd) && usd > 0 && usd <= 500 ? formatCredits(creditsForUsd(usd)) : 'credits'}</button></form>
 }
 function Service({ s, balance }: { s: { id: string; name: string; description: string; price_credits: number }; balance: number }) {
   const a = useAction(), key = useRef(newKey())
@@ -103,7 +122,7 @@ function Travel() {
   const here = [...data].sort((p, q) => Math.hypot(p.x - live.player.x, p.z - live.player.z) - Math.hypot(q.x - live.player.x, q.z - live.player.z))[0], away = Math.hypot(here.x - live.player.x, here.z - live.player.z)
   return <Frame title="Deon Cubs"><p>Self-driving electric taxis for two, by Deon Industries. Your nearest stop is <b>{here.name}</b>, {Math.round(away)} m away.</p>{!me && <NeedAccount to="ride" />}
     {data.filter((s) => s.id !== here.id).map((s) => { const fare = deonCubFare(here, s); return <div className="item" key={s.id}><b>{s.name}</b><button disabled={!me || a.busy || me.balance < fare} onClick={() => a.run(async () => { await api.ride(here.id, s.id, key.current); key.current = newKey(); live.startRide(here, s) })}>{formatCredits(fare)}</button></div> })}
-    {me && <p className="dim">Your balance: {formatCredits(me.balance)}. Walking is always free.</p>}{a.error}</Frame>
+    {me && <p className="dim">Your balance: {formatCredits(me.balance)}. Walking is always free.</p>}{a.error}<TalkButton id="deon-industries" /></Frame>
 }
 
 function Account() {
@@ -149,13 +168,13 @@ function Owner() {
   const doors = <Doors />
   const Table = ({ t, head, rows }: { t: string; head: string[]; rows: ReactNode[][] }) => <details open={rows.length > 0}><summary>{t} ({rows.length})</summary><div className="scroll"><table><thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table></div></details>
   const when = (t: string) => new Date(t).toLocaleString()
-  return <Frame title="Control room" wide><p>{data.players} player{data.players === 1 ? '' : 's'} · {formatCredits(Number(data.credits_held))} held in wallets</p>{doors}
+  return <Frame title="Control room" wide><p>{data.players} User{data.players === 1 ? '' : 's'} · {formatCredits(Number(data.credits_held))} held in wallets</p>{doors}<Services />
     <form className="row" onSubmit={(e) => { e.preventDefault(); a.run(async () => { await api.adminSetBuilding(id.trim(), Number(price || d?.price_credits), (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'sale'); toast('Building updated'); setTick(tick + 1) }) }}><label>Building ID<input required value={id} onChange={(e) => setId(e.target.value)} /></label><label>Price in credits<input type="number" min={1} value={price} placeholder={d ? String(d.price_credits) : ''} onChange={(e) => setPrice(e.target.value)} /></label><button value="sale" disabled={a.busy || !d}>Put on sale</button><button value="hold" className="quiet" disabled={a.busy || !d}>Hold back</button></form>{a.error}
     <Table t="Buildings owned or held" head={['Building', 'Name', 'Owner', 'Status', 'Price']} rows={data.owned_buildings.map((b: any) => [b.id, b.name, b.owner, b.status, Number(b.price_credits).toLocaleString('en-US')])} />
     <Table t="Businesses" head={['Name', 'Owner', 'Category', 'Status', '']} rows={data.businesses.map((b: any) => [b.name, b.owner, b.category, b.suspended ? 'suspended' : b.listed ? 'listed' : 'draft', <button className="link" disabled={a.busy} onClick={() => a.run(async () => { await api.adminSuspend(b.id, !b.suspended); setTick(tick + 1) })}>{b.suspended ? 'Restore' : 'Suspend'}</button>])} />
-    <Table t="Purchases" head={['When', 'Player', 'Type', 'Item', 'Credits']} rows={data.purchases.map((p: any) => [when(p.created_at), p.player, KIND[p.kind], p.item_id, Number(p.credits).toLocaleString('en-US')])} />
-    <Table t="Top-ups" head={['When', 'Player', 'US$', 'Status', 'Mode']} rows={data.topups.map((p: any) => [when(p.created_at), p.player, p.usd, p.status, p.mode])} />
-    <Table t="Wallet ledger" head={['When', 'Player', 'Type', 'Reference', 'Credits']} rows={data.ledger.map((p: any) => [when(p.created_at), p.player, KIND[p.kind], p.reference, Number(p.amount).toLocaleString('en-US')])} /></Frame>
+    <Table t="Purchases" head={['When', 'User', 'Type', 'Item', 'Credits']} rows={data.purchases.map((p: any) => [when(p.created_at), p.player, KIND[p.kind], p.item_id, Number(p.credits).toLocaleString('en-US')])} />
+    <Table t="Top-ups" head={['When', 'User', 'US$', 'Status', 'Mode']} rows={data.topups.map((p: any) => [when(p.created_at), p.player, p.usd, p.status, p.mode])} />
+    <Table t="Wallet ledger" head={['When', 'User', 'Type', 'Reference', 'Credits']} rows={data.ledger.map((p: any) => [when(p.created_at), p.player, KIND[p.kind], p.reference, Number(p.amount).toLocaleString('en-US')])} /></Frame>
 }
 
 /** Opens or closes the city to the public. The server also waits for the countdown to finish. */
@@ -166,6 +185,15 @@ function Doors() {
   return <div className="item"><div><b>{data.public_open ? (early ? 'Opens when the countdown ends' : 'Open to everyone') : 'Testers only'}</b><p className="dim">{data.public_open ? 'Anyone with an account can enter once the countdown is over.' : 'Only you and listed testers can enter.'}</p></div><button disabled={a.busy} onClick={() => a.run(async () => { await api.adminSetOpen(!data.public_open); setN(n + 1) })}>{data.public_open ? 'Close to the public' : 'Open to the public'}</button>{a.error}</div>
 }
 
+/** Shows which outside services still need a key, and creates the hosts' voices once ElevenLabs is connected. */
+function Services() {
+  const [n, setN] = useState(0), { data, note } = useLoad(api.adminServices, [n]), hosts = useLoad(api.listHosts, [n]), a = useAction()
+  if (!data) return note
+  const Row = ({ t, need, children }: { t: string; need: string[]; children?: ReactNode }) => <div className="item"><div><b>{t}</b><p className="dim">{need.length ? `Add to Edge Function secrets: ${need.join(', ')}` : 'Keys added'}</p></div>{children}</div>
+  const ready = hosts.data?.filter((h) => h.voice_ready).length ?? 0, all = hosts.data?.length ?? 0
+  return <details open><summary>City services</summary><Row t="Host chat" need={data.chat} /><Row t={`Host voices (${ready} of ${all} created)`} need={data.voice}><button disabled={a.busy || data.voice.length > 0} onClick={() => a.run(async () => { const r = await api.adminSetupVoices(); setN(n + 1); if (r.failed.length) throw new Error(`These voices failed: ${r.failed.join(', ')}`); toast(`${r.done.length} voices are ready`) })}>{a.busy ? 'Working…' : ready ? 'Update voices' : 'Create voices'}</button></Row><Row t="M-Pesa" need={data.mpesa} />{a.error}</details>
+}
+
 const Help = () => <Frame title="Controls"><table><tbody>{[['W A S D or arrows', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump'], ['Drag the mouse', 'Look around'], ['Scroll', 'Zoom'], ['E', 'Open the building next to you'], ['M', 'Map'], ['Esc', 'Close a window']].map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}</tbody></table></Frame>
-const PANELS: Record<string, () => ReactNode> = { building: Building, directory: Directory, wallet: Wallet, travel: Travel, account: Account, map: CityMap, owner: Owner, help: Help }
-export function Panels() { const p = use((s) => s.panel), sel = use((s) => s.selected); if (!p) return null; const P = PANELS[p]; return <P key={p === 'building' ? sel : p} /> }
+const PANELS: Record<string, () => ReactNode> = { building: Building, directory: Directory, wallet: Wallet, travel: Travel, account: Account, map: CityMap, owner: Owner, help: Help, talk: Talk }
+export function Panels() { const p = use((s) => s.panel), sel = use((s) => s.selected), talk = use((s) => s.talk); if (!p) return null; const P = PANELS[p]; return <P key={p === 'building' ? sel : p === 'talk' ? talk : p} /> }

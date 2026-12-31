@@ -1,5 +1,12 @@
 project_id = "tfymvstmvnchbmiyanzp"
+# These functions check the caller themselves: a signed-in player, a provider signature or a secret token.
+[functions.city-ai]
+verify_jwt = false
+[functions.city-pay]
+verify_jwt = false
+[functions.city-pay-callback]
+verify_jwt = false
 [functions.topup-start]
-verify_jwt = true
+verify_jwt = false
 [functions.topup-webhook]
-verify_jwt = false # Paystack cannot sign in; the function checks its signature instead
+verify_jwt = false

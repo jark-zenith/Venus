@@ -24,7 +24,7 @@ beforeAll(async () => {
     create schema auth; create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now());
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
     grant usage on schema auth, public to anon, authenticated, service_role; grant execute on function auth.uid() to anon, authenticated, service_role;`)
-  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
+  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
   await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values ('${A}','a@x.test','{"display_name":"Amani"}'),('${B}','b@x.test','{"is_admin":true,"role":"admin"}'),('${O}','owner@x.test','{}')`)
   await db.exec(`insert into city_admins(user_id) values ('${O}'); update city_settings set public_open=true, opens_at='2020-01-01'`)
   ;[b1, b2] = await q(`select id, price_credits from buildings where status='available' order by price_credits, id limit 2`)
@@ -172,4 +172,54 @@ describe('services and Deon Cubs', () => {
     await fails(`select ride_deon_cub('venus-tower','venus-tower',$1)`, [key(7)], /two different/)
     await fails(`select buy_service('sky-deck',250,$1)`, [key(5)], /already used/)
   })
+})
+
+describe('city AI', () => {
+  it('shows hosts to visitors but never their prompts or voice IDs', async () => {
+    await as('authenticated', A); expect(await q('select id,name,role,greeting,voice_ready from city_agents')).toHaveLength(8)
+    for (const c of ['persona', 'elevenlabs_agent_id', 'voice_id']) await fails(`select ${c} from city_agents`, [], /permission denied/)
+    await fails(`update city_agents set name='x'`, [], /permission denied/)
+    await fails('select * from city_ai_usage', [], /permission denied/); await fails('select take_ai_turn($1,$2)', [A, 'chat'], /permission denied/); await fails('select city_facts()', [], /permission denied/)
+  })
+  it('has a host for every landmark', async () => {
+    await root(); const { LANDMARK_NAMES } = await import('../src/scene/landmarks')
+    expect((await q('select id from city_agents')).map((r) => r.id).sort()).toEqual(['guide', ...Object.keys(LANDMARK_NAMES)].sort())
+  })
+  it('stops at the personal and the city-wide daily limit', async () => {
+    await root(); await db.exec('update city_settings set ai_chats_per_day=2, ai_city_chats_per_day=3, ai_calls_per_day=1'); await as('service_role')
+    const turn = async (u: string, k = 'chat') => (await q('select take_ai_turn($1,$2) r', [u, k]))[0].r
+    expect([await turn(A), await turn(A), await turn(A)]).toEqual(['ok', 'ok', 'your_limit'])
+    expect([await turn(B), await turn(B)]).toEqual(['ok', 'city_limit'])
+    expect([await turn(A, 'call'), await turn(A, 'call')]).toEqual(['ok', 'your_limit'])
+    await root(); await db.exec('update city_settings set public_open=false'); await as('service_role'); expect(await turn(A)).toBe('no_access')
+  })
+  it('gives the hosts current facts and no player details', async () => {
+    await as('service_role'); const [{ f }] = await q('select city_facts() f')
+    expect(f.hosts).toHaveLength(8); expect(f.topups_open).toBe(false); expect(f.cub_stops.length).toBeGreaterThan(3); expect(JSON.stringify(f)).not.toMatch(/Amani|x\.test/)
+  })
+})
+
+describe('M-Pesa top-ups', () => {
+  const open = async () => { await root(); await db.exec(`update city_settings set payments_enabled=true, provider='mpesa', seller_country='KE', charge_currency='KES', charge_minor_per_usd=1, payment_mode='test'`); await as('service_role') }
+  const start = async (usd = 3, rate = 129.31) => (await q('select * from create_mpesa_topup($1,$2,$3,$4)', [A, usd, rate, '5678']))[0]
+  const finish = async (ref: string, checkout: string, paid: boolean, receipt: string, kes: number) => (await q('select finish_mpesa_topup($1,$2,$3,$4,$5) r', [ref, checkout, paid, receipt, kes]))[0].r
+  const balance = async () => { await root(); const b = Number((await q('select balance from wallets where user_id=$1', [A]))[0].balance); await as('service_role'); return b }
+  it('stays closed until the owner opens M-Pesa', async () => { await as('service_role'); await fails('select create_mpesa_topup($1,1,130,$2)', [A, '5678'], /not open yet/) })
+  it('charges whole shillings, rounded up, and credits exactly once', async () => {
+    await open(); const t = await start(); expect(Number(t.amount_minor)).toBe(38800); expect(t.currency).toBe('KES')
+    await q('select save_mpesa_request($1,$2)', [t.reference, 'ws_1'])
+    expect(await finish(t.reference, 'ws_1', true, 'ABC123', 388)).toBe('paid'); expect(await finish(t.reference, 'ws_1', true, 'ABC123', 388)).toBe('already_paid'); expect(await balance()).toBe(3000)
+  })
+  it('gives nothing for a wrong amount, a missing receipt, another checkout or a cancelled prompt', async () => {
+    await open()
+    const next = async () => { await root(); await db.exec(`update topups set created_at = now() - interval '5 minutes'`); await as('service_role'); const t = await start(); await q('select save_mpesa_request($1,$2)', [t.reference, 'ws_' + t.reference]); return t.reference }
+    let r = await next(); expect(await finish(r, 'ws_' + r, true, 'R1', 1)).toBe('review')
+    r = await next(); expect(await finish(r, 'ws_' + r, true, '', 388)).toBe('review')
+    r = await next(); expect(await finish(r, 'other', true, 'R3', 388)).toBe('unknown'); expect(await finish(r, 'ws_' + r, false, '', 0)).toBe('failed')
+    expect(await balance()).toBe(0)
+  })
+  it('allows one waiting prompt at a time and refuses a broken rate', async () => {
+    await open(); await fails('select create_mpesa_topup($1,1,1.2,$2)', [A, '5678'], /exchange rate/); await start(); await fails('select create_mpesa_topup($1,1,130,$2)', [A, '5678'], /already waiting/)
+  })
+  it('cannot be called by players', async () => { await open(); await as('authenticated', A); await fails('select create_mpesa_topup($1,1,130,$2)', [A, '5678'], /permission denied/); await fails(`select finish_mpesa_topup('x','x',true,'x',1)`, [], /permission denied/) })
 })
