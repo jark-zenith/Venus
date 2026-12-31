@@ -81,6 +81,26 @@ test("Pending approvals survive navigation away from Gemma", () => {
   assert.match(page, /mode: "pending_actions"/);
 });
 
+test("Gemma can hand tasks to Grok Bot without exposing the webhook secret", () => {
+  const handoff = readFileSync(new URL("../functions/grok-handoff/index.ts", import.meta.url), "utf8");
+  const shared = readFileSync(new URL("../functions/_shared/grok-handoff.ts", import.meta.url), "utf8");
+  const docs = readFileSync(new URL("../../docs/GROK_BOT.md", import.meta.url), "utf8");
+  assert.match(edge, /name: "handoff_to_grok_bot"/);
+  assert.match(edge, /name: "list_grok_handoffs"/);
+  assert.match(edge, /sendGrokHandoff/);
+  assert.match(edge, /grok_handoffs: grokHandoffs/);
+  assert.match(handoff, /administrator_access_required/);
+  assert.match(handoff, /from\("admin_users"\)/);
+  assert.match(shared, /GROK_BOT_WEBHOOK_SECRET/);
+  assert.match(shared, /GROK_BOT_WEBHOOK_URL/);
+  assert.match(shared, /Authorization: "Bearer " \+ webhookSecret/);
+  assert.match(page, /Ask Grok Bot/);
+  assert.match(page, /grok-handoff/);
+  assert.match(page, /table: "grok_handoffs"/);
+  assert.doesNotMatch(page, /GROK_BOT_WEBHOOK_SECRET|GROK_BOT_WEBHOOK_URL|api2\.cursor\.sh/);
+  assert.match(docs, /supabase secrets set GROK_BOT_WEBHOOK_SECRET/);
+});
+
 test("Gemma live voice sessions require an authenticated Venus owner", () => {
   assert.match(voiceSession, /auth\.getUser/);
   assert.match(voiceSession, /my_staff_access/);
