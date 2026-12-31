@@ -5,6 +5,8 @@ import { groundHeight, inland, inPolygon, zoneAt } from '../city/island'
 import type { Building, City, Pt } from '../city/types'
 import { Mesher, painted, rng, seedOf } from './geometry'
 import { facade, LAYERS, paint } from './materials'
+import { addStreets } from './streets'
+import { skyscraper } from './towers'
 
 const C = (s: string) => new THREE.Color(s)
 const WALLS = ['#d8c7a8', '#c9b79a', '#e3dccd', '#b9aa96', '#cfa988', '#a8b0b4', '#d9d4c8', '#bd8f72', '#9fa8a3', '#e6d2b0'].map(C)
@@ -21,12 +23,14 @@ const mesh = (g: THREE.BufferGeometry, m: THREE.Material, order = 0) => { const 
 const oriented = (p: Pt[]) => (p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1] }, 0) < 0 ? [...p].reverse() : p)
 
 function addBuilding(m: Mesher, b: Building) {
+  if (b.style !== undefined) return skyscraper(m, b)
   const s = seedOf(b.id), wall = WALLS[Math.floor(s * WALLS.length)], tall = b.h > 45, roof = ROOFS[Math.floor(s * 97) % (b.h < 12 ? 5 : 3)]
   const colour = tall && s > 0.4 ? wall.clone().lerp(C('#8fa3ad'), 0.6) : wall
   m.prism(b.pts, 0, b.h, colour, roof, s)
 }
 /** Close-up detail: parapets, rooftop plant, water tanks and shop awnings. Only shown near the player. */
 function addDetail(m: Mesher, b: Building) {
+  if (b.style !== undefined) return
   const s = seedOf(b.id), r = rng(Math.floor(s * 1e9)), wall = WALLS[Math.floor(s * WALLS.length)].clone().multiplyScalar(0.8), pts = oriented(b.pts)
   for (let i = 0; i < pts.length; i++) {
     const a = pts[i], c = pts[(i + 1) % pts.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 1) continue
@@ -56,12 +60,11 @@ export async function buildCity(city: City, solids: SolidGrid, progress: (k: num
   const zones = new Mesher(); addZones(zones, city); add(mesh(zones.build(), LAYERS[1], -18)); add(mesh(parks.build(), LAYERS[1], -18))
   await pause(0.15)
 
-  const pave = new Mesher(), road = new Mesher(), lines = new Mesher(), grey = C('#4a4b4f'), kerb = C('#bdb5a6'), white = C('#e9e4d4'), amber = C('#d9a53a')
+  const pave = new Mesher(), road = new Mesher(), lines = new Mesher(), markings = new Mesher(), grey = C('#4a4b4f'), kerb = C('#bdb5a6'), amber = C('#d9a53a')
   for (const r of city.roads) {
     const [x, z] = r.pts[r.pts.length >> 1], near = central(x, z, 250)
     if (near) pave.ribbon(r.pts, r.w + 6, 0.03, kerb)
     road.ribbon(r.pts, r.w, 0.04, grey)
-    if (near && r.w >= 7) dashes(r.pts, 3, 5, (a, b) => lines.ribbon([a, b], 0.18, 0.05, r.w >= 11 ? amber : white))
   }
   const loop = city.coast.map(([x, z]) => [x * 0.9, z * 0.9] as Pt); road.ribbon(loop, 26, 0.04, grey, true); lines.ribbon(loop, 1.2, 0.05, amber, true)
   for (const d of [100, 160, 205, 262, 310, 338]) { // links from the city to the coastal expressway
@@ -69,6 +72,7 @@ export async function buildCity(city: City, solids: SolidGrid, progress: (k: num
     road.ribbon([p(2600), p(r)], 18, 0.04, grey)
   }
   add(mesh(pave.build(), LAYERS[1], -17)); add(mesh(road.build(), LAYERS[2], -16)); add(mesh(lines.build(), LAYERS[3], -15))
+  addStreets(root, markings, city, solids); add(mesh(markings.build(), LAYERS[3], -15))
   await pause(0.3)
 
   // Buildings, in chunks so off-screen blocks are skipped.
@@ -87,7 +91,6 @@ export async function buildCity(city: City, solids: SolidGrid, progress: (k: num
   return { root, ranged }
 }
 
-function dashes(pts: Pt[], on: number, off: number, draw: (a: Pt, b: Pt) => void) { along(pts, on + off, (x, z, dx, dz) => draw([x, z], [x + dx * on, z + dz * on])) }
 export function along(pts: Pt[], step: number, f: (x: number, z: number, dx: number, dz: number) => void) {
   let carry = step / 2
   for (let i = 0; i < pts.length - 1; i++) {

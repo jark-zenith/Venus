@@ -50,7 +50,7 @@ function Hud() {
   const me = use((s) => s.me), near = use((s) => s.near), deed = use((s) => (s.near ? s.deeds[s.near] : undefined)), panel = use((s) => s.panel), riding = use((s) => s.riding)
   const B = ({ p, children }: { p: Panel; children: any }) => <button aria-pressed={panel === p} onClick={() => set({ panel: panel === p ? null : p })}>{children}</button>
   if (riding) return <Credit />
-  return <><nav className="top"><b className="brand">Venus City</b><B p="map">Map</B><B p="directory">Businesses</B><B p="travel">Travel</B><B p="wallet">{me ? formatCredits(me.balance) : 'Wallet'}</B>{me?.isAdmin && <B p="owner">Control room</B>}<B p="account">{me ? me.displayName : 'Sign in'}</B><B p="help">Controls</B></nav>
+  return <><nav className="top"><b className="brand">Venus City</b><B p="map">Map</B><B p="directory">Businesses</B><B p="travel">Travel</B><B p="wallet">{me ? formatCredits(me.balance) : 'Wallet'}</B>{me?.isAdmin && <B p="owner">Control room</B>}<B p="account">{me ? me.displayName : 'Sign in'}</B><button aria-pressed={panel === 'talk'} onClick={() => set(panel === 'talk' ? { panel: null } : { panel: 'talk', talk: 'guide' })}>Ask Zuri</button><B p="help">Controls</B></nav>
     {near && !panel && <button className="near" onClick={() => set({ panel: near === 'deon-industries' ? 'travel' : 'building', selected: near })}><kbd>E</kbd><span><b>{LANDMARK_NAMES[near] ?? deed?.display_name ?? 'Unnamed building'}</b>{deed?.status === 'available' ? ` For sale, ${formatCredits(deed.price_credits)}` : ''}</span></button>}
     {!panel && !riding && <p className="hint">W A S D to walk · Shift to run · drag to look</p>}<Credit /><Panels /></>
 }

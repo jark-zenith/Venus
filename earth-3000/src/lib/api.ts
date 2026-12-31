@@ -45,8 +45,24 @@ export const listServices = async () => ok(await supabase.from('city_services').
 export const ride = async (from: string, to: string, key: string) => { const n = await rpc('ride_deon_cub', { p_from: from, p_to: to, p_key: key }); await loadMe(); return Number(n) }
 export const buyService = async (id: string, price: number, key: string) => { const r = await supabase.rpc('buy_service', { p_service: id, p_expected_price: price, p_key: key }); if (r.error) throw new Error(r.error.message); await loadMe() }
 export const loadLedger = async () => ok(await supabase.from('wallet_ledger').select('id,amount,kind,reference,created_at').eq('user_id', get().me!.userId).order('id', { ascending: false }).limit(50)) as any[]
-export const paymentsOpen = async () => (ok(await supabase.from('city_settings').select('payments_enabled,payment_mode').single()) as any) as { payments_enabled: boolean; payment_mode: string }
-export const startTopup = async (usd: number) => { const { data, error } = await supabase.functions.invoke('topup-start', { body: { usd } }); if (error) { let m = 'The top-up could not start'; try { m = (await (error as any).context.json()).error ?? m } catch { /* keep the general message */ } throw new Error(m) } return data.url as string }
+export const paymentsOpen = async () => (ok(await supabase.from('city_settings').select('payments_enabled,payment_mode,provider').single()) as any) as { payments_enabled: boolean; payment_mode: string; provider: string | null }
+/** Calls a city function and turns its error into a message people can read. */
+async function call<T>(fn: string, body: object, fallback: string): Promise<T> {
+  const { data, error } = await supabase.functions.invoke(fn, { body })
+  if (error) { let m = fallback; try { m = (await (error as any).context.json()).error ?? m } catch { /* keep the general message */ } throw new Error(m) }
+  return data as T
+}
+export const startTopup = async (usd: number) => (await call<{ url: string }>('topup-start', { usd }, 'The top-up could not start')).url
+export const startMpesa = (usd: number, phone: string) => call<{ reference: string; amount_kes: number; test: boolean }>('city-pay', { usd, phone }, 'The top-up could not start')
+export const topupStatus = async (reference: string) => (ok(await supabase.from('topups').select('status').eq('reference', reference).single()) as any).status as 'pending' | 'paid' | 'failed' | 'review'
+
+export interface Host { id: string; name: string; role: string; greeting: string; voice_ready: boolean }
+export interface Line { role: 'user' | 'assistant'; content: string }
+export const listHosts = async () => ok(await supabase.from('city_agents').select('id,name,role,greeting,voice_ready').order('sort')) as Host[]
+export const askHost = async (agent: string, messages: Line[]) => (await call<{ text: string }>('city-ai', { action: 'chat', agent, messages }, 'The city\'s AI did not answer. Please try again.')).text
+export const callHost = (agent: string) => call<{ signed_url: string; facts: string }>('city-ai', { action: 'call', agent }, 'The call could not start. Please try again.')
+export const adminServices = () => call<{ chat: string[]; voice: string[]; mpesa: string[] }>('city-ai', { action: 'status' }, 'The city services did not answer')
+export const adminSetupVoices = () => call<{ done: string[]; failed: string[] }>('city-ai', { action: 'setup-voices' }, 'The voices could not be created')
 export const adminOverview = async () => (await rpc('admin_overview', {})) as any
 export const adminSetBuilding = async (id: string, price: number, forSale: boolean) => { const r = await supabase.rpc('admin_set_building', { p_building: id, p_price: price, p_for_sale: forSale }); if (r.error) throw new Error(r.error.message); await loadDeeds() }
 export const adminSuspend = async (id: string, suspended: boolean) => { const r = await supabase.rpc('admin_suspend_enterprise', { p_id: id, p_suspended: suspended }); if (r.error) throw new Error(r.error.message); await loadDeeds() }
