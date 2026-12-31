@@ -17,7 +17,7 @@ const PRIMARY_LINKS: ReadonlyArray<{ to: string; label: string; disabled?: boole
   { to: "/pages/about", label: "About" },
   { to: "/pages/contact", label: "Contact" },
   { to: "/host-meeting", label: "Host meeting" },
-  { to: "/venus-city", label: "Venus City", disabled: true },
+  { to: "/venus-city", label: "Venus City" },
 ];
 
 export function SiteHeader() {
