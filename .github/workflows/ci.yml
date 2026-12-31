@@ -60,6 +60,8 @@ jobs:
           deno check supabase/functions/paystack-webhook/index.ts
           deno check supabase/functions/host-meeting-paystack-webhook/index.ts
           deno check supabase/functions/gemma-assistant/index.ts
+          deno check supabase/functions/grok-handoff/index.ts
+          deno check supabase/functions/_shared/grok-handoff.ts
       - name: Type-check
         run: npm run typecheck
       - name: Unit and database tests
