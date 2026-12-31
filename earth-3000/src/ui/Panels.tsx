@@ -31,11 +31,11 @@ export const NeedAccount = ({ to }: { to: string }) => <p>Sign in to {to}. <butt
 function Building() {
   const id = use((s) => s.selected)!, deed = use((s) => s.deeds[id]), me = use((s) => s.me), a = useAction()
   const mine = !!me?.buildings.includes(id), [name, setName] = useState(deed?.display_name ?? ''), [ent, setEnt] = useState(deed?.enterprise_id ?? ''), key = useRef(newKey())
-  if (LANDMARK_NAMES[id]) return <Frame title={LANDMARK_NAMES[id]}><p>{({ 'artir-networks': 'The city\'s first supertall tower, 680 m high and home of a fictional network company.', 'venus-tower': 'VenusHQ, the 450 m headquarters of Venuswork.co.ke, where clients hire freelancers and digital services.', 'tech-house': 'A home for makers, classes and events.', 'pruden-industries': 'Builds and runs the ten Pruden satellites that connect Earth 3000. The dish outside is their ground station.', 'deon-industries': 'Headquarters of Deon Industries, 340 m across and 280 m tall, and the mobility hub for every Deon Cub.', 'teravex-labs': 'A 340 m research campus with twin 280 m towers, working on AI for Africa.', 'kito-exchange': 'A fictional trading house.' } as any)[id]}</p>{id === 'venus-tower' && <p><a href="https://venuswork.co.ke" target="_blank" rel="noopener noreferrer">Visit venuswork.co.ke</a></p>}<p className="dim">City landmark. Not for sale.</p><TalkButton id={id} /></Frame>
+  if (LANDMARK_NAMES[id]) return <Frame title={LANDMARK_NAMES[id]}><GoInside id={id} /><p>{({ 'artir-networks': 'The city\'s first supertall tower, 680 m high and home of a fictional network company.', 'venus-tower': 'VenusHQ, the 450 m headquarters of Venuswork.co.ke, where clients hire freelancers and digital services.', 'tech-house': 'A home for makers, classes and events.', 'pruden-industries': 'Builds and runs the ten Pruden satellites that connect Earth 3000. The dish outside is their ground station.', 'deon-industries': 'Headquarters of Deon Industries, 340 m across and 280 m tall, and the mobility hub for every Deon Cub.', 'teravex-labs': 'A 340 m research campus with twin 280 m towers, working on AI for Africa.', 'kito-exchange': 'A fictional trading house.' } as any)[id]}</p>{id === 'venus-tower' && <p><a href="https://venuswork.co.ke" target="_blank" rel="noopener noreferrer">Visit venuswork.co.ke</a></p>}<p className="dim">City landmark. Not for sale.</p><TalkButton id={id} /></Frame>
   if (!deed) return <Frame title="Building"><p>This building is outside the first district and is not for sale yet.</p></Frame>
   const attached = me?.enterprises.find((e) => e.id === deed.enterprise_id)
   return <Frame title={deed.display_name ?? 'Unnamed building'}>
-    <p className="dim">ID {id}</p>
+    <p className="dim">ID {id}</p><GoInside id={id} />
     {deed.status === 'available' && <>
       <p><span className="tag green">For sale</span> <b>{formatCredits(deed.price_credits)}</b></p>
       {!me ? <NeedAccount to="buy this building" /> : <form onSubmit={(e) => { e.preventDefault(); a.run(async () => { await api.buyBuilding(deed, key.current, name.trim() || null, ent || null); toast('The building is yours'); open(null) }) }}>
@@ -53,6 +53,14 @@ function Building() {
       <label>Business in this building<select value={deed.enterprise_id ?? ''} disabled={a.busy} onChange={(e) => a.run(async () => { await api.attachBuilding(id, e.target.value || null); toast('Building updated') })}><option value="">None</option>{me!.enterprises.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label></>}
     {a.error}
   </Frame>
+}
+
+/** Way in, from the panel of the building you are next to. */
+function GoInside({ id }: { id: string }) { const near = use((s) => s.near === id || s.door === id); return near ? <p><button onClick={() => live.enter(id)}>Go inside</button></p> : null }
+/** The lift: every floor of the building you are in. */
+function Lift() {
+  const q = use((s) => s.inside); if (!q) return null
+  return <Frame title={`${q.name}, lift`}><div className="floors">{q.floors.map((f, i) => ({ ...f, i })).reverse().map((f) => <button key={f.i} disabled={f.i === q.at} onClick={() => live.floor(f.i)}><b>{f.label}</b>{f.name}{f.i === q.at && ', you are here'}</button>)}</div></Frame>
 }
 
 function Directory() {
@@ -194,6 +202,6 @@ function Services() {
   return <details open><summary>City services</summary><Row t="Host chat" need={data.chat} /><Row t={`Host voices (${ready} of ${all} created)`} need={data.voice}><button disabled={a.busy || data.voice.length > 0} onClick={() => a.run(async () => { const r = await api.adminSetupVoices(); setN(n + 1); if (r.failed.length) throw new Error(`These voices failed: ${r.failed.join(', ')}`); toast(`${r.done.length} voices are ready`) })}>{a.busy ? 'Working…' : ready ? 'Update voices' : 'Create voices'}</button></Row><Row t="M-Pesa" need={data.mpesa} />{a.error}</details>
 }
 
-const Help = () => <Frame title="Controls"><table><tbody>{[['W A S D or arrows', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump'], ['Drag the mouse', 'Look around'], ['Scroll', 'Zoom'], ['E', 'Open the building next to you'], ['M', 'Map'], ['Esc', 'Close a window']].map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}</tbody></table></Frame>
-const PANELS: Record<string, () => ReactNode> = { building: Building, directory: Directory, wallet: Wallet, travel: Travel, account: Account, map: CityMap, owner: Owner, help: Help, talk: Talk }
+const Help = () => <Frame title="Controls"><table><tbody>{[['W A S D or arrows', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump'], ['Drag the mouse', 'Look around'], ['Scroll', 'Zoom'], ['E', 'Go inside, use the lift, stairs or desk, or open the building next to you'], ['Q', 'Stairs down'], ['M', 'Map'], ['Esc', 'Close a window']].map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}</tbody></table></Frame>
+const PANELS: Record<string, () => ReactNode> = { building: Building, directory: Directory, wallet: Wallet, travel: Travel, account: Account, map: CityMap, owner: Owner, help: Help, talk: Talk, lift: Lift }
 export function Panels() { const p = use((s) => s.panel), sel = use((s) => s.selected), talk = use((s) => s.talk); if (!p) return null; const P = PANELS[p]; return <P key={p === 'building' ? sel : p === 'talk' ? talk : p} /> }

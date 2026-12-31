@@ -30,6 +30,24 @@ export function streetNumber(x: number, z: number, dx: number, dz: number, centr
 }
 export const streetName = (n: number) => (n < 20 ? `${nth(n + 1)} Avenue` : `${nth(n - 19)} Street`)
 
+export interface Crossing { j: Junction; a: Arm; /** Distance from the middle of the junction to the zebra, and to the line where cars stop. */ zebra: number; stop: number; /** Which set of lights this street obeys. */ phase: number; names: [number, number] }
+const known = new WeakMap<City, Crossing[]>()
+/** Every approach to a main junction that has a zebra crossing, a stop line and a light. */
+export function crossings(city: City): Crossing[] {
+  const old = known.get(city); if (old) return old
+  const out: Crossing[] = [], near = (x: number, z: number) => Math.hypot(x - city.centre[0], z - city.centre[1]) < city.radius + 60
+  for (const j of junctions(city.roads, near)) if (j.big) for (const a of j.arms) {
+    if (a.road.w < 7) continue
+    const cross = j.arms.filter((b) => Math.abs(b.dx * a.dz - b.dz * a.dx) > 0.35); if (!cross.length) continue
+    const D = Math.max(...cross.map((b) => b.road.w / 2 / Math.abs(b.dx * a.dz - b.dz * a.dx))) + 3; if (D > 30 || covered(city, j.x + a.dx * D, j.z + a.dz * D, a.road)) continue
+    const own = streetNumber(j.x, j.z, a.dx, a.dz, city.centre), c = cross[0]; out.push({ j, a, zebra: D, stop: D + 2.7, phase: own < 20 ? 0 : 1, names: [own, streetNumber(j.x, j.z, c.dx, c.dz, city.centre)] })
+  }
+  known.set(city, out); return out
+}
+const covered = (city: City, x: number, z: number, own: Road) => city.roads.some((q) => q !== own && q.w >= 7 && q.pts.some((b, i) => { if (!i) return false; const a = q.pts[i - 1], ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t) < q.w / 2 }))
+/** 0 green, 1 amber, 2 red. Avenues and cross streets take turns. */
+export const lightAt = (phase: number, t: number) => { const s = (((t + phase * 12) % 24) + 24) % 24; return s < 10 ? 0 : s < 12 ? 1 : 2 }
+
 export function addStreets(root: THREE.Group, m: Mesher, city: City, solids: SolidGrid) {
   const near = (x: number, z: number) => Math.hypot(x - city.centre[0], z - city.centre[1]) < city.radius + 60, all = junctions(city.roads, near), Y = 0.05
   const cells = new Map<string, Junction[]>(); for (const j of all) { const k = `${Math.floor(j.x / 60)},${Math.floor(j.z / 60)}`; cells.set(k, [...(cells.get(k) ?? []), j]) }
@@ -51,21 +69,16 @@ export function addStreets(root: THREE.Group, m: Mesher, city: City, solids: Sol
   }
   const poles: { x: number; z: number; dx: number; dz: number; phase: number; names: [number, number] }[] = []
   const quad = (x: number, z: number, dx: number, dz: number, l: number, w: number) => m.ribbon([[x - dx * l / 2, z - dz * l / 2], [x + dx * l / 2, z + dz * l / 2]], w, Y, WHITE)
-  const covered = (x: number, z: number, own: Road) => city.roads.some((q) => q !== own && q.w >= 7 && q.pts.some((b, i) => { if (!i) return false; const a = q.pts[i - 1], ex = b[0] - a[0], ez = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1))); return Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t) < q.w / 2 }))
-  for (const j of all) if (j.big) for (const a of j.arms) {
-    const w = a.road.w; if (w < 7) continue
-    const cross = j.arms.filter((b) => Math.abs(b.dx * a.dz - b.dz * a.dx) > 0.35); if (!cross.length) continue
-    const D = Math.max(...cross.map((b) => b.road.w / 2 / Math.abs(b.dx * a.dz - b.dz * a.dx))) + 3, x = j.x + a.dx * D, z = j.z + a.dz * D, sx = -a.dz, sz = a.dx
-    if (D > 30 || covered(x, z, a.road)) continue
+  for (const { j, a, zebra: D, stop, phase, names } of crossings(city)) {
+    const w = a.road.w, x = j.x + a.dx * D, z = j.z + a.dz * D, sx = -a.dz, sz = a.dx
     for (let o = -w / 2 + 0.7; o <= w / 2 - 0.6; o += 1.15) quad(x + sx * o, z + sz * o, a.dx, a.dz, 3.2, 0.6) // zebra crossing
     // Traffic keeps right, so cars coming towards the junction are on this side of the street.
-    const tx = -a.dx, tz = -a.dz, rx = -tz, rz = tx, stop = D + 2.7, half = w / 4
+    const tx = -a.dx, tz = -a.dz, rx = -tz, rz = tx, half = w / 4
     quad(j.x + a.dx * stop + rx * half, j.z + a.dz * stop + rz * half, rx, rz, w / 2 - 0.8, 0.45)
-    if (w >= 9) { const cx = j.x + a.dx * (D + 11) + rx * half, cz = j.z + a.dz * (D + 11) + rz * half; if (!covered(cx, cz, a.road)) { quad(cx - tx * 0.6, cz - tz * 0.6, tx, tz, 2.4, 0.22); m.flat([[cx + tx * 1.8, cz + tz * 1.8], [cx + tx * 0.5 + rx * 0.6, cz + tz * 0.5 + rz * 0.6], [cx + tx * 0.5 - rx * 0.6, cz + tz * 0.5 - rz * 0.6]], Y, WHITE) } }
+    if (w >= 9) { const cx = j.x + a.dx * (D + 11) + rx * half, cz = j.z + a.dz * (D + 11) + rz * half; if (!covered(city, cx, cz, a.road)) { quad(cx - tx * 0.6, cz - tz * 0.6, tx, tz, 2.4, 0.22); m.flat([[cx + tx * 1.8, cz + tz * 1.8], [cx + tx * 0.5 + rx * 0.6, cz + tz * 0.5 + rz * 0.6], [cx + tx * 0.5 - rx * 0.6, cz + tz * 0.5 - rz * 0.6]], Y, WHITE) } }
     const px = j.x + a.dx * (stop + 0.4) + rx * (w / 2 + 1.1), pz = j.z + a.dz * (stop + 0.4) + rz * (w / 2 + 1.1)
-    if (solids.inside(px, pz) || covered(px, pz, a.road)) continue
-    const own = streetNumber(j.x, j.z, a.dx, a.dz, city.centre), c = cross[0]
-    poles.push({ x: px, z: pz, dx: a.dx, dz: a.dz, phase: own < 20 ? 0 : 1, names: [own, streetNumber(j.x, j.z, c.dx, c.dz, city.centre)] })
+    if (solids.inside(px, pz) || covered(city, px, pz, a.road)) continue
+    poles.push({ x: px, z: pz, dx: a.dx, dz: a.dz, phase, names })
   }
   if (!poles.length) return
   addLights(root, poles); addSigns(root, poles)
@@ -75,8 +88,8 @@ type Pole = { x: number; z: number; dx: number; dz: number; phase: number; names
 const place = (p: Pole) => new THREE.Matrix4().makeRotationY(Math.atan2(p.dx, p.dz)).setPosition(p.x, 0, p.z)
 
 const bulbs = [0, 1].map(() => ['#ff3b2f', '#ffb52e', '#2fe07a'].map((c) => ({ on: C(c), off: C(c).multiplyScalar(0.12), m: new THREE.MeshBasicMaterial({ color: c }) })))
-/** Avenues and cross streets take turns. Call once a frame. */
-export function tickLights(t: number) { for (const p of [0, 1]) { const s = (t + p * 12) % 24, lit = s < 10 ? 2 : s < 12 ? 1 : 0; bulbs[p].forEach((b, i) => b.m.color.copy(i === lit ? b.on : b.off)) } }
+/** Call once a frame. */
+export function tickLights(t: number) { for (const p of [0, 1]) { const lit = 2 - lightAt(p, t); bulbs[p].forEach((b, i) => b.m.color.copy(i === lit ? b.on : b.off)) } }
 
 function addLights(root: THREE.Group, poles: Pole[]) {
   const at = (g: THREE.BufferGeometry, x: number, y: number, z: number) => { g.translate(x, y, z); return g }

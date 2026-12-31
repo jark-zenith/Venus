@@ -24,9 +24,9 @@ beforeAll(async () => {
     create schema auth; create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now());
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
     grant usage on schema auth, public to anon, authenticated, service_role; grant execute on function auth.uid() to anon, authenticated, service_role;`)
-  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
+  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
   await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values ('${A}','a@x.test','{"display_name":"Amani"}'),('${B}','b@x.test','{"is_admin":true,"role":"admin"}'),('${O}','owner@x.test','{}')`)
-  await db.exec(`insert into city_admins(user_id) values ('${O}'); update city_settings set public_open=true, opens_at='2020-01-01'`)
+  await db.exec(`insert into city_admins(user_id) values ('${O}'); update city_admins set unlimited=true; update city_settings set public_open=true, opens_at='2020-01-01'`)
   ;[b1, b2] = await q(`select id, price_credits from buildings where status='available' order by price_credits, id limit 2`)
 }, 150000)
 beforeEach(() => db.exec('begin').then(() => undefined))
@@ -222,4 +222,43 @@ describe('M-Pesa top-ups', () => {
     await open(); await fails('select create_mpesa_topup($1,1,1.2,$2)', [A, '5678'], /exchange rate/); await start(); await fails('select create_mpesa_topup($1,1,130,$2)', [A, '5678'], /already waiting/)
   })
   it('cannot be called by players', async () => { await open(); await as('authenticated', A); await fails('select create_mpesa_topup($1,1,130,$2)', [A, '5678'], /permission denied/); await fails(`select finish_mpesa_topup('x','x',true,'x',1)`, [], /permission denied/) })
+})
+
+describe('the owner', () => {
+  const owner = () => as('authenticated', O)
+  it('has an unlimited pass: purchases are recorded, the wallet is untouched, repeats are harmless', async () => {
+    await owner(); const me = (await q('select my_city() c'))[0].c; expect(me.unlimited).toBe(true); expect(Number(me.balance)).toBe(0)
+    for (let i = 0; i < 2; i++) await q('select buy_service(id, price_credits, $1) from city_services limit 1', [key(900)])
+    await q('select buy_building($1,$2,$3)', [b1.id, b1.price_credits, key(901)])
+    await root(); expect(await q('select kind, unlimited from purchases where user_id=$1 order by kind', [O])).toEqual([{ kind: 'building', unlimited: true }, { kind: 'service', unlimited: true }])
+    expect(await q('select 1 from wallet_ledger where user_id=$1', [O])).toHaveLength(0); expect((await q('select owner_id from buildings where id=$1', [b1.id]))[0].owner_id).toBe(O)
+  })
+  it('is never unlimited by asking', async () => {
+    await as('authenticated', A); expect((await q('select my_city() c'))[0].c.unlimited).toBe(false)
+    await fails('update city_admins set unlimited=true', [], /permission denied/); await fails('select private.is_unlimited($1)', [A], /permission denied/)
+  })
+  it('gives coins with a reason, once per click, in the ledger and the log', async () => {
+    await owner(); for (let i = 0; i < 2; i++) expect(Number((await q('select admin_grant_coins($1,5000,$2,$3) n', [A, 'Testing coins', key(902)]))[0].n)).toBe(5000)
+    await fails('select admin_grant_coins($1,5000,$2,$3)', [A, '', key(903)], /reason/); await fails('select admin_grant_coins($1,-5,$2,$3)', [A, 'Take away', key(904)], /between 1/)
+    await as('authenticated', A); expect(await q('select kind, note, amount::int from wallet_ledger')).toEqual([{ kind: 'grant', note: 'Testing coins', amount: 5000 }])
+    await root(); expect(await q(`select 1 from admin_log where action='grant_coins'`)).toHaveLength(1)
+  })
+  it('locks and activates accounts, but never its own', async () => {
+    await owner(); await q('select admin_lock_account($1,true,$2)', [A, 'Broke the rules']); await fails('select admin_lock_account($1,true,$2)', [O, 'Mistake'], /cannot be locked/)
+    await as('authenticated', A); expect((await q('select my_access() a, my_lock() l'))[0]).toEqual({ a: false, l: 'Broke the rules' }); expect(await q('select * from city_buildings limit 1')).toHaveLength(0)
+    await fails('select buy_building($1,$2,$3)', [b1.id, b1.price_credits, key(905)], /locked/)
+    await owner(); await q('select admin_lock_account($1,false)', [A]); await as('authenticated', A); expect((await q('select my_access() a'))[0].a).toBe(true)
+  })
+  it('locks buildings, closes roads and sets prices', async () => {
+    await topUp(A, 500, 'big'); await owner(); await q('select admin_lock_building($1,true)', [b1.id]); await q(`select admin_lock_building('venus-tower',true)`); await q(`select admin_close_road('r12',true,'Repairs')`); await q('select admin_set_service(id, 77, true) from city_services limit 1')
+    await as('authenticated', A); expect((await q('select locked from city_buildings where id=$1', [b1.id]))[0].locked).toBe(true); expect(await q('select road_id from road_closures')).toEqual([{ road_id: 'r12' }]); expect(await q('select landmark_id from landmark_locks')).toHaveLength(1)
+    await fails('select buy_building($1,$2,$3)', [b1.id, b1.price_credits, key(906)], /locked/)
+    await owner(); await q('select admin_lock_building($1,false)', [b1.id]); await q(`select admin_close_road('r12',false)`); await as('authenticated', A); await q('select buy_building($1,$2,$3)', [b1.id, b1.price_credits, key(907)])
+  })
+  it('alone can use the control room', async () => {
+    await as('authenticated', A)
+    for (const s of [`admin_users('')`, `admin_grant_coins('${A}',5,'free coins','${key(908)}')`, `admin_lock_account('${B}',true,'spite')`, `admin_lock_building('${b1.id}',true)`, `admin_close_road('r1',true)`, `admin_set_service('x',1,true)`, 'admin_building_owners()', 'admin_recent_actions()']) await fails(`select ${s}`, [], /City owner access only/)
+    await as('anon'); await fails(`select admin_users('')`, [], /permission denied/)
+  })
+  it('takes M-Pesa only', async () => { await root(); await fails(`update city_settings set provider='paystack'`, [], /mpesa_only/) })
 })
