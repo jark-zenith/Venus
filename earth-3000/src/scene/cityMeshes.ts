@@ -1,0 +1,212 @@
+// Builds the static city from data. Work is split into steps so the loading bar can move.
+import * as THREE from 'three'
+import { SolidGrid } from '../city/collision'
+import { groundHeight, inland, inPolygon, zoneAt } from '../city/island'
+import type { Building, City, Pt } from '../city/types'
+import { Mesher, painted, rng, seedOf } from './geometry'
+import { facade, LAYERS, paint } from './materials'
+
+const C = (s: string) => new THREE.Color(s)
+const WALLS = ['#d8c7a8', '#c9b79a', '#e3dccd', '#b9aa96', '#cfa988', '#a8b0b4', '#d9d4c8', '#bd8f72', '#9fa8a3', '#e6d2b0'].map(C)
+const ROOFS = ['#8d8478', '#9b9185', '#7d7a74', '#a65f44', '#94563f'].map(C)
+export interface Ranged { object: THREE.Object3D; x: number; z: number; range: number }
+export interface CityMeshes { root: THREE.Group; ranged: Ranged[] }
+
+const chunked = <T,>(items: T[], size: number, at: (t: T) => Pt) => {
+  const m = new Map<string, T[]>()
+  for (const i of items) { const [x, z] = at(i), k = `${Math.floor(x / size)},${Math.floor(z / size)}`; const l = m.get(k); if (l) l.push(i); else m.set(k, [i]) }
+  return [...m.values()]
+}
+const mesh = (g: THREE.BufferGeometry, m: THREE.Material, order = 0) => { const o = new THREE.Mesh(g, m); o.renderOrder = order; o.matrixAutoUpdate = false; return o }
+const oriented = (p: Pt[]) => (p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1] }, 0) < 0 ? [...p].reverse() : p)
+
+function addBuilding(m: Mesher, b: Building) {
+  const s = seedOf(b.id), wall = WALLS[Math.floor(s * WALLS.length)], tall = b.h > 45, roof = ROOFS[Math.floor(s * 97) % (b.h < 12 ? 5 : 3)]
+  const colour = tall && s > 0.4 ? wall.clone().lerp(C('#8fa3ad'), 0.6) : wall
+  m.prism(b.pts, 0, b.h, colour, roof, s)
+}
+/** Close-up detail: parapets, rooftop plant, water tanks and shop awnings. Only shown near the player. */
+function addDetail(m: Mesher, b: Building) {
+  const s = seedOf(b.id), r = rng(Math.floor(s * 1e9)), wall = WALLS[Math.floor(s * WALLS.length)].clone().multiplyScalar(0.8), pts = oriented(b.pts)
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], c = pts[(i + 1) % pts.length], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 1) continue
+    const rot = Math.atan2(c[1] - a[1], c[0] - a[0]), nx = (c[1] - a[1]) / l, nz = -(c[0] - a[0]) / l, x = (a[0] + c[0]) / 2, z = (a[1] + c[1]) / 2
+    m.box(x, b.h - 0.1, z, l, 0.9, 0.3, wall, rot)
+    if (l > 9 && b.h > 7 && r() > 0.35) m.box(x + nx * 0.8, 3.2, z + nz * 0.8, l * 0.8, 0.18, 1.7, C(['#1f6f8b', '#b5432f', '#2f7d4f', '#d89b2b', '#3a4a7a'][Math.floor(r() * 5)]), rot)
+  }
+  if (inPolygon(b.x, b.z, b.pts) && b.r > 7) {
+    m.box(b.x, b.h, b.z, 4.5, 2.6, 3.6, C('#b9b4aa'), s * 3)
+    if (r() > 0.4) m.loft(b.x + 1.2, b.z + 3.4, [{ y: b.h, r: 1.1 }, { y: b.h + 2.4, r: 1.1 }], 8, C('#24282b'), C('#24282b'))
+  }
+}
+
+export async function buildCity(city: City, solids: SolidGrid, progress: (k: number) => void): Promise<CityMeshes> {
+  const root = new THREE.Group(), ranged: Ranged[] = []
+  const pause = async (k: number) => { progress(k); await new Promise((r) => setTimeout(r, 0)) }
+  const central = (x: number, z: number, pad = 0) => Math.hypot(x - city.centre[0], z - city.centre[1]) < city.radius + pad
+  const add = (o: THREE.Object3D) => { root.add(o); return o }
+
+  // Ground: land, beach, then parks, pavements, roads and lines in that order.
+  const land = new Mesher(); land.polygon(city.coast, 0, C('#8d9668'))
+  add(mesh(land.build(), new THREE.MeshLambertMaterial({ vertexColors: true }), -20))
+  const beach = new Mesher(); beach.ribbon(city.coast.map(([x, z]) => [x * 0.993, z * 0.993] as Pt), 95, 0.02, C('#e2cd98'), true)
+  const urban = new Mesher(); urban.polygon(Array.from({ length: 64 }, (_, i) => [Math.cos(i / 32 * Math.PI) * 2900, Math.sin(i / 32 * Math.PI) * 2900] as Pt), 0.02, C('#87955f')); const downtown = new Mesher(); downtown.polygon(Array.from({ length: 48 }, (_, i) => [city.centre[0] + Math.cos(i / 24 * Math.PI) * (city.radius + 40), city.centre[1] + Math.sin(i / 24 * Math.PI) * (city.radius + 40)] as Pt), 0.02, C('#a59d8d'))
+  const parks = new Mesher(); for (const p of city.parks) parks.polygon(p, 0.02, C('#557f42'))
+  add(mesh(beach.build(), LAYERS[0], -19)); add(mesh(urban.build(), LAYERS[0], -19)); add(mesh(downtown.build(), LAYERS[1], -18.5))
+  const zones = new Mesher(); addZones(zones, city); add(mesh(zones.build(), LAYERS[1], -18)); add(mesh(parks.build(), LAYERS[1], -18))
+  await pause(0.15)
+
+  const pave = new Mesher(), road = new Mesher(), lines = new Mesher(), grey = C('#4a4b4f'), kerb = C('#bdb5a6'), white = C('#e9e4d4'), amber = C('#d9a53a')
+  for (const r of city.roads) {
+    const [x, z] = r.pts[r.pts.length >> 1], near = central(x, z, 250)
+    if (near) pave.ribbon(r.pts, r.w + 6, 0.03, kerb)
+    road.ribbon(r.pts, r.w, 0.04, grey)
+    if (near && r.w >= 7) dashes(r.pts, 3, 5, (a, b) => lines.ribbon([a, b], 0.18, 0.05, r.w >= 11 ? amber : white))
+  }
+  const loop = city.coast.map(([x, z]) => [x * 0.9, z * 0.9] as Pt); road.ribbon(loop, 26, 0.04, grey, true); lines.ribbon(loop, 1.2, 0.05, amber, true)
+  for (const d of [100, 160, 205, 262, 310, 338]) { // links from the city to the coastal expressway
+    const a = (d * Math.PI) / 180, p = (r: number): Pt => [Math.cos(a) * r, -Math.sin(a) * r]; let r = 2600; while (r < 6000 && inland(...p(r / 0.9), city.coast) > 0) r += 40
+    road.ribbon([p(2600), p(r)], 18, 0.04, grey)
+  }
+  add(mesh(pave.build(), LAYERS[1], -17)); add(mesh(road.build(), LAYERS[2], -16)); add(mesh(lines.build(), LAYERS[3], -15))
+  await pause(0.3)
+
+  // Buildings, in chunks so off-screen blocks are skipped.
+  const inner = city.buildings.filter((b) => b.central), outer = city.buildings.filter((b) => !b.central)
+  for (const list of chunked(inner, 300, (b) => [b.x, b.z])) {
+    const m = new Mesher(), d = new Mesher(); for (const b of list) { addBuilding(m, b); addDetail(d, b) }
+    add(mesh(m.build(), facade))
+    const detail = add(mesh(d.build(), paint)); ranged.push({ object: detail, x: list.reduce((s, b) => s + b.x, 0) / list.length, z: list.reduce((s, b) => s + b.z, 0) / list.length, range: 480 })
+  }
+  await pause(0.5)
+  for (const list of chunked(outer, 900, (b) => [b.x, b.z])) { const m = new Mesher(); for (const b of list) addBuilding(m, b); add(mesh(m.build(), facade)) }
+  await pause(0.6)
+  addHomes(root, city, solids, central); await pause(0.7)
+  addStreetLife(root, ranged, city, solids, central); await pause(0.85)
+  add(mesh(hills(city), paint)); addFarAway(root, city); await pause(1)
+  return { root, ranged }
+}
+
+function dashes(pts: Pt[], on: number, off: number, draw: (a: Pt, b: Pt) => void) { along(pts, on + off, (x, z, dx, dz) => draw([x, z], [x + dx * on, z + dz * on])) }
+export function along(pts: Pt[], step: number, f: (x: number, z: number, dx: number, dz: number) => void) {
+  let carry = step / 2
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], l = Math.hypot(bx - ax, bz - az); if (!l) continue
+    const dx = (bx - ax) / l, dz = (bz - az) / l; let t = carry
+    for (; t < l; t += step) f(ax + dx * t, az + dz * t, dx, dz)
+    carry = t - l
+  }
+}
+
+function instanced(root: THREE.Group, ranged: Ranged[] | null, g: THREE.BufferGeometry, spots: { x: number; z: number; s: number; r: number; c?: THREE.Color }[], size: number, range = 0) {
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0)
+  for (const list of chunked(spots, size, (s) => [s.x, s.z])) {
+    const o = new THREE.InstancedMesh(g, paint, list.length)
+    list.forEach((s, i) => { o.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, 0, s.z), q.setFromAxisAngle(up, s.r), new THREE.Vector3(s.s, s.s, s.s))); if (s.c) o.setColorAt(i, s.c) })
+    o.computeBoundingSphere(); root.add(o)
+    if (ranged) ranged.push({ object: o, x: list[0].x, z: list[0].z, range })
+  }
+}
+
+/** Red-roofed homes that fill the streets outside the central district. */
+function addHomes(root: THREE.Group, city: City, solids: SolidGrid, central: (x: number, z: number, pad?: number) => boolean) {
+  const roof = new THREE.ConeGeometry(9.2, 4, 4); roof.rotateY(Math.PI / 4); roof.translate(0, 8, 0)
+  const walls = new THREE.BoxGeometry(11, 6, 11); walls.translate(0, 3, 0)
+  const home = painted([[walls, '#ffffff'], [roof, '#b5603f']]), taken = new Set<string>(), spots: any[] = [], r = rng(11)
+  const greens = new SolidGrid(city.parks.map((pts) => { const x = pts[0][0], z = pts[0][1]; return { id: '', pts, x, z, r: Math.max(...pts.map((p) => Math.hypot(p[0] - x, p[1] - z))) } }))
+  const kept = (x: number, z: number) => central(x, z, 30) || city.landmarks.some((l) => Math.hypot(x - l.x, z - l.z) < l.r + 20)
+  const onRoad = new Set<string>(); for (const q of city.roads) along(q.pts, 6, (x, z) => onRoad.add(`${Math.round(x / 9)},${Math.round(z / 9)}`))
+  for (const q of city.roads) along(q.pts, 24, (x, z, dx, dz) => {
+    for (const side of [-1, 1]) {
+      const o = q.w / 2 + 13, hx = x - dz * o * side, hz = z + dx * o * side, k = `${Math.round(hx / 19)},${Math.round(hz / 19)}`
+      if (taken.has(k) || kept(hx, hz) || spots.length > 6500 || r() < 0.2 || onRoad.has(`${Math.round(hx / 9)},${Math.round(hz / 9)}`) || inland(hx, hz, city.coast) < 90 || solids.nearest(hx, hz, 11) || solids.inside(hx, hz)) continue
+      taken.add(k); spots.push({ x: hx, z: hz, s: 0.8 + r() * 0.5, r: -Math.atan2(dz, dx), c: WALLS[Math.floor(r() * WALLS.length)] })
+    }
+  })
+  // Fill the blocks behind the street fronts too, so the outer city reads as dense neighbourhoods.
+  for (let gx = -2850; gx <= 2850; gx += 27) for (let gz = -2850; gz <= 2850; gz += 27) {
+    if (spots.length >= 11000) break
+    const hx = gx + (r() - 0.5) * 8, hz = gz + (r() - 0.5) * 8, k = `${Math.round(hx / 19)},${Math.round(hz / 19)}`
+    if (Math.hypot(hx, hz) > 2850 || taken.has(k) || kept(hx, hz) || r() < 0.3) continue
+    let blocked = false; for (let i = -1; i <= 1 && !blocked; i++) for (let j = -1; j <= 1; j++) if (onRoad.has(`${Math.round(hx / 9) + i},${Math.round(hz / 9) + j}`)) { blocked = true; break }
+    if (blocked || solids.nearest(hx, hz, 10) || solids.inside(hx, hz) || greens.inside(hx, hz) || inland(hx, hz, city.coast) < 90) continue
+    taken.add(k); spots.push({ x: hx, z: hz, s: 0.75 + r() * 0.45, r: r() * 6.3, c: WALLS[Math.floor(r() * WALLS.length)] })
+  }
+  instanced(root, null, home, spots, 1200)
+}
+
+function addStreetLife(root: THREE.Group, ranged: Ranged[], city: City, solids: SolidGrid, central: (x: number, z: number, pad?: number) => boolean) {
+  const at = (g: THREE.BufferGeometry, x: number, y: number, z: number) => { g.translate(x, y, z); return g }
+  const tree = (a: string, b: string) => painted([[at(new THREE.CylinderGeometry(0.16, 0.26, 3.2, 5), 0, 1.6, 0), '#6b4f38'], [at(new THREE.IcosahedronGeometry(2.1, 1), 0, 4.5, 0), a], [at(new THREE.IcosahedronGeometry(1.5, 1), 1.2, 3.9, 0.5), b], [at(new THREE.IcosahedronGeometry(1.4, 1), -1, 4.1, -0.7), b]])
+  const lamp = painted([[at(new THREE.CylinderGeometry(0.07, 0.1, 6.5, 5), 0, 3.25, 0), '#33383d'], [at(new THREE.BoxGeometry(1.7, 0.1, 0.16), 0.8, 6.5, 0), '#33383d'], [at(new THREE.BoxGeometry(0.6, 0.12, 0.3), 1.5, 6.42, 0), '#fff1c4']])
+  const bench = painted([[at(new THREE.BoxGeometry(1.8, 0.1, 0.5), 0, 0.5, 0), '#8a5f3c'], [at(new THREE.BoxGeometry(1.8, 0.5, 0.08), 0, 0.85, -0.24), '#8a5f3c'], [at(new THREE.BoxGeometry(0.1, 0.5, 0.45), -0.75, 0.25, 0), '#33383d'], [at(new THREE.BoxGeometry(0.1, 0.5, 0.45), 0.75, 0.25, 0), '#33383d']])
+  const green: any[] = [], purple: any[] = [], lamps: any[] = [], benches: any[] = [], r = rng(5)
+  const roads = new SolidGrid(city.roads.flatMap((q) => q.pts.slice(1).map((b, i) => { const a = q.pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (-(b[1] - a[1]) / l) * (q.w / 2 + 0.4), nz = ((b[0] - a[0]) / l) * (q.w / 2 + 0.4); return { id: '', x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, r: l / 2 + q.w, pts: [[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]] as Pt[] } })))
+  const free = (x: number, z: number, pad: number) => !roads.inside(x, z) && !solids.inside(x, z) && !solids.nearest(x, z, pad) && city.landmarks.every((l) => Math.hypot(x - l.x, z - l.z) > l.r)
+  for (const q of city.roads) {
+    let n = 0
+    along(q.pts, 11, (x, z, dx, dz) => {
+      if (!central(x, z, 120)) return
+      const side = n % 2 ? 1 : -1, o = q.w / 2 + 1.9, px = x - dz * o * side, pz = z + dx * o * side; n++
+      if (!free(px, pz, 1.6)) return
+      if (n % 5 === 0) lamps.push({ x: px, z: pz, s: 1, r: Math.atan2(-dz * side, -dx * side) + Math.PI / 2 * side })
+      else if (n % 11 === 0) benches.push({ x: px, z: pz, s: 1, r: Math.atan2(dz * side, dx * side) })
+      else if (r() < 0.62) (r() < 0.3 ? purple : green).push({ x: px, z: pz, s: 0.8 + r() * 0.7, r: r() * 6 })
+    })
+  }
+  for (const p of city.parks) {
+    const xs = p.map((a) => a[0]), zs = p.map((a) => a[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), n = Math.min(260, ((x1 - x0) * (z1 - z0)) / 260)
+    for (let i = 0; i < n; i++) { const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0); if (central(x, z, 300) && inPolygon(x, z, p) && free(x, z, 2)) (r() < 0.2 ? purple : green).push({ x, z, s: 1 + r() * 1.1, r: r() * 6 }) }
+  }
+  instanced(root, ranged, tree('#4f7d3a', '#64924a'), green, 260, 620); instanced(root, ranged, tree('#8a6fc0', '#a58ad6'), purple, 260, 620)
+  instanced(root, ranged, lamp, lamps, 260, 330); instanced(root, ranged, bench, benches, 260, 220)
+}
+
+function hills(city: City) {
+  const x0 = -1700, x1 = 5400, z0 = -5300, z1 = 1300, s = 75, nx = Math.ceil((x1 - x0) / s), nz = Math.ceil((z1 - z0) / s), h: number[][] = []
+  for (let i = 0; i <= nx; i++) { h[i] = []; for (let j = 0; j <= nz; j++) { const v = groundHeight(x0 + i * s, z0 + j * s, city.coast); h[i][j] = v > 0.5 ? v : -6 } }
+  const m = new Mesher(), low = C('#6f8a4c'), mid = C('#4d6f3a'), top = C('#8b8a62'), V = (i: number, j: number) => new THREE.Vector3(x0 + i * s, h[i][j], z0 + j * s)
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    if (Math.max(h[i][j], h[i + 1][j], h[i][j + 1], h[i + 1][j + 1]) < 0) continue
+    for (const [a, b, c] of [[V(i, j), V(i, j + 1), V(i + 1, j)], [V(i + 1, j), V(i, j + 1), V(i + 1, j + 1)]]) {
+      const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize(), y = (a.y + b.y + c.y) / 3, k = seedOf(`${i}.${j}`) * 0.12
+      m.tri(a.toArray(), b.toArray(), c.toArray(), n.toArray(), (y < 160 ? low.clone().lerp(mid, y / 160) : mid.clone().lerp(top, Math.min(1, (y - 160) / 280))).multiplyScalar(0.94 + k))
+    }
+  }
+  return m.build()
+}
+
+/** Farms, harbour yard, airport ground, racing track and the three reserved plots, from the masterplan. */
+function addZones(m: Mesher, city: City) {
+  const crops = ['#7f9a3f', '#a3a34d', '#5f8437', '#b89a55', '#8a6b3f', '#6f9348'].map(C), r = rng(3)
+  for (let x = -5800; x < 2500; x += 210) for (let z = -5200; z < 3000; z += 160) if (zoneAt(x, z) === 'farmland' && inland(x, z, city.coast) > 230) { const w = 98, d = 73, c = crops[Math.floor(r() * 6)]; m.polygon([[x - w, z - d], [x + w, z - d], [x + w, z + d], [x - w, z + d]], 0.03, c) }
+  const polar = (d: number, q: number): Pt => [Math.cos((d * Math.PI) / 180) * q, -Math.sin((d * Math.PI) / 180) * q]
+  const shore = (d: number) => { let q = CITY_EDGE; while (inland(...polar(d, q + 20), city.coast) > 130) q += 20; return q }
+  for (const [a, b] of [[237, 253], [255, 271], [273, 289]]) { // reserved plots, outlined in gold
+    const edge: Pt[] = []; for (let d = a; d <= b; d += 2) edge.push(polar(d, CITY_EDGE)); for (let d = b; d >= a; d -= 2) edge.push(polar(d, Math.max(CITY_EDGE + 80, shore(d) * 0.86))); m.polygon(edge, 0.03, C('#94a05a')); m.ribbon(edge, 9, 0.04, C('#e3b93c'), true)
+  }
+  const yard: Pt[] = []; for (let d = 196; d <= 228; d += 2) yard.push(polar(d, CITY_EDGE + 40)); for (let d = 228; d >= 196; d -= 2) yard.push(polar(d, shore(d))); m.polygon(yard, 0.03, C('#8f8d88'))
+  const apron: Pt[] = []; for (let d = 297; d <= 327; d += 2) apron.push(polar(d, CITY_EDGE + 40)); for (let d = 327; d >= 297; d -= 2) apron.push(polar(d, shore(d))); m.polygon(apron, 0.03, C('#9a9c92'))
+}
+const CITY_EDGE = 3010
+
+function addFarAway(root: THREE.Group, city: City) {
+  const m = new Mesher(), r = rng(9), polar = (d: number, q: number): Pt => [Math.cos((d * Math.PI) / 180) * q, -Math.sin((d * Math.PI) / 180) * q]
+  const box = ['#b5432f', '#1f6f8b', '#d89b2b', '#3b7a57', '#8a8f94'].map(C), white = C('#eceae4'), dark = C('#3b3e44')
+  for (let i = 0; i < 420; i++) { const [x, z] = polar(197 + r() * 30, 3080 + r() * 1100); if (inland(x, z, city.coast) > 150) m.box(x, 0, z, 26, 5 + Math.floor(r() * 3) * 5, 9, box[Math.floor(r() * 5)], 0.6) }
+  for (let d = 198; d < 228; d += 5) { let q = 3100; while (inland(...polar(d, q), city.coast) > 60) q += 20; const [x, z] = polar(d, q); m.box(x, 0, z, 6, 60, 6, box[0], 0.6); m.box(x, 56, z, 90, 5, 6, box[0], (d * Math.PI) / 180 * -1) }
+  // Airport: runway, terminal, tower and parked aircraft
+  const [ax, az] = polar(312, 3560), rot = 0.72
+  const put = (u: number, v: number): Pt => [ax + u * Math.cos(rot) - v * Math.sin(rot) * -1, az - u * Math.sin(rot) + v * Math.cos(rot)]
+  const strip = (u0: number, v: number, u1: number, w: number, y: number, c: THREE.Color) => { const a = put(u0, v), b = put(u1, v); m.ribbon([a, b], w, y, c) }
+  strip(-850, 150, 850, 60, 0.6, dark); for (let u = -780; u < 780; u += 70) strip(u, 150, u + 34, 2.4, 0.8, white)
+  { const [x, z] = put(0, -190); m.box(x, 0, z, 460, 20, 60, white, -rot, 0.7); m.box(x, 20, z, 480, 3, 72, C('#2f6fb0'), -rot) }
+  { const [x, z] = put(300, -120); m.loft(x, z, [{ y: 0, r: 5 }, { y: 52, r: 4 }, { y: 54, r: 10 }, { y: 62, r: 11 }], 10, white, dark) }
+  for (let u = -200; u <= 200; u += 80) { const [x, z] = put(u, -110); m.box(x, 3, z, 5, 5, 44, white, -rot); m.box(x, 4, z, 42, 1, 7, white, -rot) }
+  // Racing track in the east
+  const [tx, tz] = polar(-22, 3820), lap: Pt[] = Array.from({ length: 60 }, (_, i) => { const a = (i / 60) * Math.PI * 2, q = 1 + 0.22 * Math.sin(3 * a) + 0.1 * Math.cos(5 * a); return [tx + Math.cos(a) * 330 * q, tz + Math.sin(a) * 430 * q] })
+  m.ribbon(lap, 26, 0.7, C('#c4473a'), true); m.ribbon(lap, 19, 0.9, dark, true); m.box(tx - 470, 0, tz, 30, 22, 260, white)
+  // Stadium, east of the centre as on the masterplan
+  m.loft(2020, 100, [{ y: 0, r: 125 }, { y: 34, r: 150 }], 36, white, C('#4d8a43'), 0.7); m.loft(2020, 100, [{ y: 34, r: 150 }, { y: 40, r: 108 }], 36, C('#c4473a'), C('#4d8a43'))
+  const o = mesh(m.build(), facade); root.add(o)
+}

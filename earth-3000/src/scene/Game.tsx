@@ -1,0 +1,230 @@
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import * as THREE from 'three'
+import { clampPitch, followCamera } from '../city/camera'
+import { SolidGrid } from '../city/collision'
+import { loadCity } from '../city/data'
+import { INTRO_LENGTH, introAt } from '../city/intro'
+import { planRide, buildNetwork, poseAt, rideProgress, rideTime } from '../city/routes'
+import { spawn, stepPlayer } from '../city/player'
+import type { City, Pt } from '../city/types'
+import { get, live, set, toast, use } from '../lib/store'
+import { buildCharacter, citizenGeometry, toLook } from './character'
+import { along, buildCity, type CityMeshes } from './cityMeshes'
+import { Mesher, rng, textTexture } from './geometry'
+import { cubFleet, deonCub } from './cub'
+import { buildLandmarks } from './landmarks'
+import { paint, sea, sky } from './materials'
+import { buildSpace } from './space'
+
+interface World { city: City; solids: SolidGrid; meshes: CityMeshes; landmarks: THREE.Group; space: ReturnType<typeof buildSpace>; traffic: ReturnType<typeof buildTraffic> }
+const ease = (k: number) => k * k * (3 - 2 * k)
+/** Add ?quality=low to the address on a slow computer. */
+const LOW = typeof window !== 'undefined' && new URLSearchParams(location.search).get('quality') === 'low'
+const FOG = new THREE.Color().setRGB(0.7, 0.67, 0.64), SPACE = new THREE.Color('#02040a')
+
+function buildTraffic(city: City) {
+  const r = rng(21), routes = city.roads.filter((q) => q.w >= 9 && q.pts.some((p) => Math.hypot(p[0] - city.centre[0], p[1] - city.centre[1]) < city.radius)).map((q) => {
+    const pts: { x: number; z: number; a: number }[] = []; along(q.pts, 2, (x, z, dx, dz) => pts.push({ x: x - dz * q.w * 0.22, z: z + dx * q.w * 0.22, a: Math.atan2(dx, dz) })); return { pts, hub: q.kind === 'hub' }
+  }).filter((p) => p.pts.length > 30)
+  const n = routes.length ? 70 : 0, cars = Array.from({ length: n }, () => ({ route: Math.floor(r() * routes.length), at: r() * 400, v: 3 + r() * 3, hub: false }))
+  const cubs = cubFleet(n), hub = routes.findIndex((q) => q.hub); if (hub >= 0) for (let i = 0; i < 6; i++) Object.assign(cars[i], { route: hub, at: (i * routes[hub].pts.length) / 6, v: 4, hub: true })
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1.1, 1.1, 1.1), none = new THREE.Vector3(0, 0, 0), p = new THREE.Vector3()
+  // Townspeople strolling along the pavements
+  const walks = city.roads.filter((q) => q.w >= 7 && q.pts.some((p) => Math.hypot(p[0] - city.centre[0], p[1] - city.centre[1]) < city.radius)).flatMap((q) => [1, -1].map((s) => {
+    const pts: { x: number; z: number; a: number }[] = []; along(s > 0 ? q.pts : [...q.pts].reverse(), 0.5, (x, z, dx, dz) => pts.push({ x: x - dz * (q.w / 2 + 1.1), z: z + dx * (q.w / 2 + 1.1), a: Math.atan2(dx, dz) })); return pts
+  })).filter((p) => p.length > 60)
+  const folk = Array.from({ length: walks.length ? 260 : 0 }, () => { const w = Math.floor(r() * walks.length); return { w, at: r() * walks[w].length, v: 2 + r() * 1.4, s: 0.95 + r() * 0.1 } })
+  const people = (['female', 'male'] as const).map((b) => { const o = new THREE.InstancedMesh(citizenGeometry(b), paint, folk.length / 2); o.frustumCulled = false; return o })
+  const cloth = ['#ffffff', '#ffffff', '#ffffff', '#f0b23c', '#4b8dff', '#58c9b9', '#e8705a']; folk.forEach((_, i) => people[i % 2].setColorAt(i >> 1, new THREE.Color(cloth[Math.floor(r() * cloth.length)])))
+  const root = new THREE.Group(); root.add(cubs.root, ...people)
+  return { root, tick(dt: number) {
+    folk.forEach((f, i) => { const R = walks[f.w]; f.at = (f.at + f.v * dt) % R.length; const s = R[Math.floor(f.at)], n = R[Math.min(R.length - 1, Math.floor(f.at) + 1)], k = f.at % 1; people[i % 2].setMatrixAt(i >> 1, m.compose(p.set(s.x + (n.x - s.x) * k, 0.05 + Math.abs(Math.sin(f.at * 1.6)) * 0.04, s.z + (n.z - s.z) * k), q.setFromAxisAngle(up, s.a), new THREE.Vector3(f.s, f.s, f.s))) })
+    people.forEach((o) => { o.instanceMatrix.needsUpdate = true })
+    cars.forEach((c, i) => { let R = routes[c.route].pts; c.at += c.v * dt; if (c.at >= R.length) { c.at = 0; if (!c.hub) c.route = Math.floor(r() * routes.length); R = routes[c.route].pts } const s = R[Math.floor(c.at) % R.length], clash = live.ride && Math.hypot(s.x - live.player.x, s.z - live.player.z) < 8; cubs.set(i, m.compose(p.set(s.x, 0.05, s.z), q.setFromAxisAngle(up, s.a), clash ? none : one)) })
+    cubs.done()
+  } }
+}
+
+function useWorld() {
+  const [world, setWorld] = useState<World | null>(null), { gl, scene, camera } = useThree()
+  useEffect(() => {
+    let off = false
+    ;(async () => {
+      try {
+        const space = buildSpace(); set({ progress: 0.08 })
+        const city = await loadCity(); if (off) return
+        set({ progress: 0.2, city })
+        const marks = buildLandmarks(city.landmarks), solids = new SolidGrid([...city.buildings, ...marks.solids])
+        const meshes = await buildCity(city, solids, (k) => !off && set({ progress: 0.2 + k * 0.7 })); if (off) return
+        const w = { city, solids, meshes, landmarks: marks.root, space, traffic: buildTraffic(city) }
+        setWorld(w)
+      } catch (e) { if (!off) set({ phase: 'error', error: e instanceof Error ? e.message : 'The city could not load' }) }
+    })()
+    return () => { off = true }
+  }, [])
+  useEffect(() => {
+    if (!world) return
+    const id = setTimeout(() => { gl.compile(scene, camera); set({ progress: 1, phase: 'ready' }) }, 60)
+    return () => clearTimeout(id)
+  }, [world, gl, scene, camera])
+  return world
+}
+
+const approach = (() => {
+  const P = (a: number[][]) => new THREE.CatmullRomCurve3(a.map((v) => new THREE.Vector3(...(v as [number, number, number]))))
+  return { eye: P([[3600, 2700, 6600], [1900, 1500, 4300], [500, 760, 2500], [-420, 330, 1350], [-630, 120, 860]]), look: P([[-200, 0, -300], [-300, 60, 0], [-500, 160, 300], [-640, 210, 580], [-645, 150, 586]]) }
+})()
+
+function Director({ world }: { world: World }) {
+  const { camera, gl, scene } = useThree(), cam = camera as THREE.PerspectiveCamera
+  const cityRoot = useRef<THREE.Group>(null), skyRef = useRef<THREE.Mesh>(null), sun = useRef<THREE.DirectionalLight>(null)
+  const look = use((s) => s.me?.appearance), avatar = useMemo(() => buildCharacter(toLook(look)), [look])
+  useEffect(() => () => avatar.dispose(), [avatar])
+  const v = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), clock: 0, slow: 0, frames: 0, sum: 0, ratio: LOW ? 0.6 : Math.min(window.devicePixelRatio, 1.25), detail: LOW ? 0.45 : 1, land: 0, bg: new THREE.Color() }), [])
+  // Rides: plan the way along the streets, then let the frame loop drive it.
+  const cub = useMemo(() => { const o = deonCub(); o.visible = false; return o }, [])
+  useEffect(() => {
+    const net = buildNetwork(world.city.roads, world.solids), calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+    live.startRide = (from, to) => { const route = calm ? null : planRide(net, world.solids, from, to); live.keys.clear(); live.yaw = 0; live.pitch = 0.3; live.ride = { route, t: 0, time: route ? rideTime(route.length) : 1.6, to, yaw: route ? poseAt(route, 2).heading : 0 }; set({ panel: null, near: null, riding: to.name }) }
+    return () => { live.startRide = () => {}; live.ride = null }
+  }, [world])
+  const fog = useMemo(() => new THREE.Fog(FOG, 2600, 16000), [])
+  useEffect(() => { gl.setPixelRatio(v.ratio) }, [gl, v])
+
+  useFrame((_, raw) => {
+    const dt = Math.min(raw, 0.05), s = get(); v.clock += dt
+    if (s.phase === 'intro') { live.introTime += Math.min(raw, 0.1); if (live.introTime >= INTRO_LENGTH) { v.land = 1; set({ phase: 'city' }) } }
+    const { stage, k } = s.phase === 'city' ? { stage: 'done' as const, k: 1 } : introAt(live.introTime)
+    const inSpace = stage === 'orbit' || stage === 'dive' || (stage === 'clouds' && k < 0.5)
+    world.space.root.visible = inSpace; cityRoot.current!.visible = !inSpace; skyRef.current!.visible = !inSpace
+    scene.fog = inSpace ? null : fog; scene.background = inSpace ? SPACE : FOG
+    if (sun.current) sun.current.position.set(...((inSpace ? [-0.75, 0.35, 0.8] : [-0.55, 0.62, 0.5]) as [number, number, number]))
+
+    if (inSpace) {
+      const near = stage === 'orbit'; setLens(cam, 0.5, 7000, 45); world.space.tick(v.clock)
+      if (near) { const t = s.phase === 'ready' || s.phase === 'loading' ? 0 : ease(k); cam.position.set(58 - t * 26, 26 - t * 8, 262 - t * 14); cam.lookAt(v.b.set(4 + t * 6, 8 + t * 2, 0)) }
+      else { const t = stage === 'dive' ? k * k : 1; cam.position.lerpVectors(v.a.set(32, 18, 248), v.b.set(0, -6.5, 104), t); cam.lookAt(v.b.set(10 * (1 - t), 10 * (1 - t) - 6.9 * t, 0)) }
+      return
+    }
+
+    sea.uniforms.t.value = v.clock; world.traffic.tick(dt)
+    const p = live.player
+    const ride = live.ride; cub.visible = !!ride?.route
+    if (stage === 'done' && ride) {
+      ride.t += Math.min(raw, 0.25)
+      if (ride.t >= ride.time) { live.ride = null; cub.visible = false; live.player = spawn(ride.to.x, ride.to.z, Math.PI); live.yaw = 0; live.pitch = 0.16; set({ riding: null }); toast(`Welcome to ${ride.to.name}`) }
+      else if (ride.route) {
+        const at = poseAt(ride.route, rideProgress(ride.t / ride.time) * ride.route.length); live.player = spawn(at.x, at.z, at.heading); cub.position.set(at.x, 0.05, at.z); cub.rotation.y = at.heading
+        ride.yaw += Math.atan2(Math.sin(at.heading - ride.yaw), Math.cos(at.heading - ride.yaw)) * Math.min(1, dt * 3.5)
+        const c = followCamera(at.x, 0, at.z, ride.yaw + Math.PI + live.yaw, live.pitch, Math.max(6, Math.min(14, live.zoom + 2)), world.solids)
+        setLens(cam, 0.25, 16000, 60); cam.position.set(...c); cam.lookAt(at.x, 1.3, at.z); v.land = 0
+      }
+      avatar.root.visible = false
+    } else if (stage === 'done') {
+      const free = !s.panel && !s.riding, key = (...c: string[]) => free && c.some((q) => live.keys.has(q))
+      const input = { forward: +key('KeyW', 'ArrowUp') - +key('KeyS', 'ArrowDown'), right: +key('KeyD', 'ArrowRight') - +key('KeyA', 'ArrowLeft'), run: key('ShiftLeft', 'ShiftRight'), jump: key('Space') }
+      // Slow frames are split into short steps, so walking speed is the same on every computer.
+      let next = p; for (let left = Math.min(raw, 0.5); left > 1e-4; left -= 0.05) next = stepPlayer(next, input, live.yaw, Math.min(left, 0.05), world.solids, world.city.areas)
+      live.player = next
+      const c = followCamera(next.x, next.y, next.z, live.yaw, live.pitch, live.zoom, world.solids)
+      setLens(cam, 0.25, 16000, 60)
+      v.a.set(...c); if (v.land > 0) { v.land = Math.max(0, v.land - dt / 1.6); const e = ease(1 - v.land); v.a.lerpVectors(v.b.copy(approach.eye.getPoint(1)), v.a, e) }
+      cam.position.copy(v.a); v.b.set(next.x, next.y + 1.65, next.z); const gap = Math.hypot(c[0] - next.x, c[2] - next.z); if (gap < 1.4) { const f = 1 - gap / 1.4; v.b.x -= Math.sin(live.yaw) * 8 * f; v.b.z -= Math.cos(live.yaw) * 8 * f } // back to a wall: look ahead
+      if (v.land > 0) v.b.lerp(v.a.set(-645, 150, 586), 1 - ease(1 - v.land)); cam.lookAt(v.b)
+      avatar.root.visible = Math.hypot(cam.position.x - next.x, cam.position.z - next.z) > 1.4
+    } else {
+      const t = stage === 'clouds' ? 0 : ease(k); setLens(cam, 2, 20000, 50)
+      cam.position.copy(approach.eye.getPoint(t)); cam.lookAt(approach.look.getPoint(t, v.b))
+    }
+    if (live.view && stage === 'done') { const [e, t] = live.view; cam.position.set(e[0], e[1], e[2]); cam.lookAt(t[0], t[1], t[2]) }
+    const q = live.player; avatar.root.position.set(q.x, q.y, q.z); avatar.root.rotation.y = q.heading; avatar.animate(Math.hypot(q.vx, q.vz), q.y > 0.05, dt)
+    skyRef.current!.position.copy(cam.position)
+
+    // A few times a second: show nearby detail only, find the nearest building, and adapt to slow computers.
+    v.slow += raw; v.frames++; v.sum += raw
+    if (v.slow > 0.25) {
+      v.slow = 0; for (const o of world.meshes.ranged) o.object.visible = Math.hypot(o.x - cam.position.x, o.z - cam.position.z) < o.range * v.detail + 180 && cam.position.y < 420
+      if (stage === 'done' && !live.ride) { const n = world.solids.nearest(q.x, q.z, 6)?.solid.id ?? null; if (n !== s.near) set({ near: n }) }
+    }
+    if (v.sum > 2) {
+      live.fps = v.frames / v.sum; live.calls = gl.info.render.calls; live.triangles = gl.info.render.triangles; v.frames = 0; v.sum = 0
+      if (live.fps < 26 && v.ratio > 0.6) { v.ratio = Math.max(0.6, v.ratio - 0.2); v.detail = Math.max(0.45, v.detail - 0.2); gl.setPixelRatio(v.ratio) }
+      else if (!LOW && live.fps > 55 && v.ratio < Math.min(window.devicePixelRatio, 1.25)) { v.ratio = Math.min(window.devicePixelRatio, 1.25, v.ratio + 0.1); v.detail = Math.min(1, v.detail + 0.1); gl.setPixelRatio(v.ratio) }
+    }
+  })
+
+  return (
+    <>
+      <hemisphereLight args={['#cfe0f2', '#8a7a62', 1.55]} />
+      <directionalLight ref={sun} color="#ffe2bd" intensity={2.7} />
+      <primitive object={world.space.root} />
+      <group ref={cityRoot} visible={false}>
+        <mesh rotation-x={-Math.PI / 2} position-y={-2.2} renderOrder={-30} material={sea}><circleGeometry args={[17000, 48]} /></mesh>
+        <primitive object={world.meshes.root} /><primitive object={world.landmarks} /><primitive object={world.traffic.root} /><primitive object={avatar.root} /><primitive object={cub} />
+        <Signs world={world} /><Marker world={world} />
+      </group>
+      <mesh ref={skyRef} visible={false} renderOrder={-40} material={sky} frustumCulled={false}><sphereGeometry args={[15000, 24, 16]} /></mesh>
+    </>
+  )
+}
+function setLens(c: THREE.PerspectiveCamera, near: number, far: number, fov: number) { if (c.near !== near || c.far !== far || c.fov !== fov) { c.near = near; c.far = far; c.fov = fov; c.updateProjectionMatrix() } }
+
+/** Name boards on every named building, taken from the database. */
+function Signs({ world }: { world: World }) {
+  const deeds = use((s) => s.deeds)
+  const group = useMemo(() => {
+    const g = new THREE.Group()
+    for (const b of world.city.buildings) {
+      const name = b.central && deeds[b.id]?.display_name; if (!name) continue
+      let best = 0, A: Pt = b.pts[0], B: Pt = b.pts[1]
+      b.pts.forEach((p, i) => { const q = b.pts[(i + 1) % b.pts.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l > best) { best = l; A = p; B = q } })
+      let nx = (B[1] - A[1]) / best, nz = -(B[0] - A[0]) / best; const x = (A[0] + B[0]) / 2, z = (A[1] + B[1]) / 2; if (nx * (x - b.x) + nz * (z - b.z) < 0) { nx = -nx; nz = -nz }
+      const w = Math.min(best * 0.85, 16), o = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 6), new THREE.MeshBasicMaterial({ map: textTexture(name, { w: 768, h: 128, bg: '#102a43' }) }))
+      o.position.set(x + nx * 0.35, Math.min(b.h - w / 12, 5.2), z + nz * 0.35); o.rotation.y = Math.atan2(nx, nz); g.add(o)
+    }
+    return g
+  }, [deeds, world])
+  useEffect(() => () => group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); const m = o.material as THREE.MeshBasicMaterial; m.map?.dispose(); m.dispose() } }), [group])
+  return <primitive object={group} />
+}
+
+/** A glowing outline around the building you are next to. Green = for sale, gold = yours, blue = taken. */
+function Marker({ world }: { world: World }) {
+  const near = use((s) => s.near), deed = use((s) => (s.near ? s.deeds[s.near] : undefined)), mine = use((s) => !!s.near && !!s.me?.buildings.includes(s.near))
+  const g = useMemo(() => { const b = world.city.buildings.find((q) => q.id === near); if (!b) return null; const m = new Mesher(); m.ribbon(b.pts, 0.7, 0.14, new THREE.Color('#ffffff'), true); return m.build() }, [near, world])
+  useEffect(() => () => g?.dispose(), [g])
+  return g && <mesh geometry={g}><meshBasicMaterial color={mine ? '#ffc93c' : deed?.status === 'available' ? '#3ddc84' : '#5aa9ff'} /></mesh>
+}
+
+function Scene() { const w = useWorld(); return w && <Director world={w} /> }
+
+export default function Game() {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const typing = (e: KeyboardEvent) => (e.target as HTMLElement).closest?.('input,textarea,select,button,a')
+    const down = (e: KeyboardEvent) => {
+      const s = get()
+      if (s.phase === 'intro' && (e.code === 'Escape' || e.code === 'Enter')) { live.introTime = INTRO_LENGTH; return }
+      if (e.code === 'Escape' && live.ride) { live.ride.t = live.ride.time; return }
+      if (e.code === 'Escape' && s.panel) { set({ panel: null }); return }
+      if (s.phase !== 'city' || s.panel || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
+      if (e.code === 'KeyE' && s.near) set({ panel: s.near === 'deon-industries' ? 'travel' : 'building', selected: s.near })
+      else if (e.code === 'KeyM') set({ panel: 'map' })
+      else live.keys.add(e.code)
+    }
+    const up = (e: KeyboardEvent) => live.keys.delete(e.code), clear = () => live.keys.clear()
+    addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('blur', clear)
+    return () => { removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', clear) }
+  }, [])
+  useEffect(() => {
+    const el = box.current!; let id = -1, x = 0, y = 0
+    const d = (e: PointerEvent) => { id = e.pointerId; x = e.clientX; y = e.clientY; el.setPointerCapture(id); (document.activeElement as HTMLElement)?.blur?.() }
+    const m = (e: PointerEvent) => { if (e.pointerId !== id) return; live.yaw -= (e.clientX - x) * 0.005; live.pitch = clampPitch(live.pitch + (e.clientY - y) * 0.004); x = e.clientX; y = e.clientY }
+    const u = () => { id = -1 }, w = (e: WheelEvent) => { e.preventDefault(); live.zoom = Math.max(2.2, Math.min(40, live.zoom * Math.exp(e.deltaY * 0.001))) }
+    el.addEventListener('pointerdown', d); el.addEventListener('pointermove', m); el.addEventListener('pointerup', u); el.addEventListener('pointercancel', u); el.addEventListener('wheel', w, { passive: false })
+    return () => { el.removeEventListener('pointerdown', d); el.removeEventListener('pointermove', m); el.removeEventListener('pointerup', u); el.removeEventListener('pointercancel', u); el.removeEventListener('wheel', w) }
+  }, [])
+  return <div ref={box} className="stage"><Canvas dpr={1} gl={{ antialias: !LOW, powerPreference: 'high-performance' }} camera={{ position: [58, 26, 262], fov: 45, near: 0.5, far: 7000 }}><Scene /></Canvas></div>
+}

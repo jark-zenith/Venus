@@ -1,0 +1,24 @@
+import { useSyncExternalStore } from 'react'
+import type { Route } from '../city/routes'
+import type { City, Deed } from '../city/types'
+import { spawn } from '../city/player'
+
+export interface Stop { name: string; x: number; z: number }
+export type Panel = null | 'building' | 'directory' | 'wallet' | 'travel' | 'account' | 'map' | 'owner' | 'help'
+export interface Me { userId: string; displayName: string; appearance: any; isAdmin: boolean; balance: number; buildings: string[]; enterprises: any[] }
+export interface State {
+  phase: 'loading' | 'ready' | 'intro' | 'city' | 'error'; progress: number; error: string; city: City | null
+  deeds: Record<string, Deed>; near: string | null; selected: string | null; panel: Panel; me: Me | null; toast: string; riding: null | string; district: boolean
+}
+let state: State = { phase: 'loading', progress: 0, error: '', city: null, deeds: {}, near: null, selected: null, panel: null, me: null, toast: '', riding: null, district: false }
+const subs = new Set<() => void>()
+export const get = () => state
+export function set(p: Partial<State>) { state = { ...state, ...p }; subs.forEach((f) => f()) }
+export function use<T>(pick: (s: State) => T): T { return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f) }, () => pick(state), () => pick(state)) }
+let timer: ReturnType<typeof setTimeout>
+export function toast(t: string) { set({ toast: t }); clearTimeout(timer); timer = setTimeout(() => set({ toast: '' }), 4200) }
+
+/** Fast-changing values the 3D loop reads and writes every frame, kept out of React. */
+export const live = { /** The Deon Cub ride in progress. */ ride: null as null | { route: Route | null; t: number; time: number; to: Stop; yaw: number }, /** Set by the 3D scene: starts a ride between two stops. */ startRide: (_from: Stop, _to: Stop) => {}, player: spawn(-645.5, 655), yaw: 0, pitch: 0.16, zoom: 6.5, introTime: 0, keys: new Set<string>(), fps: 0, calls: 0, triangles: 0, /** Fixed camera for checking buildings: [eye, target]. */ view: null as null | [number[], number[]] }
+
+if (typeof window !== 'undefined' && new URLSearchParams(location.search).has('debug')) Object.assign(window, { earth: { live, get, set, spawn } })

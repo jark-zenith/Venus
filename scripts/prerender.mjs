@@ -124,13 +124,16 @@ console.log("Prerendered " + sourceFiles.length + " Venus routes with extensionl
 
 const appRoutes = JSON.parse(readFileSync(path.resolve("src/app/routes.json"), "utf8"));
 const supabaseOrigin = "https://xfaiafiftivdekhuqwnz.supabase.co";
-const appContentSecurityPolicy = [
+// Venus City keeps its accounts and records in its own Supabase project. Only its page may talk to it.
+const venusCityOrigin = "https://tfymvstmvnchbmiyanzp.supabase.co";
+const contentSecurityPolicyFor = (routePath) => [
   "default-src 'self'",
   "script-src 'self' https://cdn.jsdelivr.net",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https://lh3.googleusercontent.com " + supabaseOrigin,
   "font-src 'self'",
-  "connect-src 'self' " + supabaseOrigin + " wss://xfaiafiftivdekhuqwnz.supabase.co https://api.elevenlabs.io wss://api.elevenlabs.io",
+  "connect-src 'self' " + supabaseOrigin + " wss://xfaiafiftivdekhuqwnz.supabase.co https://api.elevenlabs.io wss://api.elevenlabs.io" +
+    (routePath === "/venus-city/world" ? " " + venusCityOrigin : ""),
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -157,7 +160,7 @@ for (const route of appRoutes) {
     '<meta name="theme-color" content="#3d7bff">',
     '<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>',
     '<link rel="preconnect" href="https://xfaiafiftivdekhuqwnz.supabase.co" crossorigin>',
-    '<meta http-equiv="Content-Security-Policy" content="' + escapeHtml(appContentSecurityPolicy) + '">',
+    '<meta http-equiv="Content-Security-Policy" content="' + escapeHtml(contentSecurityPolicyFor(route.path)) + '">',
     '<meta name="referrer" content="strict-origin-when-cross-origin">',
     "<title>" + escapeHtml(route.title) + "</title>",
     '<meta name="description" content="' + escapeHtml(route.description) + '">',

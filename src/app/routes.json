@@ -502,5 +502,12 @@
     "index": false,
     "title": "Venus City | Claude Impact Lab Build Night",
     "description": "Follow the Nairobi Claude Impact Lab Season Finale, New Year’s Eve build night and live countdown to 2027."
+  },
+  {
+    "path": "/venus-city/world",
+    "area": "store",
+    "index": false,
+    "title": "Venus City | Earth 3000",
+    "description": "Early access to Venus City for approved testers."
   }
 ]

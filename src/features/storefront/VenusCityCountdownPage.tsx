@@ -141,6 +141,12 @@ export default function VenusCityCountdownPage() {
           <p className="mt-6 text-center text-sm font-medium text-[#f0d8ce]" aria-live="polite">
             {countdown.complete ? "Happy New Year 2027 — the next chapter begins." : "The winner is named before midnight. Then we welcome 2027 together."}
           </p>
+          <p className="mt-4 text-center text-sm text-[#d6c9c2]">
+            Approved Venus City tester?{" "}
+            <a href="/venus-city/world" className="font-semibold text-white underline underline-offset-4 hover:text-[#efad98]">
+              Sign in
+            </a>
+          </p>
         </section>
 
         <section className="mt-14 grid gap-10 lg:grid-cols-[.85fr_1.15fr]">

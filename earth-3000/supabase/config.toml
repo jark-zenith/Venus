@@ -1,0 +1,5 @@
+project_id = "tfymvstmvnchbmiyanzp"
+[functions.topup-start]
+verify_jwt = true
+[functions.topup-webhook]
+verify_jwt = false # Paystack cannot sign in; the function checks its signature instead
