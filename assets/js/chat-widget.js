@@ -3,6 +3,7 @@
 
   var ROOT_ID = "venus-chat-root";
   var EDGE_FUNCTION = "ivy-public-assistant";
+  var IVY_AGENT_ID = "agent_5501mb68hmkff5gtfrj1zdwfrgxp";
   var MAX_RECORDING_MS = 15000;
   var MAX_AUDIO_BYTES = 5 * 1024 * 1024;
   var root = null;
@@ -397,7 +398,7 @@
     setStatus("Connecting to Ivy. Allow microphone access when your browser asks.");
     try {
       var session = await sdk.startSession({
-        agentId: "agent_0001mb3zpt58fs4adrbmpswmnpa9",
+        agentId: IVY_AGENT_ID,
         connectionType: "webrtc",
         onConnect: function () {
           isLiveCall = true;
