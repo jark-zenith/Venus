@@ -5,7 +5,7 @@ import { groundHeight, inland, inPolygon, zoneAt } from '../city/island'
 import type { Door } from '../city/interior'
 import type { Building, City, Pt } from '../city/types'
 import { Mesher, painted, rng, seedOf } from './geometry'
-import { facade, LAYERS, paint } from './materials'
+import { facade, lampGlow, LAYERS, paint } from './materials'
 import { addStreets } from './streets'
 import { skyscraper } from './towers'
 
@@ -172,6 +172,11 @@ function addStreetLife(root: THREE.Group, ranged: Ranged[], city: City, solids: 
     for (let i = 0; i < n; i++) { const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0); if (central(x, z, 300) && inPolygon(x, z, p) && free(x, z, 2)) (r() < 0.2 ? purple : green).push({ x, z, s: 1 + r() * 1.1, r: r() * 6 }) }
   }
   instanced(root, ranged, tree('#4f7d3a', '#64924a'), green, 260, 620); instanced(root, ranged, tree('#8a6fc0', '#a58ad6'), purple, 260, 620)
+  if (lamps.length) { // one soft pool per lamp, bright in the middle; only drawn when it is dark
+    const g = new THREE.CircleGeometry(6.5, 18).rotateX(-Math.PI / 2), n = g.attributes.position.count, col = new Float32Array(n * 3); col.fill(0); col[0] = col[1] = col[2] = 1; g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    const o = new THREE.InstancedMesh(g, lampGlow, lamps.length), M = new THREE.Matrix4(); lamps.forEach((s, i) => o.setMatrixAt(i, M.makeTranslation(s.x + Math.cos(s.r) * 1.5, 0.07, s.z - Math.sin(s.r) * 1.5))); o.renderOrder = -10; o.computeBoundingSphere(); root.add(o)
+    const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff0c8' }), lamps.length); lamps.forEach((s, i) => head.setMatrixAt(i, M.makeScale(1, 0.4, 1).setPosition(s.x + Math.cos(s.r) * 1.5, 6.35, s.z - Math.sin(s.r) * 1.5))); head.computeBoundingSphere(); root.add(head)
+  }
   instanced(root, ranged, lamp, lamps, 260, 330); instanced(root, ranged, bench, benches, 260, 220)
 }
 

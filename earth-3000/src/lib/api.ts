@@ -6,34 +6,76 @@ const ok = <T,>(r: { data: T; error: { message: string } | null }): NonNullable<
 
 export async function loadDeeds() {
   const all: Deed[] = []
-  for (let from = 0; ; from += 1000) { const rows = ok(await supabase.from('city_buildings').select('id,price_credits,status,enterprise_id,display_name').order('id').range(from, from + 999)) as Deed[]; all.push(...rows); if (rows.length < 1000) break }
-  set({ deeds: Object.fromEntries(all.map((d) => [d.id, d])) })
+  for (let from = 0; ; from += 1000) { const rows = ok(await supabase.from('city_buildings').select('id,price_credits,status,enterprise_id,display_name,locked').order('id').range(from, from + 999)) as Deed[]; all.push(...rows); if (rows.length < 1000) break }
+  const [roads, marks] = await Promise.all([supabase.from('road_closures').select('road_id'), supabase.from('landmark_locks').select('landmark_id')])
+  set({ deeds: Object.fromEntries(all.map((d) => [d.id, d])), closed: (roads.data ?? []).map((r: any) => r.road_id), shut: (marks.data ?? []).map((r: any) => r.landmark_id) })
 }
 export async function loadMe() {
   const { data } = await supabase.auth.getSession(), user = data.session?.user
   if (!user) { set({ me: null }); return }
-  const [city, card] = await Promise.all([supabase.rpc('my_city'), supabase.from('profiles').select('display_name,appearance').eq('id', user.id).single()])
+  const [city, card] = await Promise.all([supabase.rpc('my_city'), supabase.from('profiles').select('display_name,appearance,avatar_path').eq('id', user.id).single()])
   const c = ok(city) as any, p = ok(card) as any
-  set({ me: { userId: user.id, displayName: p.display_name, appearance: p.appearance, isAdmin: c.is_admin, balance: Number(c.balance), buildings: c.buildings, enterprises: c.enterprises } })
+  set({ me: { userId: user.id, displayName: p.display_name, appearance: p.appearance, isAdmin: c.is_admin, unlimited: !!c.unlimited, avatar: get().me?.userId === user.id ? get().me!.avatar : null, balance: Number(c.balance), buildings: c.buildings, enterprises: c.enterprises } })
+  loadAvatar(user.id, p.avatar_path).catch(() => {})
 }
 export const refresh = () => Promise.all([loadDeeds(), loadMe()])
+
+// Pictures are fetched with the User's own session and shown as data, so no picture address is ever public.
+let shown = ''
+async function loadAvatar(id: string, path: string | null) {
+  if (path === shown && get().me?.avatar) return
+  let url: string | null = null
+  if (path) { const r = await supabase.storage.from('avatars').download(path); if (r.data) url = await new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(r.data!) }) }
+  const me = get().me; if (me?.userId === id) { shown = path ?? ''; set({ me: { ...me, avatar: url } }) }
+}
+/** Shrinks a picture to a small square, uploads it and removes the old one. */
+export async function setAvatar(file: File | null) {
+  const me = get().me!, old = shown; let path: string | null = null
+  if (file) {
+    const img = await createImageBitmap(file).catch(() => { throw new Error('That file is not a picture this browser can open') }), c = document.createElement('canvas'), k = Math.min(img.width, img.height); c.width = c.height = 256
+    c.getContext('2d')!.drawImage(img, (img.width - k) / 2, (img.height - k) / 2, k, k, 0, 0, 256, 256); const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.86)); if (!blob) throw new Error('The picture could not be prepared')
+    path = `${me.userId}/${crypto.randomUUID()}.jpg`; const up = await supabase.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg' }); if (up.error) throw new Error('The picture could not be uploaded')
+  }
+  const r = await supabase.rpc('set_avatar', { p_path: path }); if (r.error) throw new Error(r.error.message)
+  if (old) await supabase.storage.from('avatars').remove([old])
+  set({ me: { ...get().me!, avatar: null } }); await loadMe()
+}
+
+/** Venus Work owns the login. The page that hosts the city passes these in; they are absent on the local preview. */
+export interface Identity { token(): Promise<string | null>; signOut(): Promise<void>; signInUrl: string; onSignOut(f: () => void): () => void }
+let identity: Identity | undefined
+const WHO = 'earth-3000-who', subject = (t: string) => { try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub as string } catch { return '' } }
+/** Swaps the Venus Work sign-in for a city session. The server checks it; the browser's word counts for nothing. */
+export async function enterWith(id: Identity): Promise<'signed-out' | 'waiting' | 'locked' | 'in'> {
+  identity = id; const token = await id.token(), { data } = await supabase.auth.getSession()
+  if (!token) { if (data.session) await supabase.auth.signOut({ scope: 'local' }); return 'signed-out' }
+  const who = subject(token)
+  if (data.session && who && sessionStorage.getItem(WHO) === who) { const s = await accessState(); if (s === 'in') return s }
+  const r = await call<{ state: 'in' | 'waiting' | 'locked'; token_hash?: string }>('city-login', { token }, 'Venus City could not sign you in. Please try again')
+  if (r.state !== 'in' || !r.token_hash) { await supabase.auth.signOut({ scope: 'local' }); return r.state === 'locked' ? 'locked' : 'waiting' }
+  const v = await supabase.auth.verifyOtp({ type: 'magiclink', token_hash: r.token_hash }); if (v.error) throw v.error
+  sessionStorage.setItem(WHO, who); return 'in'
+}
 
 /** Asks the server whether the signed-in account may enter the city. */
 export async function accessState(): Promise<'signed-out' | 'waiting' | 'in'> {
   const { data } = await supabase.auth.getSession(); if (!data.session) return 'signed-out'
   const r = await supabase.rpc('my_access'); if (r.error) throw new Error(r.error.message); return r.data === true ? 'in' : 'waiting'
 }
-export const signInOnly = async (email: string, password: string) => { const { error } = await supabase.auth.signInWithPassword({ email, password }); if (error) throw error }
 export const cityOpen = async () => ok(await supabase.from('city_settings').select('public_open,opens_at').single()) as { public_open: boolean; opens_at: string }
 export const adminSetOpen = async (open: boolean) => { const r = await supabase.rpc('admin_set_open', { p_open: open }); if (r.error) throw new Error(r.error.message) }
 export const signIn = async (email: string, password: string) => { const { error } = await supabase.auth.signInWithPassword({ email, password }); if (error) throw error; await loadMe() }
-export const signUp = async (email: string, password: string, display_name: string) => {
-  const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { display_name }, emailRedirectTo: location.origin + location.pathname } }); if (error) throw error
-  return !!data.session
-}
-export const signOut = async () => { await supabase.auth.signOut({ scope: 'local' }); set({ me: null, panel: null }) }
-export const saveProfile = async (display_name: string, appearance: object) => { ok(await supabase.from('profiles').update({ display_name: display_name.trim(), appearance }).eq('id', get().me!.userId).select('id').single()); await loadMe() }
+export const signOut = async () => { await supabase.auth.signOut({ scope: 'local' }); shown = ''; set({ me: null, panel: null }); await identity?.signOut() }
+export const saveLook = async (appearance: object) => { ok(await supabase.from('profiles').update({ appearance }).eq('id', get().me!.userId).select('id').single()); await loadMe() }
+export interface Card { id: string; username: string | null; display_name: string; bio: string; country: string | null; public_profile: boolean; created_at: string; status: string; preferences: Record<string, any>; stats: Record<string, number> }
+export const myProfile = async () => (await rpc('my_profile', {})) as Card
+export const saveProfile = async (c: Card) => { await run('save_profile', { p_display_name: c.display_name, p_username: c.username ?? '', p_bio: c.bio, p_country: c.country ?? '', p_public: c.public_profile, p_preferences: c.preferences }); await loadMe() }
+export const myWallet = async () => (await rpc('my_wallet', {})) as { balance: number; topped_up: number; granted: number; refunded: number; spent: number }
+export const myTopups = async () => ok(await supabase.from('topups').select('reference,usd,credits,currency,amount_minor,status,mode,provider_transaction_id,created_at,paid_at').eq('user_id', get().me!.userId).order('created_at', { ascending: false }).limit(50)) as any[]
+export const myPurchases = async () => ok(await supabase.from('purchases').select('id,kind,item_id,credits,unlimited,created_at').eq('user_id', get().me!.userId).order('created_at', { ascending: false }).limit(50)) as any[]
 
+/** For actions that return nothing. */
+const run = async (fn: string, args: object) => { const r = await supabase.rpc(fn, args); if (r.error) throw new Error(r.error.message) }
 const rpc = async (fn: string, args: object) => ok(await supabase.rpc(fn, args))
 export const buyBuilding = async (d: Deed, key: string, name: string | null, enterprise: string | null) => { await rpc('buy_building', { p_building: d.id, p_expected_price: d.price_credits, p_key: key, p_name: enterprise ? null : name, p_enterprise: enterprise }); await refresh() }
 export const renameBuilding = async (id: string, name: string) => { const n = await rpc('rename_building', { p_building: id, p_name: name }); await refresh(); return Number(n) }
@@ -44,7 +86,7 @@ export const listStops = async () => ok(await supabase.from('travel_stops').sele
 export const listServices = async () => ok(await supabase.from('city_services').select('*').eq('active', true).order('price_credits')) as { id: string; name: string; description: string; price_credits: number }[]
 export const ride = async (from: string, to: string, key: string) => { const n = await rpc('ride_deon_cub', { p_from: from, p_to: to, p_key: key }); await loadMe(); return Number(n) }
 export const buyService = async (id: string, price: number, key: string) => { const r = await supabase.rpc('buy_service', { p_service: id, p_expected_price: price, p_key: key }); if (r.error) throw new Error(r.error.message); await loadMe() }
-export const loadLedger = async () => ok(await supabase.from('wallet_ledger').select('id,amount,kind,reference,created_at').eq('user_id', get().me!.userId).order('id', { ascending: false }).limit(50)) as any[]
+export const loadLedger = async () => ok(await supabase.from('wallet_ledger').select('id,amount,kind,reference,note,created_at').eq('user_id', get().me!.userId).order('id', { ascending: false }).limit(50)) as any[]
 export const paymentsOpen = async () => (ok(await supabase.from('city_settings').select('payments_enabled,payment_mode,provider').single()) as any) as { payments_enabled: boolean; payment_mode: string; provider: string | null }
 /** Calls a city function and turns its error into a message people can read. */
 async function call<T>(fn: string, body: object, fallback: string): Promise<T> {
@@ -52,7 +94,6 @@ async function call<T>(fn: string, body: object, fallback: string): Promise<T> {
   if (error) { let m = fallback; try { m = (await (error as any).context.json()).error ?? m } catch { /* keep the general message */ } throw new Error(m) }
   return data as T
 }
-export const startTopup = async (usd: number) => (await call<{ url: string }>('topup-start', { usd }, 'The top-up could not start')).url
 export const startMpesa = (usd: number, phone: string) => call<{ reference: string; amount_kes: number; test: boolean }>('city-pay', { usd, phone }, 'The top-up could not start')
 export const topupStatus = async (reference: string) => (ok(await supabase.from('topups').select('status').eq('reference', reference).single()) as any).status as 'pending' | 'paid' | 'failed' | 'review'
 
@@ -66,3 +107,14 @@ export const adminSetupVoices = () => call<{ done: string[]; failed: string[] }>
 export const adminOverview = async () => (await rpc('admin_overview', {})) as any
 export const adminSetBuilding = async (id: string, price: number, forSale: boolean) => { const r = await supabase.rpc('admin_set_building', { p_building: id, p_price: price, p_for_sale: forSale }); if (r.error) throw new Error(r.error.message); await loadDeeds() }
 export const adminSuspend = async (id: string, suspended: boolean) => { const r = await supabase.rpc('admin_suspend_enterprise', { p_id: id, p_suspended: suspended }); if (r.error) throw new Error(r.error.message); await loadDeeds() }
+
+export interface Person { id: string; display_name: string; email: string; balance: number; buildings: number; unlimited: boolean; lock_reason: string | null; created_at: string }
+export const adminUsers = async (find: string) => (await rpc('admin_users', { p_search: find })) as Person[]
+export const adminGrant = async (user: string, amount: number, reason: string, key: string) => Number(await rpc('admin_grant_coins', { p_user: user, p_amount: amount, p_reason: reason, p_key: key }))
+export const adminLockAccount = (user: string, locked: boolean, reason = '') => run('admin_lock_account', { p_user: user, p_locked: locked, p_reason: reason })
+export const adminLockBuilding = async (id: string, locked: boolean) => { await run('admin_lock_building', { p_building: id, p_locked: locked }); await loadDeeds() }
+export const adminCloseRoad = async (id: string, closed: boolean, reason = '') => { await run('admin_close_road', { p_road: id, p_closed: closed, p_reason: reason }); await loadDeeds() }
+export const adminSetService = (id: string, price: number, active: boolean) => run('admin_set_service', { p_id: id, p_price: price, p_active: active })
+export const adminServicesList = async () => ok(await supabase.from('city_services').select('*').order('name')) as { id: string; name: string; description: string; price_credits: number; active: boolean }[]
+export const adminOwners = async () => Object.fromEntries(((await rpc('admin_building_owners', {})) as any[]).map((r) => [r.id, r.owner as string])) as Record<string, string>
+export const adminActions = async () => (await rpc('admin_recent_actions', {})) as { action: string; target: string; details: any; created_at: string }[]

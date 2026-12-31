@@ -1,3 +1,4 @@
+import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Each function runs for real. Only the network is replaced, so requests to every provider can be checked.
@@ -82,5 +83,35 @@ describe('city-pay', () => {
     answer = () => json('paid'); expect((await f(post(paid, `?ref=${T}&token=${token}`))).status).toBe(200); expect(to('finish_mpesa_topup')[0].body).toEqual({ p_reference: T, p_checkout: 'ws_1', p_paid: true, p_receipt: 'ABC', p_amount_kes: 388 })
     await f(post({ Body: { stkCallback: { CheckoutRequestID: 'ws_1', ResultCode: 1032 } } }, `?ref=${T}&token=${token}`)); expect(to('finish_mpesa_topup')[1].body).toMatchObject({ p_paid: false, p_receipt: '' })
     answer = () => json({ message: 'down' }, 500); expect((await f(post(paid, `?ref=${T}&token=${token}`))).status).toBe(500)
+  })
+})
+
+describe('city-login', () => {
+  const V = 'https://xfaiafiftivdekhuqwnz.supabase.co', sub = '20000000-0000-4000-8000-00000000000a'
+  const setup = async (o: { plan?: any; user?: any; status?: number } = {}) => {
+    const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true }), jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'ES256', use: 'sig' }
+    answer = (h) => h.url.endsWith('/jwks.json') ? json({ keys: [jwk] }) : h.url.startsWith(V) ? json(o.user ?? { id: sub, email: 'a@x.test', email_confirmed_at: '2026-01-01', user_metadata: { full_name: 'Amani' } }, o.status ?? 200)
+      : h.url.includes('login_plan') ? json(o.plan ?? { plan: 'linked', user_id: 'u1', email: 'a@x.test', is_admin: false }) : h.url.includes('generate_link') ? json({ id: 'u1', email: 'a@x.test', hashed_token: 'HASH', action_link: 'x', verification_type: 'magiclink' }) : h.url.includes('/admin/users') ? json({ id: 'u9', email: 'a@x.test' }) : undefined
+    const sign = (c: any = {}, key: any = privateKey) => new SignJWT({ aal: 'aal1', ...c }).setProtectedHeader({ alg: 'ES256', kid: 'k1' }).setSubject(c.sub ?? sub).setIssuer(c.iss ?? `${V}/auth/v1`).setAudience(c.aud ?? 'authenticated').setExpirationTime(c.exp ?? '1h').sign(key)
+    return { f: await load('city-login'), sign, go: async (f: any, token: unknown) => { const r = await f(post({ token })); return { code: r.status, body: await r.json() } } }
+  }
+  it('lets a real Venus Work session in, without a password', async () => {
+    const { f, sign, go } = await setup(); expect(await go(f, await sign())).toEqual({ code: 200, body: { state: 'in', token_hash: 'HASH' } }); expect(to('login_plan')[0].body).toEqual({ p_venus: sub, p_email: 'a@x.test' }); expect(to('/admin/users')).toHaveLength(0)
+    expect(hits.filter((h) => h.url.startsWith(V)).every((h) => h.method === 'GET')).toBe(true)
+  })
+  it('refuses forged, expired, foreign and missing tokens before asking the database', async () => {
+    const { f, sign, go } = await setup(), other = (await generateKeyPair('ES256')).privateKey, [h, , s] = (await sign()).split('.'), forged = `${h}.${Buffer.from(JSON.stringify({ sub: 'owner', iss: `${V}/auth/v1`, aud: 'authenticated', exp: 9e9 })).toString('base64url')}.${s}`
+    for (const t of [await sign({}, other), forged, await sign({ exp: 1000 }), await sign({ iss: 'https://evil.supabase.co/auth/v1' }), await sign({ aud: 'anon' }), 'nonsense']) expect((await go(f, t)).code).toBe(401)
+    expect((await go(f, undefined)).code).toBe(400); expect(to('login_plan')).toHaveLength(0)
+  })
+  it('refuses a session Venus Work has ended, and an unconfirmed address', async () => {
+    let s = await setup({ status: 401, user: {} }); expect((await s.go(s.f, await s.sign())).code).toBe(401); s = await setup({ user: { id: sub, email: 'a@x.test' } }); expect((await s.go(s.f, await s.sign())).code).toBe(403); expect(to('login_plan')).toHaveLength(0)
+  })
+  it('creates and links a first-time User once, and makes nothing for people who are not allowed in', async () => {
+    let s = await setup({ plan: { plan: 'create' } }); expect((await s.go(s.f, await s.sign())).body.state).toBe('in'); expect(to('/admin/users')[0].body).toMatchObject({ email_confirm: true, user_metadata: { display_name: 'Amani' } }); expect(to('/admin/users')[0].body.password).toBeUndefined(); expect(to('identity_links')[0].body).toEqual({ venus_user_id: sub, user_id: 'u9' })
+    hits = []; s = await setup({ plan: { plan: 'waiting' } }); expect((await s.go(s.f, await s.sign())).body).toEqual({ state: 'waiting' }); s = await setup({ plan: { plan: 'refused' } }); expect((await s.go(s.f, await s.sign())).code).toBe(403); expect(to('/admin/users')).toHaveLength(0); expect(to('generate_link')).toHaveLength(0)
+  })
+  it('asks an owner with two-step sign-in to finish it', async () => {
+    const s = await setup({ plan: { plan: 'linked', user_id: 'u1', email: 'a@x.test', is_admin: true }, user: { id: sub, email: 'a@x.test', email_confirmed_at: 'x', factors: [{ status: 'verified' }] } }); expect((await s.go(s.f, await s.sign())).code).toBe(403); expect((await s.go(s.f, await s.sign({ aal: 'aal2' }))).code).toBe(200)
   })
 })

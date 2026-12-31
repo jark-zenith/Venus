@@ -24,7 +24,7 @@ beforeAll(async () => {
     create schema auth; create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now());
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
     grant usage on schema auth, public to anon, authenticated, service_role; grant execute on function auth.uid() to anon, authenticated, service_role;`)
-  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
+  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
   await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values ('${A}','a@x.test','{"display_name":"Amani"}'),('${B}','b@x.test','{"is_admin":true,"role":"admin"}'),('${O}','owner@x.test','{}')`)
   await db.exec(`insert into city_admins(user_id) values ('${O}'); update city_admins set unlimited=true; update city_settings set public_open=true, opens_at='2020-01-01'`)
   ;[b1, b2] = await q(`select id, price_credits from buildings where status='available' order by price_credits, id limit 2`)
@@ -261,4 +261,36 @@ describe('the owner', () => {
     await as('anon'); await fails(`select admin_users('')`, [], /permission denied/)
   })
   it('takes M-Pesa only', async () => { await root(); await fails(`update city_settings set provider='paystack'`, [], /mpesa_only/) })
+})
+
+describe('shared login', () => {
+  const V = '20000000-0000-4000-8000-00000000000a', plan = async (e: string, v = V) => (await q('select login_plan($1,$2) p', [v, e]))[0].p
+  const closed = async () => { await root(); await db.exec(`update city_settings set public_open=false; delete from city_access; insert into city_access(email) values ('a@x.test'),('new@x.test')`); await as('service_role') }
+  it('creates, claims or turns away, and remembers the link', async () => {
+    await closed(); expect((await plan('new@x.test')).plan).toBe('create'); expect((await plan('stranger@x.test')).plan).toBe('waiting'); expect((await plan('b@x.test')).plan).toBe('waiting')
+    expect(await plan('A@x.test')).toMatchObject({ plan: 'claim', user_id: A }); await q('insert into identity_links(venus_user_id,user_id) values ($1,$2)', [V, A])
+    expect(await plan('changed@x.test')).toMatchObject({ plan: 'linked', user_id: A, email: 'a@x.test', is_admin: false }); expect((await plan('a@x.test', B)).plan).toBe('refused')
+  })
+  it('never gives the owner account to a matching email', async () => {
+    await closed(); expect((await plan('owner@x.test')).plan).toBe('refused'); await q('insert into identity_links(venus_user_id,user_id) values ($1,$2)', [V, O]); expect(await plan('owner@x.test')).toMatchObject({ plan: 'linked', is_admin: true })
+  })
+  it('keeps locked accounts out', async () => { await closed(); await q('insert into identity_links(venus_user_id,user_id) values ($1,$2)', [V, A]); await root(); await q(`insert into account_locks(user_id,reason,locked_by) values ($1,'Rules',$2)`, [A, O]); await as('service_role'); expect(await plan('a@x.test')).toEqual({ plan: 'waiting', locked: true }) })
+  it('is out of reach of Users', async () => { await as('authenticated', A); await fails('select login_plan($1,$2)', [V, 'owner@x.test'], /permission denied/); await fails('select * from identity_links', [], /permission denied/); await fails('insert into identity_links(venus_user_id,user_id) values ($1,$2)', [V, O], /permission denied/) })
+})
+describe('profiles', () => {
+  it('saves a profile, keeps usernames unique and protects reserved names', async () => {
+    await as('authenticated', A); await q(`select save_profile('Amani O','Amani_1','Designer','ke',true,'{"news":false}')`); const p = (await q('select my_profile() p'))[0].p
+    expect(p).toMatchObject({ username: 'amani_1', bio: 'Designer', country: 'KE', status: 'Active', preferences: { news: false }, stats: { buildings: 0 } })
+    await fails(`select save_profile('Amani','venuscity','','',true,'{}')`, [], /reserved/); await fails(`select save_profile('Amani','a b','','',true,'{}')`, [], /username/)
+    await as('authenticated', B); await fails(`select save_profile('Bee','amani_1','','',true,'{}')`, [], /taken/)
+  })
+  it('hides a private profile, except from the owner', async () => {
+    await as('authenticated', A); await q(`select save_profile('Amani','amani','Shh','',false,'{}')`); const see = () => q('select bio from profiles where id=$1', [A])
+    await as('authenticated', B); expect(await see()).toHaveLength(0); await as('authenticated', O); expect(await see()).toHaveLength(1)
+  })
+  it('accepts a picture only from the User\'s own folder', async () => { await as('authenticated', A); await q('select set_avatar($1)', [`${A}/me.webp`]); await fails('select set_avatar($1)', [`${B}/me.webp`], /not accepted/); await fails('select set_avatar($1)', [`${A}/../x.webp`], /not accepted/) })
+  it('adds up the wallet from the ledger', async () => {
+    await topUp(A, 5, 'sum1'); await as('authenticated', O); await q('select admin_grant_coins($1,300,$2,$3)', [A, 'Thanks', key(950)]); await as('authenticated', A); await q('select buy_service(id, price_credits, $1) from city_services where price_credits < 5000 limit 1', [key(951)])
+    const w = (await q('select my_wallet() w'))[0].w; expect(w).toMatchObject({ topped_up: 5000, granted: 300 }); expect(w.spent).toBeGreaterThan(0); expect(w.balance).toBe(5300 - w.spent)
+  })
 })

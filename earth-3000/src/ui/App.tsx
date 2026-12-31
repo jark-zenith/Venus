@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { INTRO_LENGTH, cloudCover, introAt } from '../city/intro'
 import { formatCredits } from '../city/economy'
 import { rideProgress } from '../city/routes'
@@ -8,6 +8,8 @@ import { supabase } from '../lib/supabase'
 import Game from '../scene/Game'
 import { LANDMARK_NAMES } from '../scene/landmarks'
 import { Panels } from './Panels'
+import { AccountCircle } from './Account'
+import { cityTime, partOfDay } from '../city/clock'
 
 export default function App() {
   const phase = use((s) => s.phase)
@@ -16,7 +18,7 @@ export default function App() {
     const { data } = supabase.auth.onAuthStateChange((e) => { if (e === 'SIGNED_OUT') set({ me: null }); if (e === 'SIGNED_IN' && !get().me) setTimeout(() => loadMe().catch(() => {}), 0) })
     return () => data.subscription.unsubscribe()
   }, [])
-  useEffect(() => { const c = new URLSearchParams(location.search).get('topup'); if (c) { toast('Thank you. Credits appear once the payment is confirmed.'); history.replaceState(null, '', location.pathname) } }, [])
+  useEffect(() => { const c = new URLSearchParams(location.search).get('topup'); if (c) { toast('Thank you. Coins appear once the payment is confirmed.'); history.replaceState(null, '', location.pathname) } }, [])
   return <main><Game />{phase === 'error' ? <Failed /> : phase === 'loading' || phase === 'ready' ? <Start /> : phase === 'intro' ? <Intro /> : <Hud />}<Clouds /><Toast /></main>
 }
 const Failed = () => <div className="start"><h1>Venus City</h1><p role="alert">The city could not load: {use((s) => s.error)}</p><button onClick={() => location.reload()}>Try again</button></div>
@@ -46,12 +48,17 @@ function Clouds() {
   return <><div id="clouds" className="clouds" />{ride && <Ride to={ride} />}</>
 }
 const Toast = () => <div className="toast" role="status">{use((s) => s.toast)}</div>
+/** Real time in Kenya, which also moves the sun. */
+function Clock() {
+  const [now, setNow] = useState(Date.now()); useEffect(() => { const id = setInterval(() => setNow(live.time ?? Date.now()), 1000); return () => clearInterval(id) }, [])
+  return <time className="clock" title="Nairobi time"><b>{cityTime(now)}</b> {partOfDay(now)}</time>
+}
 function Hud() {
-  const me = use((s) => s.me), near = use((s) => s.near), deed = use((s) => (s.near ? s.deeds[s.near] : undefined)), panel = use((s) => s.panel), riding = use((s) => s.riding)
+  const near = use((s) => s.near), deed = use((s) => (s.near ? s.deeds[s.near] : undefined)), panel = use((s) => s.panel), riding = use((s) => s.riding)
   const B = ({ p, children }: { p: Panel; children: any }) => <button aria-pressed={panel === p} onClick={() => set({ panel: panel === p ? null : p })}>{children}</button>
   const door = use((s) => s.door), inside = use((s) => s.inside), spot = use((s) => s.spot), room = use((s) => s.room), top = inside && inside.at === inside.floors.length - 1
   if (riding) return <Credit />
-  return <><nav className="top"><b className="brand">Venus City</b><B p="map">Map</B><B p="directory">Businesses</B><B p="travel">Travel</B><B p="wallet">{me ? formatCredits(me.balance) : 'Wallet'}</B>{me?.isAdmin && <B p="owner">Control room</B>}<B p="account">{me ? me.displayName : 'Sign in'}</B><button aria-pressed={panel === 'talk'} onClick={() => set(panel === 'talk' ? { panel: null } : { panel: 'talk', talk: 'guide' })}>Ask Zuri</button><B p="help">Controls</B></nav>
+  return <><nav className="top"><b className="brand">Venus City</b><Clock /><B p="map">Map</B><B p="directory">Businesses</B><B p="travel">Travel</B><button aria-pressed={panel === 'talk'} onClick={() => set(panel === 'talk' ? { panel: null } : { panel: 'talk', talk: 'guide' })}>Ask Zuri</button><B p="help">Controls</B><AccountCircle /></nav>
     {inside && <><div key={inside.at + inside.id} className="blink" /><p className="where" role="status"><b>{inside.name}</b> <span>{inside.at ? `Floor ${inside.floors[inside.at].label}` : 'Ground floor'}, {inside.floors[inside.at].name}{room && room !== inside.floors[inside.at].name ? ` · ${room}` : ''}</span><button className="quiet" onClick={() => live.leave()}>Leave building</button></p></>}
     {inside && spot && !panel && (spot.kind === 'stairs' && inside.at > 0 && !top ? <div className="near two"><button onClick={() => live.act()}><kbd>E</kbd> Stairs up</button><button onClick={() => live.act(true)}><kbd>Q</kbd> Stairs down</button></div>
       : <button className="near" onClick={() => live.act()}><kbd>E</kbd><span>{{ exit: 'Go out to the street', lift: 'Call the lift', stairs: top && inside.at > 0 ? 'Stairs down' : 'Stairs up', host: 'Talk to the AI host', closed: `${spot.label} (closed)` }[spot.kind]}</span></button>)}

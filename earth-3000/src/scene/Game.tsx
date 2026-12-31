@@ -17,18 +17,20 @@ import { type Doors, findDoors, indoors } from './indoors'
 import { Mesher, rng, textTexture } from './geometry'
 import { cubFleet, deonCub } from './cub'
 import { buildLandmarks } from './landmarks'
-import { paint, sea, sky } from './materials'
+import { light, paint, sea, setLight, sky } from './materials'
+import { lightNow } from '../city/clock'
 import { buildSpace } from './space'
 
 interface World { city: City; solids: SolidGrid; meshes: CityMeshes; landmarks: THREE.Group; space: ReturnType<typeof buildSpace>; traffic: ReturnType<typeof buildTraffic>; doors: Doors }
 const ease = (k: number) => k * k * (3 - 2 * k)
 /** Add ?quality=low to the address on a slow computer. */
 const LOW = typeof window !== 'undefined' && new URLSearchParams(location.search).get('quality') === 'low'
-const FOG = new THREE.Color().setRGB(0.7, 0.67, 0.64), SPACE = new THREE.Color('#02040a')
+const FOG = new THREE.Color().setRGB(0.7, 0.67, 0.64), SPACE = new THREE.Color('#02040a'), WARM = new THREE.Color('#ff8a45'), DAYSKY = new THREE.Color('#cfe0f2')
 
 /** Deon Cubs on the main roads and townspeople on the pavements. */
 function buildTraffic(city: City, solids: SolidGrid) {
-  const r = rng(21), nodes = mainRoads(city, solids), HUB = 6, cars = startCars(nodes, 110, r), cubs = cubFleet(cars.length + HUB)
+  const r = rng(21), HUB = 6, TOTAL = 110; let nodes = mainRoads(city, solids), cars = startCars(nodes, TOTAL, r); const barriers = new THREE.Mesh(new THREE.BufferGeometry(), paint)
+  const cubs = cubFleet(TOTAL + HUB)
   const ring = city.roads.find((q) => q.kind === 'hub'), loop: { x: number; z: number; a: number }[] = []; if (ring) along(ring.pts, 2, (x, z, dx, dz) => loop.push({ x: x - dz * ring.w * 0.22, z: z + dx * ring.w * 0.22, a: Math.atan2(dx, dz) })) // shuttles round the Deon hub
   const stops = new Map<string, ReturnType<typeof crossings>>(); for (const c of crossings(city)) { const k = `${c.j.x},${c.j.z}`; stops.set(k, [...(stops.get(k) ?? []), c]) }
   const lights = (n: { x: number; z: number }, dx: number, dz: number) => { let best = null, top = 0.6; for (const c of stops.get(`${n.x},${n.z}`) ?? []) { const k = -(c.a.dx * dx + c.a.dz * dz); if (k > top) { top = k; best = c } } return best && { back: best.stop, red: lightAt(best.phase, performance.now() / 1000) > 0 } }
@@ -38,8 +40,18 @@ function buildTraffic(city: City, solids: SolidGrid) {
   const folk = Array.from({ length: walks.length ? 260 : 0 }, () => { const w = pick(); return { w, at: r() * (walks[w].length - 1), v: (1 + r() * 0.6) * (r() < 0.5 ? -1 : 1), s: 0.95 + r() * 0.1, side: (r() - 0.5) * 0.7, a: 0 } })
   const people = (['female', 'male'] as const).map((b) => { const o = new THREE.InstancedMesh(citizenGeometry(b), paint, folk.length / 2); o.frustumCulled = false; return o })
   const cloth = ['#ffffff', '#ffffff', '#ffffff', '#f0b23c', '#4b8dff', '#58c9b9', '#e8705a']; folk.forEach((_, i) => people[i % 2].setColorAt(i >> 1, new THREE.Color(cloth[Math.floor(r() * cloth.length)])))
-  const root = new THREE.Group(); root.add(cubs.root, ...people); let t = 0
-  return { root, cars, folk, tick(dt: number) {
+  const root = new THREE.Group(); root.add(cubs.root, barriers, ...people); let t = 0, shut = ''
+  /** Closed roads get barriers at both ends, and every car takes another way. */
+  const setClosed = (ids: string[]) => {
+    const k = [...ids].sort().join(); if (k === shut) return; shut = k; nodes = mainRoads({ ...city, roads: city.roads.filter((q) => !ids.includes(q.id!)) }, solids); cars = startCars(nodes, TOTAL, r)
+    const g = new Mesher(), red = new THREE.Color('#d23b33'), white = new THREE.Color('#f4f4f0')
+    for (const q of city.roads) if (ids.includes(q.id!)) for (const [a, b] of [[q.pts[0], q.pts[1]], [q.pts[q.pts.length - 1], q.pts[q.pts.length - 2]]]) {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, s = Math.min(8, l / 2), x = a[0] + dx * s, z = a[1] + dz * s, rot = Math.atan2(dx, -dz), n = Math.round(q.w)
+      for (let i = 0; i < n; i++) { const o = i - (n - 1) / 2; g.box(x - dz * o, 0.75, z + dx * o, 1, 0.35, 0.16, i % 2 ? red : white, rot) } for (const o of [-n / 2 + 0.5, 0, n / 2 - 0.5]) g.box(x - dz * o, 0, z + dx * o, 0.14, 1.1, 0.5, white, rot)
+    }
+    barriers.geometry.dispose(); barriers.geometry = g.build(); barriers.visible = ids.length > 0
+  }
+  return { root, setClosed, tick(dt: number) {
     t += dt
     folk.forEach((f, i) => {
       const R = walks[f.w], end = R.length - 1.001; f.at += f.v * dt; if (f.at < 0) { f.at = 0; f.v = Math.abs(f.v) } else if (f.at > end) { f.at = end; f.v = -Math.abs(f.v) }
@@ -51,6 +63,7 @@ function buildTraffic(city: City, solids: SolidGrid) {
     stepCars(cars, nodes, dt, r, lights, live.ride ? [] : [live.player])
     const put = (i: number, x: number, z: number, a: number) => cubs.set(i, m.compose(p.set(x, 0.05, z), q.setFromAxisAngle(up, a), live.ride && Math.hypot(x - live.player.x, z - live.player.z) < 8 ? none : one))
     cars.forEach((c, i) => put(i, c.x, c.z, c.a)); for (let i = 0; i < HUB; i++) { const c = loop.length ? loop[Math.floor(t * 2 + (i * loop.length) / HUB) % loop.length] : null; if (c) put(cars.length + i, c.x, c.z, c.a); else cubs.set(cars.length + i, m.compose(p, q, none)) }
+    for (let i = cars.length + HUB; i < TOTAL + HUB; i++) cubs.set(i, m.compose(p, q, none))
     cubs.done()
   } }
 }
@@ -90,17 +103,18 @@ function Director({ world }: { world: World }) {
   const cityRoot = useRef<THREE.Group>(null), skyRef = useRef<THREE.Mesh>(null), sun = useRef<THREE.DirectionalLight>(null), fill = useRef<THREE.HemisphereLight>(null)
   const look = use((s) => s.me?.appearance), avatar = useMemo(() => buildCharacter(toLook(look)), [look])
   useEffect(() => () => avatar.dispose(), [avatar])
-  const v = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), clock: 0, slow: 0, frames: 0, sum: 0, ratio: LOW ? 0.6 : Math.min(window.devicePixelRatio, 1.25), detail: LOW ? 0.45 : 1, land: 0, bg: new THREE.Color() }), [])
+  const v = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), clock: 0, slow: 0, frames: 0, sum: 0, ratio: LOW ? 0.6 : Math.min(window.devicePixelRatio, 1.25), detail: LOW ? 0.45 : 1, land: 0, sun: 0, now: lightNow(Date.now()) }), [])
   const rooms = useMemo(() => indoors(world.city, world.solids, world.doors, world.landmarks), [world])
   useEffect(() => { Object.assign(live, { enter: rooms.enter, leave: rooms.leave, floor: rooms.go, act: rooms.act }); return () => { rooms.dispose(); Object.assign(live, { enter: () => {}, leave: () => {}, floor: () => {}, act: () => {} }) } }, [rooms])
   useEffect(() => { const w = window as any; if (w.earth) Object.assign(w.earth, { scene, ray: (from: number[], to: number[]) => { const a = new THREE.Vector3(...(from as [number, number, number])), r = new THREE.Raycaster(a, new THREE.Vector3(...(to as [number, number, number])).sub(a).normalize()); r.camera = camera; return r.intersectObjects(scene.children, true).slice(0, 8).map((h) => ({ d: h.distance, y: h.point.y, order: h.object.renderOrder, name: h.object.parent?.name, n: (h.object as THREE.Mesh).geometry?.attributes.position.count })) } }) }, [scene, camera]) // ?debug only
   // Rides: plan the way along the streets, then let the frame loop drive it.
   const cub = useMemo(() => { const o = deonCub(); o.visible = false; return o }, [])
+  const closed = use((s) => s.closed); useEffect(() => { world.traffic.setClosed(closed) }, [world, closed])
   useEffect(() => {
-    const net = buildNetwork(world.city.roads, world.solids), calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const net = buildNetwork(world.city.roads.filter((r) => !closed.includes(r.id!)), world.solids), calm = matchMedia('(prefers-reduced-motion: reduce)').matches
     live.startRide = (from, to) => { rooms.drop(); const route = calm ? null : planRide(net, world.solids, from, to); live.keys.clear(); live.yaw = 0; live.pitch = 0.3; live.ride = { route, t: 0, time: route ? rideTime(route.length) : 1.6, to, yaw: route ? poseAt(route, 2).heading : 0 }; set({ panel: null, near: null, riding: to.name }) }
     return () => { live.startRide = () => {}; live.ride = null }
-  }, [world, rooms])
+  }, [world, rooms, closed])
   const fog = useMemo(() => new THREE.Fog(FOG, 2600, 16000), [])
   useEffect(() => { gl.setPixelRatio(v.ratio) }, [gl, v])
 
@@ -110,8 +124,11 @@ function Director({ world }: { world: World }) {
     const { stage, k } = s.phase === 'city' ? { stage: 'done' as const, k: 1 } : introAt(live.introTime)
     const inSpace = stage === 'orbit' || stage === 'dive' || (stage === 'clouds' && k < 0.5)
     world.space.root.visible = inSpace; cityRoot.current!.visible = !inSpace; skyRef.current!.visible = !inSpace
-    scene.fog = inSpace ? null : fog; scene.background = inSpace ? SPACE : FOG
-    if (sun.current) sun.current.position.set(...((inSpace ? [-0.75, 0.35, 0.8] : [-0.55, 0.62, 0.5]) as [number, number, number]))
+    scene.fog = inSpace ? null : fog; scene.background = inSpace ? SPACE : light.haze.value
+    v.sun -= raw; if (v.sun <= 0 || live.time !== null) { v.sun = 5; v.now = lightNow(live.time ?? Date.now()); setLight(v.now); fog.color.copy(light.haze.value) }
+    const { day, dusk } = v.now, moon = day < 0.12
+    if (sun.current) { if (inSpace) { sun.current.position.set(-0.75, 0.35, 0.8); sun.current.color.set('#ffe2bd'); sun.current.intensity = 2.7 } else { const [x, y, z] = v.now.sun; if (moon) sun.current.position.set(0.35, 0.5, -0.6); else sun.current.position.set(x, Math.max(0.12, y), z); sun.current.color.set(moon ? '#9db7e8' : '#ffe2bd').lerp(WARM, moon ? 0 : dusk * 0.8); sun.current.intensity = moon ? 0.4 : 0.4 + 2.3 * day } }
+    if (fill.current && inSpace) fill.current.intensity = 1.55
 
     if (inSpace) {
       const near = stage === 'orbit'; setLens(cam, 0.5, 7000, 45); world.space.tick(v.clock)
@@ -120,7 +137,7 @@ function Director({ world }: { world: World }) {
       return
     }
 
-    if (fill.current) { fill.current.intensity = rooms.on ? 2.7 : 1.55; fill.current.groundColor.set(rooms.on ? '#c9bfae' : '#8a7a62') }
+    if (fill.current) { fill.current.intensity = rooms.on ? 2.7 : 0.7 + 0.85 * day; fill.current.color.set('#7f9bd6').lerp(DAYSKY, rooms.on ? 1 : day); fill.current.groundColor.set(rooms.on ? '#c9bfae' : '#8a7a62') }
     sea.uniforms.t.value = v.clock; world.traffic.tick(dt)
     const p = live.player
     const ride = live.ride; cub.visible = !!ride?.route
