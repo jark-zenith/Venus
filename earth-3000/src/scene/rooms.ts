@@ -1,6 +1,6 @@
 // Draws one floor of a building from its plan: walls, windows, doors, name plates, furniture, staff and the AI host.
 import * as THREE from 'three'
-import { CEILING, DOORWAY, type FloorInfo, type FloorPlan, type Interior, type Room, toCity } from '../city/interior'
+import { CAR, CEILING, DOORWAY, type FloorInfo, type FloorPlan, type Interior, type Room, toCity } from '../city/interior'
 import { buildCharacter, citizenGeometry, toLook } from './character'
 import { Mesher, rng, seedOf, textTexture } from './geometry'
 import { paint } from './materials'
@@ -10,8 +10,9 @@ const LOOK: Record<string, string> = { wood: '#b98a5a', dark: '#4a3326', desk: '
 const FLOOR: Record<string, string> = { lobby: '#d8d2c6', office: '#9fa9ad', meeting: '#7f93a3', service: '#c9bfae', lab: '#dfe5e6', servers: '#59636b', cafe: '#b98f66', workshop: '#a9a49a', studio: '#8a8398', lounge: '#a3937f', class: '#b5a88f', kitchen: '#d5d9d6', owner: '#6d4a35', control: '#56687a', deck: '#c3b59b', closed: '#8b8b88' }
 const HOSTS: Record<string, any> = { 'venus-tower': { body: 'female', hairStyle: 'long' }, 'teravex-labs': { body: 'female', hairStyle: 'braids', accessory: 'glasses' }, 'deon-industries': { body: 'male', hairStyle: 'fade', accessory: 'headphones' }, 'pruden-industries': { body: 'female', hairStyle: 'afro' }, 'tech-house': { body: 'female', hairStyle: 'short', accessory: 'headphones' }, 'kito-exchange': { body: 'male', hairStyle: 'short' }, 'artir-networks': { body: 'male', hairStyle: 'fade', accessory: 'glasses' } }
 
-export interface DrawnFloor { root: THREE.Group; tick(dt: number): void; dispose(): void }
-export function drawFloor(place: Interior, f: FloorInfo, p: FloorPlan): DrawnFloor {
+export interface DrawnFloor { root: THREE.Group; /** Slides the lift doors: 0 shut, 1 open. */ doors(open: number): void; /** Text on the lift's floor display. */ display(text: string): void; tick(dt: number): void; dispose(): void }
+/** "plate" gives the words on a door, for offices that are rented out. */
+export function drawFloor(place: Interior, f: FloorInfo, p: FloorPlan, plate: (room: string) => { text: string; bg?: string } = (text) => ({ text })): DrawnFloor {
   const root = new THREE.Group(), m = new Mesher(), X = p.w / 2, Z = p.d / 2, wallC = C('#ece7dc'), trim = C('#5b6b77'), doorC = C('#8a5f3c'), r = rng(Math.floor(seedOf(place.id + f.n) * 1e9)), owned: { dispose(): void }[] = []
   const box = (x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, c: THREE.Color) => m.box((x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, c)
   const add = (g: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, ry = 0, rx = 0) => { const o = new THREE.Mesh(g, mat); o.position.set(x, y, z); o.rotation.set(rx, ry, 0); root.add(o); owned.push(g, mat); return o }
@@ -33,12 +34,24 @@ export function drawFloor(place: Interior, f: FloorInfo, p: FloorPlan): DrawnFlo
     if (!shut) { box(a, b, d.z - 0.1, d.z + 0.1, 2.3, H, wallC); box(a - 0.02, a + 0.06, d.z - out * 1.5, d.z - out * 0.1, 0, 2.25, doorC) } // the door stands open into the room
     else { box(a + 0.1, b - 0.1, d.z + out * 0.1, d.z + out * 0.15, 0, 2.25, doorC); box(b - 0.4, b - 0.25, d.z + out * 0.15, d.z + out * 0.2, 1, 1.08, C(LOOK.gold)) }
     for (const x of [a, b]) box(x - 0.07, x + 0.07, d.z - 0.14, d.z + 0.14, 0, 2.32, trim); box(a, b, d.z - 0.14, d.z + 0.14, 2.25, 2.36, trim)
-    text(q.name, d.x, 2.68, d.z + out * 0.16, Math.min(2.9, q.x1 - q.x0 - 0.4), 0.42, out > 0 ? 0 : Math.PI, shut ? '#5a5f66' : '#17324a')
+    const words = plate(q.name); text(words.text, d.x, 2.68, d.z + out * 0.16, Math.min(2.9, q.x1 - q.x0 - 0.4), 0.42, out > 0 ? 0 : Math.PI, shut ? '#5a5f66' : words.bg ?? '#17324a')
   }
   for (const q of p.rooms) if (q.door) sign(q)
-  for (const q of p.rooms) if (q.name === 'Lift' || q.name === 'Stairs') { // seen from the corridor
-    const c = (q.x0 + q.x1) / 2, z = q.z1 + 0.1; if (q.name === 'Lift') { box(c - 1, c + 1, z, z + 0.05, 0, 2.3, C('#b9c3c9')); box(c - 0.02, c + 0.02, z + 0.05, z + 0.07, 0, 2.3, C('#39424d')) } else for (let i = 0; i < 7; i++) box(c - 1.1, c + 1.1, z + 0.02, z + 0.06, i * 0.3, i * 0.3 + 0.16, C(i % 2 ? '#c9b49a' : '#a3937f'))
-    text(q.name === 'Lift' ? `Lift · ${f.label}` : 'Stairs', c, 2.65, z + 0.08, 2, 0.42, 0, '#1c7c8c')
+  for (const q of p.rooms) if (q.name === 'Stairs') { // seen from the corridor
+    const c = (q.x0 + q.x1) / 2, z = q.z1 + 0.1; for (let i = 0; i < 7; i++) box(c - 1.1, c + 1.1, z + 0.02, z + 0.06, i * 0.3, i * 0.3 + 0.16, C(i % 2 ? '#c9b49a' : '#a3937f')); text('Stairs', c, 2.65, z + 0.08, 2, 0.42, 0, '#1c7c8c')
+  }
+  // The lift: a lined car with a handrail, buttons and a display, and two doors that slide apart.
+  const leaves: [THREE.Mesh, number][] = []; let show = (_: string) => {}
+  if (p.lift) {
+    const { x: c, z } = p.lift, d = CAR.door / 2, a = c - CAR.w / 2, b = c + CAR.w / 2, back = z - CAR.d, steel = C('#c3ccd2'), warm = C('#a9825a'), rail = C('#5b6b77')
+    box(c - d, c + d, z - 0.1, z + 0.1, 2.3, H, wallC); for (const s of [-1, 1]) box(c + s * d - 0.07, c + s * d + 0.07, z - 0.13, z + 0.13, 0, 2.34, rail); box(c - d, c + d, z - 0.13, z + 0.13, 2.28, 2.4, rail)
+    box(a + 0.1, b - 0.1, back + 0.1, z - 0.24, 0.006, 0.02, C('#3b4650')); box(c - 1.1, c + 1.1, back + 0.3, z - 0.5, 0.02, 0.03, C('#6d5140')); box(a + 0.12, b - 0.12, back + 0.1, back + 0.14, 0.12, 2.6, warm); box(b - 0.15, b - 0.1, back + 0.14, z - 0.3, 0.12, 2.6, warm)
+    for (const y of [0.95, 1.02]) box(a + 0.2, b - 0.2, back + 0.17, back + 0.21, y, y + 0.03, steel); box(b - 0.21, b - 0.17, back + 0.3, z - 1, 0.95, 1.05, steel); box(a + 0.1, b - 0.1, back + 0.1, z - 0.24, 2.66, 2.72, C('#e9e4d8'))
+    box(b - 0.18, b - 0.14, z - 0.85, z - 0.45, 0.95, 1.65, steel); for (let i = 0; i < 10; i++) box(b - 0.2, b - 0.18, z - 0.78 + (i % 2) * 0.17, z - 0.68 + (i % 2) * 0.17, 1.02 + (i >> 1) * 0.12, 1.1 + (i >> 1) * 0.12, C('#ffd98a')); box(c + d + 0.22, c + d + 0.36, z + 0.1, z + 0.13, 1.05, 1.35, steel)
+    const door = new THREE.BoxGeometry(d, 2.26, 0.05), face = new THREE.MeshLambertMaterial({ color: '#b9c3c9' }); for (const s of [-1, 1]) leaves.push([add(door, face, c + (s * d) / 2, 1.14, z - 0.17), c + (s * d) / 2])
+    const pad = document.createElement('canvas'); pad.width = 256; pad.height = 80; const pen = pad.getContext('2d')!, map = new THREE.CanvasTexture(pad), glass = new THREE.MeshBasicMaterial({ map }); map.colorSpace = THREE.SRGBColorSpace; owned.push(map); let was = ''
+    show = (t) => { if (t === was) return; was = t; pen.fillStyle = '#071019'; pen.fillRect(0, 0, 256, 80); pen.fillStyle = '#ffb648'; pen.font = '700 54px "Trebuchet MS", system-ui, sans-serif'; pen.textAlign = 'center'; pen.textBaseline = 'middle'; pen.fillText(t, 128, 43); map.needsUpdate = true }
+    add(new THREE.PlaneGeometry(1, 0.31), glass, c, 2.6, z + 0.12); add(new THREE.PlaneGeometry(1, 0.31), glass, c, 2.5, z - 0.21, Math.PI); show(f.label)
   }
   if (!p.rooms.some((q) => q.name === 'Stairs') && p.spots.some((s) => s.kind === 'stairs')) { const s = p.spots.find((q) => q.kind === 'stairs')!; for (let i = 0; i < 6; i++) box(s.x - 0.9 + i * 0.3, s.x - 0.6 + i * 0.3, s.z - 0.8, s.z + 0.1, 0, 0.12, C('#a3937f')); text('Stairs', s.x, 2.3, -Z + 0.14, 1.4, 0.36, 0, '#1c7c8c') }
   if (f.n === 0) { for (const s of [-1, 1]) box(s * 1.1 - 0.08, s * 1.1 + 0.08, Z - 0.12, Z + 0.12, 0, 2.6, trim); box(-1.1, 1.1, Z - 0.1, Z + 0.1, 2.4, H, wallC); text('Way out', 0, 2.75, Z - 0.13, 1.5, 0.34, Math.PI, '#1f7a4a') }
@@ -61,5 +74,5 @@ export function drawFloor(place: Interior, f: FloorInfo, p: FloorPlan): DrawnFlo
   const host = p.host && buildCharacter(toLook(HOSTS[p.host.id] ?? {})); if (host) { host.root.position.set(p.host!.x, 0, p.host!.z); root.add(host.root) }
 
   const [x, z] = toCity(place, f.cx, f.cz); root.position.set(x, f.y, z); root.rotation.y = place.turn
-  return { root, tick: (dt) => host?.animate(0, false, dt), dispose() { owned.forEach((o) => o.dispose()); host?.dispose() } }
+  return { root, doors: (k) => leaves.forEach(([o, x], i) => { o.position.x = x + (i ? 1 : -1) * k * (CAR.door / 2 - 0.02) }), display: show, tick: (dt) => host?.animate(0, false, dt), dispose() { owned.forEach((o) => o.dispose()); host?.dispose() } }
 }

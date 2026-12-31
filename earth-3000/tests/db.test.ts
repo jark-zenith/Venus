@@ -2,6 +2,10 @@ import { readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, beforeEach, afterEach, describe, expect, it } from 'vitest'
 
+import { SolidGrid } from '../src/city/collision'
+import { parseCity } from '../src/city/data'
+import { findStages } from '../src/city/stages'
+
 const db = new PGlite()
 const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b', O = '00000000-0000-4000-8000-00000000000f'
 const key = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -21,10 +25,10 @@ const topUp = async (user: string, usd: number, txn: string) => {
 
 beforeAll(async () => {
   await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
-    create schema auth; create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now());
+    create schema auth; create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now(), created_at timestamptz default now());
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
     grant usage on schema auth, public to anon, authenticated, service_role; grant execute on function auth.uid() to anon, authenticated, service_role;`)
-  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles', '0011_launch_clock', '0012_welcome_coins', '0013_welcome_phone']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
+  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles', '0011_launch_clock', '0012_welcome_coins', '0013_welcome_phone', '0014_offices_and_stages', '0015_admin_tools']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
   await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values ('${A}','a@x.test','{"display_name":"Amani"}'),('${B}','b@x.test','{"is_admin":true,"role":"admin"}'),('${O}','owner@x.test','{}')`)
   await db.exec(`insert into city_admins(user_id) values ('${O}'); update city_admins set unlimited=true; update city_settings set public_open=true, opens_at='2020-01-01'`)
   ;[b1, b2] = await q(`select id, price_credits from buildings where status='available' order by price_credits, id limit 2`)
@@ -361,5 +365,57 @@ describe('profiles', () => {
   it('adds up the wallet from the ledger', async () => {
     await topUp(A, 5, 'sum1'); await as('authenticated', O); await q('select admin_grant_coins($1,300,$2,$3)', [A, 'Thanks', key(950)]); await as('authenticated', A); await q('select buy_service(id, price_credits, $1) from city_services where price_credits < 5000 limit 1', [key(951)])
     const w = (await q('select my_wallet() w'))[0].w; expect(w).toMatchObject({ topped_up: 5000, granted: 300 }); expect(w.spent).toBeGreaterThan(0); expect(w.balance).toBe(5300 - w.spent)
+  })
+})
+
+describe('offices for rent', () => {
+  const N = (r: any[]) => Number(r[0].n), coins = async (u: string) => { await root(); return N(await q('select balance n from wallets where user_id=$1', [u])) }
+  const rent = (office: string, n: number, name = 'Amani Studio', price = 50) => q('select rent_office($1,$2,$3,$4,$5) r', [b1.id, office, price, name, key(n)])
+  /** B owns the building, A has coins. */
+  const ready = async () => { await topUp(B, 100, 'txb'); await topUp(A, 1, 'txa'); await as('authenticated', B); await q('select buy_building($1,$2,$3)', [b1.id, b1.price_credits, key(900)]) }
+  it('moves the rent from the tenant to the owner, once, and creates no coins', async () => {
+    await ready(); const a = await coins(A), b = await coins(B); await as('authenticated', A); const [first] = await rent('3-2', 1), [again] = await rent('3-2', 1); expect(again.r).toEqual(first.r)
+    expect(await coins(A)).toBe(a - 50); expect(await coins(B)).toBe(b + 50); expect(N(await q('select sum(w.balance - coalesce(l.s, 0)) n from wallets w left join (select user_id, sum(amount) s from wallet_ledger group by 1) l using (user_id)'))).toBe(0)
+    await as('authenticated', B); const [{ r }] = await q('select office_board($1) r', [b1.id]); expect(r).toMatchObject({ owned: true, mine: true, letting: true, rent: 50 }); expect(r.offices).toMatchObject([{ office: '3-2', name: 'Amani Studio', mine: false }]); expect(JSON.stringify(r)).not.toContain(A)
+  })
+  it('refuses the wrong price, a taken office, your own building, an unowned one and silly numbers', async () => {
+    await as('authenticated', A); await fails('select rent_office($1,$2,$3,$4,$5)', [b2.id, '1-1', 50, 'Amani', key(1)], /no owner yet/)
+    await ready(); await as('authenticated', A); const no = (o: string, p: number, n: string, re: RegExp) => fails('select rent_office($1,$2,$3,$4,$5)', [b1.id, o, p, n, key(77)], re)
+    await no('1-1', 1, 'Amani', /rent has changed/); await no('0-1', 50, 'Amani', /Choose an office/); await no('1-17', 50, 'Amani', /Choose an office/); await no('1-1', 50, '<b>', /characters/); await no('1-1', 50, 'VenusHQ', /./)
+    await rent('1-1', 2); await as('authenticated', B); await no('1-2', 50, 'Mine', /own building/); await topUp(O, 1, 'txo'); await as('authenticated', O); await no('1-1', 50, 'Owner', /already rented/)
+  })
+  it('refuses a tenant without enough coins, and more than three offices', async () => {
+    await ready(); await root(); await db.exec(`update public.buildings set office_rent=1000 where id='${b1.id}'`); await as('authenticated', A); await rent('1-1', 3, 'Amani', 1000); await fails('select rent_office($1,$2,$3,$4,$5)', [b1.id, '1-2', 1000, 'Amani', key(4)], /Not enough Venus Coins/)
+    await root(); await db.exec(`update public.buildings set office_rent=10 where id='${b1.id}'`); await topUp(A, 1, 'txa2'); await as('authenticated', A); await rent('1-2', 5, 'Amani', 10); await rent('1-3', 6, 'Amani', 10); await fails('select rent_office($1,$2,$3,$4,$5)', [b1.id, '1-4', 10, 'Amani', key(7)], /up to 3 offices/); await rent('1-3', 8, 'Amani', 10)
+    expect((await q('select * from my_offices()')).length).toBe(3); 
+  })
+  it('adds 30 days to a running let, stops at 60 days ahead, and frees the office when it runs out', async () => {
+    await ready(); await as('authenticated', A); await rent('2-1', 1); await rent('2-1', 2); await rent('2-1', 3); await fails('select rent_office($1,$2,$3,$4,$5)', [b1.id, '2-1', 50, 'Amani', key(4)], /60 days ahead/)
+    await root(); expect(N(await q(`select round(extract(epoch from ends_at - now()) / 86400) n from office_lets`))).toBe(90); await db.exec(`update office_lets set ends_at = now() - interval '1 day'`)
+    await as('authenticated', B); expect((await q('select office_board($1) r', [b1.id]))[0].r.offices).toEqual([]); await as('authenticated', A); await rent('2-1', 5, 'New name')
+  })
+  it('lets only the owner set the rent or stop renting', async () => {
+    await ready(); await as('authenticated', A); await fails('select set_office_rent($1,100,true)', [b1.id], /do not own/); await fails(`update buildings set office_rent=10`, [], /permission denied/)
+    await as('authenticated', B); await fails('select set_office_rent($1,1001,true)', [b1.id], /between 10/); await q('select set_office_rent($1,120,false)', [b1.id]); await as('authenticated', A); await fails('select rent_office($1,$2,$3,$4,$5)', [b1.id, '1-1', 120, 'Amani', key(1)], /not renting/)
+  })
+  it('pays nothing out when the unlimited pass rents, so no coins appear', async () => { await ready(); const b = await coins(B); await as('authenticated', O); await rent('4-4', 1, 'City desk'); expect(await coins(B)).toBe(b) })
+  it('hides the lets from guests and from direct reading', async () => { await as('anon'); await fails('select office_board($1)', [b1.id], /permission denied/); await fails('select * from office_lets', [], /permission denied/); await as('authenticated', A); await fails('select * from office_lets', [], /permission denied/); await fails('select office_rent, owner_id from buildings', [], /permission denied/) })
+  it('offers every stage in the city as a ride stop, in the same place', async () => {
+    const city = parseCity(JSON.parse(readFileSync('public/city/district.json', 'utf8'))), stages = findStages(city, new SolidGrid(city.buildings)), rows = await q(`select * from travel_stops where id like 'stage-%'`); expect(rows.length).toBe(stages.length)
+    for (const s of stages) { const r = rows.find((x) => x.id === s.id); expect(r.name).toBe(s.name); expect(r.x).toBeCloseTo(s.x, 0); expect(r.z).toBeCloseTo(s.z, 0) }
+  })
+})
+
+describe('the control room tools', () => {
+  const calls: [string, unknown[]][] = [["select admin_set_notice('Hello')", []], ['select admin_today()', []], ['select admin_user_detail($1)', [A]], ['select * from admin_offices()', []], ["select admin_end_let('x','1-1','because')", []]]
+  it('refuse everyone but the owner', async () => { await as('authenticated', A); for (const [s, p] of calls) await fails(s, p, /owner|admin|allowed/i); await as('anon'); for (const [s, p] of calls) await fails(s, p, /permission denied/) })
+  it('show a notice to guests, and only plain text', async () => {
+    await as('authenticated', O); await q("select admin_set_notice('Road works on 5th Avenue')"); await fails("select admin_set_notice('<script>')", [], /plain characters/); await as('anon'); expect((await q('select body from city_notice'))[0].body).toBe('Road works on 5th Avenue'); await fails("update city_notice set body='x'", [], /permission denied/)
+  })
+  it('show one User in full, list lets and end one, and log it', async () => {
+    await topUp(B, 100, 'txb'); await topUp(A, 1, 'txa'); await as('authenticated', B); await q('select buy_building($1,$2,$3)', [b1.id, b1.price_credits, key(900)]); await as('authenticated', A); await q('select rent_office($1,$2,$3,$4,$5)', [b1.id, '2-2', 50, 'Amani Studio', key(1)])
+    await as('authenticated', O); const [{ d }] = await q('select admin_user_detail($1) d', [A]); expect(d.offices).toMatchObject([{ office: '2-2' }]); expect(d.ledger[0]).toMatchObject({ kind: 'rent', amount: -50 }); expect((await q('select admin_user_detail($1) d', [B]))[0].d.buildings[0].id).toBe(b1.id)
+    expect((await q('select admin_today() t'))[0].t).toMatchObject({ offices_let: 1, new_today: 3 }); expect(await q('select * from admin_offices()')).toMatchObject([{ office: '2-2', tenant: 'Amani', name: 'Amani Studio' }])
+    await fails('select admin_end_let($1,$2,$3)', [b1.id, '2-2', ''], /reason/); await q('select admin_end_let($1,$2,$3)', [b1.id, '2-2', 'Name breaks the rules']); expect(await q('select * from admin_offices()')).toEqual([]); expect((await q('select action from admin_recent_actions() limit 1'))[0].action).toBe('end_let')
   })
 })

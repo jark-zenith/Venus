@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { spawn } from '../city/player'
+import { officeId } from '../city/interior'
 import { canPay, creditsForUsd, deonCubFare, formatCredits, purse } from '../city/economy'
 import * as api from '../lib/api'
 import { live, type Panel, set, toast, use } from '../lib/store'
@@ -54,7 +55,7 @@ function Building() {
       <form onSubmit={(e) => { e.preventDefault(); a.run(async () => { const n = await api.renameBuilding(id, name); toast(n > 1 ? `Renamed on ${n} buildings and assets` : 'Sign updated') }) }}>
         <label>Name on the sign<input required value={name} maxLength={60} minLength={2} onChange={(e) => setName(e.target.value)} /></label>
         {attached && <p className="dim">This sign belongs to {attached.name}. Renaming it changes every building and asset of that business.</p>}<button disabled={a.busy}>Save name</button></form>
-      <label>Business in this building<select value={deed.enterprise_id ?? ''} disabled={a.busy} onChange={(e) => a.run(async () => { await api.attachBuilding(id, e.target.value || null); toast('Building updated') })}><option value="">None</option>{me!.enterprises.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label></>}
+      <label>Business in this building<select value={deed.enterprise_id ?? ''} disabled={a.busy} onChange={(e) => a.run(async () => { await api.attachBuilding(id, e.target.value || null); toast('Building updated') })}><option value="">None</option>{me!.enterprises.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label><Rents id={id} /></>}
     {a.error}
   </Frame>
 }
@@ -64,7 +65,35 @@ function GoInside({ id }: { id: string }) { const near = use((s) => s.near === i
 /** The lift: every floor of the building you are in. */
 function Lift() {
   const q = use((s) => s.inside); if (!q) return null
-  return <Frame title={`${q.name}, lift`}><div className="floors">{q.floors.map((f, i) => ({ ...f, i })).reverse().map((f) => <button key={f.i} disabled={f.i === q.at} onClick={() => live.floor(f.i)}><b>{f.label}</b>{f.name}{f.i === q.at && ', you are here'}</button>)}</div></Frame>
+  return <Frame title={`${q.name}, lift`}><p className="dim">Choose a floor. The doors close and the lift takes you there.</p><div className="floors">{q.floors.map((f, i) => ({ ...f, i })).reverse().map((f) => <button key={f.i} disabled={f.i === q.at} onClick={() => live.lift(f.i)}><b>{f.label}</b>{f.name}{f.i === q.at && ', you are here'}</button>)}</div></Frame>
+}
+
+/** One office: rent it, add more days, or see why it cannot be rented. */
+function Office() {
+  const inside = use((s) => s.inside), room = use((s) => s.room), board = use((s) => s.board), me = use((s) => s.me), a = useAction(), key = useRef(newKey()), id = officeId(room)
+  const mine = board?.offices.find((o) => o.office === id && o.mine), [name, setName] = useState(mine?.name ?? '')
+  if (!inside || !id) return null
+  const taken = board?.offices.find((o) => o.office === id && !o.mine), until = (t: string) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+  return <Frame title={`Office ${id}`}><p className="dim">{inside.name}, floor {id.split('-')[0]}</p>
+    {!me ? <NeedAccount to="rent an office" /> : !board ? <p>Offices here are not open for rent yet.</p> : taken ? <p><span className="tag blue">Rented</span> <b>{taken.name}</b> has this office until {until(taken.ends_at)}.</p>
+      : board.mine ? <><p><span className="tag gold">Your building</span> This office is free.</p><p><button onClick={() => set({ panel: 'building', selected: inside.id })}>Set the rent</button></p></>
+      : !board.owned ? <><p>Nobody owns this building yet. Once someone buys it, they can rent out its offices.</p><p><button onClick={() => set({ panel: 'building', selected: inside.id })}>See the building</button></p></>
+      : !board.letting && !mine ? <p>The owner is not renting out offices here right now.</p>
+      : <form onSubmit={(e) => { e.preventDefault(); a.run(async () => { const end = await api.rentOffice(inside.id, id, board.rent, name.trim(), key.current); key.current = newKey(); toast(`Office ${id} is yours until ${until(end)}`); open(null) }) }}>
+        <p>{mine ? <><span className="tag gold">Yours</span> until {until(mine.ends_at)}</> : <span className="tag green">To let</span>} <b>{formatCredits(board.rent)}</b> for 30 days</p>
+        <label>Name on the door<input required value={name} minLength={2} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Your business or team" /></label>
+        <p className="dim">The rent goes to the owner of the building. It does not renew by itself, and there are no refunds. Your balance: {purse(me)}</p>
+        <button disabled={a.busy || !board.letting || !canPay(me, board.rent)}>{!canPay(me, board.rent) ? 'Not enough coins' : mine ? 'Add 30 days' : 'Rent this office'}</button>{a.error}</form>}
+  </Frame>
+}
+/** For the building's owner: the rent, and who is in. */
+function Rents({ id }: { id: string }) {
+  const { data, note } = useLoad(() => api.officeBoard(id), [id]), a = useAction(), [rent, setRent] = useState<number | null>(null), [letting, setLetting] = useState<boolean | null>(null)
+  if (!data) return <><h3>Offices for rent</h3>{note}</>
+  const r = rent ?? data.rent, on = letting ?? data.letting
+  return <><h3>Offices for rent</h3><form onSubmit={(e) => { e.preventDefault(); a.run(async () => { await api.setOfficeRent(id, r, on); toast(on ? `Offices are to let at ${formatCredits(r)}` : 'Your offices are no longer to let'); live.readBoard(id) }) }}>
+    <label className="tick"><input type="checkbox" checked={on} onChange={(e) => setLetting(e.target.checked)} /> Rent out free offices</label><label>Rent for 30 days, 10 to 1,000 coins<input type="number" required min={10} max={1000} step={1} value={r} onChange={(e) => setRent(Number(e.target.value))} /></label><button disabled={a.busy}>Save rent</button>{a.error}</form>
+    {data.offices.length ? <table><thead><tr><th>Office</th><th>Tenant</th><th>Until</th></tr></thead><tbody>{data.offices.map((o) => <tr key={o.office}><td>{o.office}</td><td>{o.name}</td><td>{new Date(o.ends_at).toLocaleDateString('en-GB')}</td></tr>)}</tbody></table> : <p className="dim">No tenants yet.</p>}</>
 }
 
 function Directory() {
@@ -94,7 +123,7 @@ function BusinessForm({ start, done }: { start: any; done: () => void }) {
     {a.error}<div className="row"><button disabled={a.busy}>Save</button><button type="button" className="quiet" onClick={done}>Cancel</button></div></form></Frame>
 }
 
-export const KIND: Record<string, string> = { topup: 'M-Pesa top-up', building: 'Building', service: 'City service', travel: 'Deon Cub ride', refund: 'Refund', grant: 'Given by the city' }
+export const KIND: Record<string, string> = { topup: 'M-Pesa top-up', building: 'Building', service: 'City service', travel: 'Deon Cub ride', refund: 'Refund', grant: 'Given by the city', rent: 'Office rent', rent_income: 'Rent received' }
 function Wallet() {
   const me = use((s) => s.me)
   const pay = useLoad(api.paymentsOpen), sums = useLoad(() => (me ? api.myWallet() : Promise.resolve(null)), [me?.balance, me?.userId]), services = useLoad(api.listServices)
@@ -103,7 +132,7 @@ function Wallet() {
   return <Frame title="City wallet">{me.unlimited ? <div className="card golden"><small>Venus City · Owner</small><b>Unlimited</b><span>{me.displayName}</span></div> : <div className="card"><small>Venus Coins</small><b>{Math.round(me.balance).toLocaleString('en-US')}</b><span>{me.displayName}</span></div>}
     {me.unlimited && <p className="dim">Everything in the city is covered. Purchases are recorded at full price, and no coins are taken.</p>}
     {!me.unlimited && <WelcomeCoins />}
-    {sums.data && <dl className="sums"><Sum t="Topped up" n={sums.data.topped_up} /><Sum t="Given by the city" n={sums.data.granted} /><Sum t="Spent" n={sums.data.spent} /></dl>}
+    {sums.data && <dl className="sums"><Sum t="Topped up" n={sums.data.topped_up} /><Sum t="Given by the city" n={sums.data.granted} />{!!sums.data.rent_income && <Sum t="Rent received" n={sums.data.rent_income} />}<Sum t="Spent" n={sums.data.spent} /></dl>}
     {!me.unlimited && <><h3>Top up with M-Pesa</h3>{pay.note}{pay.data && (pay.data.payments_enabled && pay.data.provider === 'mpesa' ? <Mpesa test={pay.data.payment_mode === 'test'} /> : <p>Top-ups are not open yet.</p>)}<p className="dim">$1 = 1,000 Venus Coins. Coins are spent in the city and can't be transferred or cashed out.</p></>}
     <h3>City services</h3>{services.note}{services.data?.map((s) => <Service key={s.id} s={s} />)}
     <p><button className="link" onClick={() => open('transactions')}>See all transactions</button></p></Frame>
@@ -189,6 +218,6 @@ function CityMap() {
   return <Frame title="Central district" wide><MapView mine={me?.buildings} /><p className="key"><i style={{ background: MAP.sale }} />For sale <i style={{ background: MAP.owned }} />Owned <i style={{ background: MAP.mine }} />Yours <i style={{ background: '#e5484d' }} />You</p></Frame>
 }
 
-const Help = () => <Frame title="Controls"><table><tbody>{[['W A S D or arrows', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump'], ['Drag the mouse', 'Look around'], ['Scroll', 'Zoom'], ['E', 'Go inside, use the lift, stairs or desk, or open the building next to you'], ['Q', 'Stairs down'], ['M', 'Map'], ['Esc', 'Close a window']].map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}</tbody></table></Frame>
-const PANELS: Record<string, () => ReactNode> = { building: Building, directory: Directory, wallet: Wallet, travel: Travel, account: Account, map: CityMap, owner: Owner, help: Help, talk: Talk, lift: Lift, character: Character, mine: Mine, firms: Directory, assistants: Assistants, transactions: Transactions, settings: Settings }
+const Help = () => <Frame title="Controls"><table><tbody>{[['W A S D or arrows', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump'], ['Drag the mouse', 'Look around'], ['Scroll', 'Zoom'], ['V', 'Change the camera: back, eye, front or top view'], ['E', 'Go inside, call the lift, use the stairs or desk, rent an office, take a Cub at a stage, or open the building next to you'], ['Q', 'Stairs down'], ['M', 'Map'], ['Esc', 'Close a window'], ['On a phone', 'Left circle walks, drag to look, two fingers zoom']].map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}</tbody></table></Frame>
+const PANELS: Record<string, () => ReactNode> = { building: Building, directory: Directory, wallet: Wallet, travel: Travel, account: Account, map: CityMap, owner: Owner, help: Help, talk: Talk, lift: Lift, office: Office, character: Character, mine: Mine, firms: Directory, assistants: Assistants, transactions: Transactions, settings: Settings }
 export function Panels() { const p = use((s) => s.panel), sel = use((s) => s.selected), talk = use((s) => s.talk); if (!p) return null; const P = PANELS[p]; return <P key={p === 'building' ? sel : p === 'talk' ? talk : p} /> }

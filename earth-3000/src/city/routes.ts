@@ -1,5 +1,6 @@
 // Finds the way a Deon Cub drives between two stops, along the real streets.
 import type { SolidGrid } from './collision'
+import { LIMIT } from './traffic'
 import type { Pt, Road } from './types'
 
 export interface Network { pts: Pt[]; next: [number, number][][]; main: boolean[] }
@@ -47,7 +48,10 @@ export function poseAt(r: Route, d: number) {
   const a = pointAt(r, d - 3), b = pointAt(r, d + 3), p = pointAt(r, d), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, side = Math.min(1.5, d * 0.1, (r.length - d) * 0.1)
   return { x: p[0] - ((b[1] - a[1]) / l) * side, z: p[1] + ((b[0] - a[0]) / l) * side, heading: Math.atan2(b[0] - a[0], b[1] - a[1]) }
 }
-/** Seconds for a ride: about 150 km/h, never under 6 s or over 40 s. */
-export const rideTime = (length: number) => Math.max(6, Math.min(40, length / 42))
+const GENTLE = 0.14
+/** Seconds for a ride. The Cub cruises at the 40 km/h city limit and never goes faster. */
+export const rideTime = (length: number) => Math.max(6, length / (LIMIT * (1 - GENTLE)))
+/** The Cub's speed in metres a second, t seconds into the ride. */
+export const rideSpeed = (length: number, t: number) => { const T = rideTime(length), h = 0.05; return (length * (rideProgress((t + h) / T) - rideProgress((t - h) / T))) / (2 * h) }
 /** Share of the way covered at share k of the time: pulls away gently, cruises, slows to a stop. */
-export function rideProgress(k: number, a = 0.14) { k = Math.max(0, Math.min(1, k)); const v = 1 / (2 * a * (1 - a)); return k < a ? k * k * v : k > 1 - a ? 1 - (1 - k) * (1 - k) * v : (k - a / 2) / (1 - a) }
+export function rideProgress(k: number, a = GENTLE) { k = Math.max(0, Math.min(1, k)); const v = 1 / (2 * a * (1 - a)); return k < a ? k * k * v : k > 1 - a ? 1 - (1 - k) * (1 - k) * v : (k - a / 2) / (1 - a) }

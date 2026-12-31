@@ -66,9 +66,13 @@ function decalGeometry() {
   put([0, 0.52, -1.965], [-1, 0, 0], up, 0.5, 0.15, plate); put([0, 0.78, -1.965], [-1, 0, 0], up, 0.24, 0.24, logo)
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeBoundingSphere(); return g
 }
+let polished = false
+/** Lacquered paint that mirrors the sky, or a simple shine on light graphics. Set before the first Cub is built. */
+export function polishCubs(on: boolean) { polished = on }
+const bodyPaint = () => (polished ? new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 0.9 }) : new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#5a6472', shininess: 70 }))
 let kit: { near: THREE.BufferGeometry; far: THREE.BufferGeometry; decals: THREE.BufferGeometry; body: THREE.Material; ink: THREE.Material } | undefined
 export function cubKit() {
-  return (kit ??= { near: cubGeometry(2), far: cubGeometry(1), decals: decalGeometry(), body: new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#5a6472', shininess: 70 }),
+  return (kit ??= { near: cubGeometry(2), far: cubGeometry(1), decals: decalGeometry(), body: bodyPaint(),
     ink: new THREE.MeshBasicMaterial({ alphaTest: 0.4, map: canvasTexture(1024, 512, (c) => {
       c.textBaseline = 'middle'; c.font = 'italic 700 190px "Trebuchet MS", system-ui, sans-serif'; const a = c.measureText('Deon ').width, b = c.measureText('Cub').width, k = Math.min(1, 960 / (a + b)); c.save(); c.translate(512, 132); c.scale(k, k)
       c.fillStyle = '#fff'; c.fillText('Deon ', -(a + b) / 2, 0); c.fillStyle = '#ffd21f'; c.fillText('Cub', a - (a + b) / 2, 0); c.restore()

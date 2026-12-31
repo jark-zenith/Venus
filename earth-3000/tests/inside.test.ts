@@ -13,7 +13,7 @@ const doors = central.map((b) => ({ b, door: doorOf(b, street, solids) })), plac
 
 /** Walks a floor from the lift or front door and returns the rooms and spots nobody can get to. */
 function lost(i: Interior, f: FloorInfo) {
-  const p = planFloor(f, i.floors.length, i.host), s = floorSolids(p), S = 0.2, nx = Math.ceil(p.w / S), nz = Math.ceil(p.d / S), seen = new Uint8Array(nx * nz), from = f.n ? p.landing : p.start
+  const p = planFloor(f, i.floors.length, i.host), s = floorSolids(p, true), S = 0.2, nx = Math.ceil(p.w / S), nz = Math.ceil(p.d / S), seen = new Uint8Array(nx * nz), from = f.n ? p.landing : p.start
   const free = (a: number, b: number) => { const x = a * S - p.w / 2, z = b * S - p.d / 2; return !s.inside(x, z) && !s.nearest(x, z, 0.44) }, cell = (x: number, z: number) => [Math.round((x + p.w / 2) / S), Math.round((z + p.d / 2) / S)]
   const [a, b] = cell(...from); if (!free(a, b)) return [`${i.id} ${f.name}: start blocked`]
   const todo = [[a, b]]; seen[b * nx + a] = 1

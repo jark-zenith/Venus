@@ -1,6 +1,6 @@
 import type { Launch } from '../city/launch'
 import type { Deed } from '../city/types'
-import { get, set } from './store'
+import { type Board, get, live, set } from './store'
 import { supabase } from './supabase'
 
 const ok = <T,>(r: { data: T; error: { message: string } | null }): NonNullable<T> => { if (r.error) throw new Error(r.error.message); return r.data as NonNullable<T> }
@@ -80,7 +80,7 @@ export const saveLook = async (appearance: object) => { ok(await supabase.from('
 export interface Card { id: string; username: string | null; display_name: string; bio: string; country: string | null; public_profile: boolean; created_at: string; status: string; preferences: Record<string, any>; stats: Record<string, number> }
 export const myProfile = async () => (await rpc('my_profile', {})) as Card
 export const saveProfile = async (c: Card) => { await run('save_profile', { p_display_name: c.display_name, p_username: c.username ?? '', p_bio: c.bio, p_country: c.country ?? '', p_public: c.public_profile, p_preferences: c.preferences }); await loadMe() }
-export const myWallet = async () => (await rpc('my_wallet', {})) as { balance: number; topped_up: number; granted: number; refunded: number; spent: number }
+export const myWallet = async () => (await rpc('my_wallet', {})) as { balance: number; topped_up: number; granted: number; refunded: number; rent_income?: number; spent: number }
 export const myWelcome = async () => (await rpc('my_welcome', {})) as { claimed: boolean; owner: boolean }
 export const phoneReady = () => !!identity?.phoneStatus
 export const phoneStatus = async () => identity?.phoneStatus ? identity.phoneStatus() : { confirmed: false }
@@ -138,3 +138,26 @@ export const adminSetService = (id: string, price: number, active: boolean) => r
 export const adminServicesList = async () => ok(await supabase.from('city_services').select('*').order('name')) as { id: string; name: string; description: string; price_credits: number; active: boolean }[]
 export const adminOwners = async () => Object.fromEntries(((await rpc('admin_building_owners', {})) as any[]).map((r) => [r.id, r.owner as string])) as Record<string, string>
 export const adminActions = async () => (await rpc('admin_recent_actions', {})) as { action: string; target: string; details: any; created_at: string }[]
+
+// ---------- Offices for rent
+/** Reads the doors of the building the User is in. Guests and older databases simply see no names. */
+export async function loadBoard(id: string) {
+  if (!get().me) return
+  const r = await supabase.rpc('office_board', { p_building: id }); if (r.error || get().inside?.id !== id) return
+  set({ board: { id, ...(r.data as Omit<Board, 'id'>) } }); live.repaint(id)
+}
+live.readBoard = (id) => { loadBoard(id).catch(() => {}) }
+export const rentOffice = async (building: string, office: string, rent: number, name: string, key: string) => { const end = await rpc('rent_office', { p_building: building, p_office: office, p_expected_rent: rent, p_name: name, p_key: key }); await Promise.all([loadBoard(building), loadMe()]); return String(end) }
+export const setOfficeRent = async (building: string, rent: number, letting: boolean) => { await run('set_office_rent', { p_building: building, p_rent: rent, p_letting: letting }) }
+export const officeBoard = async (building: string) => (await rpc('office_board', { p_building: building })) as Omit<Board, 'id'>
+export const myOffices = async () => (await rpc('my_offices', {})) as { building_id: string; office: string; name: string; rent_credits: number; ends_at: string }[]
+
+// ---------- More for the city's owner
+export interface Today { new_today: number; new_week: number; locked: number; rides_today: number; offices_let: number; paid_topups: number; review_topups: number; spent_week: Record<string, number> }
+export const adminToday = async () => (await rpc('admin_today', {})) as Today
+export const adminUserDetail = async (user: string) => (await rpc('admin_user_detail', { p_user: user })) as { buildings: { id: string; name: string | null }[]; businesses: { id: string; name: string; suspended: boolean }[]; offices: { building: string; office: string; name: string; ends_at: string }[]; ledger: any[] }
+export const adminOffices = async () => (await rpc('admin_offices', {})) as { building_id: string; building: string | null; owner: string | null; office: string; name: string; tenant: string; rent_credits: number; ends_at: string }[]
+export const adminEndLet = (building: string, office: string, reason: string) => run('admin_end_let', { p_building: building, p_office: office, p_reason: reason })
+export const adminSetNotice = async (text: string) => { await run('admin_set_notice', { p_body: text }); await loadNotice() }
+/** The owner's message to everyone. No message, or no answer, shows nothing. */
+export async function loadNotice() { const r = await supabase.from('city_notice').select('body').maybeSingle(); if (!r.error) set({ notice: r.data?.body ?? '' }) }

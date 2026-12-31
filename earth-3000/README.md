@@ -44,7 +44,8 @@ Build a persistent, explorable 3D city in the browser, beginning with one polish
 - Add a wallet with the conversion **US$1 real-money top-up = 1,000 city credits**.
 - Allow credits to be spent on building purchases, services, and city expenses such as travel in Pruden Industries' electric **Deon Cubs**.
 - Route customer purchase proceeds to the owner's configured merchant account. Do not promise settlement until the receiving account is configured during payment setup.
-- Initial economy boundaries: no user-to-user transfers, credit cash-outs, or payouts to other business owners unless separately defined and approved.
+- Office rent is the one approved way coins move between Users: a tenant pays the building's owner 10 to 1,000 coins for 30 days, up to 3 offices each. It never creates coins.
+- Initial economy boundaries: no other user-to-user transfers, credit cash-outs, or payouts to other business owners unless separately defined and approved.
 - Provide an owner view of buildings, business listings, purchases, and wallet ledger entries.
 - Treat the wallet as a server-verified ledger. Never trust a balance supplied by the browser; issue credits only after confirmed payment-provider notification.
 - Make payment confirmation idempotent and test the $1-to-1,000-credit conversion.
