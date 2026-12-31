@@ -12,9 +12,9 @@ export const pages: Record<string, LazyExoticComponent<ComponentType>> = {
   "/checkout": lazy(() => import("@/features/storefront/CheckoutPage")),
   "/checkout/confirmation": lazy(() => import("@/features/storefront/ConfirmationPage")),
 
-  // Venus City launch countdown (public, no backend dependency yet)
-  "/venus-city": lazy(() => import("@/features/storefront/VenusCityCountdownPage")),
-  // The city itself (earth-3000/): approved testers only, checked by its own database
+  // The old countdown address now opens the city
+  "/venus-city": lazy(() => import("@/features/storefront/VenusCityRedirect")),
+  // The city itself (earth-3000/): open to everyone; its own database decides who may do what
   "/venus-city/world": lazy(() => import("@/features/storefront/VenusCityWorldPage")),
 
   // Host a meeting: Nairobi intro, Venus Tower, meeting room

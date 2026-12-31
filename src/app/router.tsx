@@ -39,6 +39,8 @@ function readLocation(): RouterState {
 }
 
 function isClientRoutable(url: URL): boolean {
+  // Venus City's page has its own content security policy, so it always needs a full page load.
+  if (/^\/venus-city(\/|$)/.test(url.pathname) && !window.location.pathname.startsWith("/venus-city")) return false;
   return url.origin === window.location.origin && Boolean(matchAppRoute(url.pathname));
 }
 
@@ -61,7 +63,8 @@ export function RouterProvider({
   const navigate = useCallback((to: string, options?: { replace?: boolean }) => {
     const url = new URL(to, window.location.href);
     if (fullPageNavigation || !isClientRoutable(url)) {
-      window.location.assign(url.href);
+      if (options?.replace) window.location.replace(url.href);
+      else window.location.assign(url.href);
       return;
     }
     const next = normalizePath(url.pathname) + url.search + url.hash;

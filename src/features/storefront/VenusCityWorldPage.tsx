@@ -27,7 +27,7 @@ const identity: Identity = {
   },
 };
 
-/** Venus City (Earth 3000). It shows the countdown until its own server says the city is open. */
+/** Venus City (Earth 3000). Anyone may explore; its own server decides who may do what. */
 export default function VenusCityWorldPage() {
   return <Gate identity={identity} />;
 }

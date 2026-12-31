@@ -10,13 +10,16 @@ import { LANDMARK_NAMES } from '../scene/landmarks'
 import { Panels } from './Panels'
 import { AccountCircle } from './Account'
 import { cityTime, partOfDay } from '../city/clock'
+import { celebrating } from '../city/launch'
 
 /** `auto` starts the descent by itself once the city is ready. */
 export default function App({ auto = false }: { auto?: boolean }) {
   const phase = use((s) => s.phase)
   useEffect(() => {
-    loadDeeds().catch(() => toast('City records are offline. You can still explore.')); loadMe().catch(() => {})
-    const { data } = supabase.auth.onAuthStateChange((e) => { if (e === 'SIGNED_OUT') set({ me: null }); if (e === 'SIGNED_IN' && !get().me) setTimeout(() => loadMe().catch(() => {}), 0) })
+    // Building records are for people with an account; guests just explore.
+    const records = () => loadDeeds().catch(() => toast('City records are offline. You can still explore.'))
+    supabase.auth.getSession().then(({ data }) => { if (data.session) { records(); loadMe().catch(() => {}) } })
+    const { data } = supabase.auth.onAuthStateChange((e) => { if (e === 'SIGNED_OUT') set({ me: null }); if (e === 'SIGNED_IN' && !get().me) setTimeout(() => { records(); loadMe().catch(() => {}) }, 0) })
     return () => data.subscription.unsubscribe()
   }, [])
   useEffect(() => { const c = new URLSearchParams(location.search).get('topup'); if (c) { toast('Thank you. Coins appear once the payment is confirmed.'); history.replaceState(null, '', location.pathname) } }, [])
@@ -56,11 +59,13 @@ function Clock() {
   return <time className="clock" title="Nairobi time"><b>{cityTime(now)}</b> {partOfDay(now)}</time>
 }
 function Hud() {
+  const me = use((s) => s.me)
+  useEffect(() => { if (celebrating(live.time ?? Date.now())) toast('Happy New Year 2027! Welcome to Venus City.') }, [])
   const near = use((s) => s.near), deed = use((s) => (s.near ? s.deeds[s.near] : undefined)), panel = use((s) => s.panel), riding = use((s) => s.riding)
   const B = ({ p, children }: { p: Panel; children: any }) => <button aria-pressed={panel === p} onClick={() => set({ panel: panel === p ? null : p })}>{children}</button>
   const door = use((s) => s.door), inside = use((s) => s.inside), spot = use((s) => s.spot), room = use((s) => s.room), top = inside && inside.at === inside.floors.length - 1
   if (riding) return <Credit />
-  return <><nav className="top"><b className="brand">Venus City</b><Clock /><B p="map">Map</B><B p="directory">Businesses</B><B p="travel">Travel</B><button aria-pressed={panel === 'talk'} onClick={() => set(panel === 'talk' ? { panel: null } : { panel: 'talk', talk: 'guide' })}>Ask Zuri</button><B p="help">Controls</B><AccountCircle /></nav>
+  return <><nav className="top"><b className="brand">Venus City</b><Clock /><B p="map">Map</B><B p="directory">Businesses</B><B p="travel">Travel</B><button aria-pressed={panel === 'talk'} onClick={() => set(panel === 'talk' ? { panel: null } : { panel: 'talk', talk: 'guide' })}>Ask Zuri</button><B p="help">Controls</B>{!me && <button className="join" onClick={() => set({ panel: 'account' })}>Create account</button>}<AccountCircle /></nav>
     {inside && <><div key={inside.at + inside.id} className="blink" /><p className="where" role="status"><b>{inside.name}</b> <span>{inside.at ? `Floor ${inside.floors[inside.at].label}` : 'Ground floor'}, {inside.floors[inside.at].name}{room && room !== inside.floors[inside.at].name ? ` · ${room}` : ''}</span><button className="quiet" onClick={() => live.leave()}>Leave building</button></p></>}
     {inside && spot && !panel && (spot.kind === 'stairs' && inside.at > 0 && !top ? <div className="near two"><button onClick={() => live.act()}><kbd>E</kbd> Stairs up</button><button onClick={() => live.act(true)}><kbd>Q</kbd> Stairs down</button></div>
       : <button className="near" onClick={() => live.act()}><kbd>E</kbd><span>{{ exit: 'Go out to the street', lift: 'Call the lift', stairs: top && inside.at > 0 ? 'Stairs down' : 'Stairs up', host: 'Talk to the AI host', closed: `${spot.label} (closed)` }[spot.kind]}</span></button>)}

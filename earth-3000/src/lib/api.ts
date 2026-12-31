@@ -45,6 +45,8 @@ export async function setAvatar(file: File | null) {
 /** Venus Work owns the login. The page that hosts the city passes these in; they are absent on the local preview. */
 export interface Identity { token(): Promise<string | null>; signOut(): Promise<void>; signInUrl: string; onSignOut(f: () => void): () => void }
 let identity: Identity | undefined
+/** Why the last sign-in failed, shown where people sign in. */
+export const note = { signIn: '' }
 const WHO = 'earth-3000-who', subject = (t: string) => { try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub as string } catch { return '' } }
 /** Swaps the Venus Work sign-in for a city session. The server checks it; the browser's word counts for nothing. */
 export async function enterWith(id: Identity): Promise<'signed-out' | 'waiting' | 'locked' | 'in'> {
@@ -55,7 +57,7 @@ export async function enterWith(id: Identity): Promise<'signed-out' | 'waiting' 
   const r = await call<{ state: 'in' | 'waiting' | 'locked'; token_hash?: string }>('city-login', { token }, 'Venus City could not sign you in. Please try again')
   if (r.state !== 'in' || !r.token_hash) { await supabase.auth.signOut({ scope: 'local' }); return r.state === 'locked' ? 'locked' : 'waiting' }
   const v = await supabase.auth.verifyOtp({ type: 'magiclink', token_hash: r.token_hash }); if (v.error) throw v.error
-  sessionStorage.setItem(WHO, who); return 'in'
+  sessionStorage.setItem(WHO, who); note.signIn = ''; return 'in'
 }
 
 /** Asks the server whether the signed-in account may enter the city. */
