@@ -24,7 +24,7 @@ beforeAll(async () => {
     create schema auth; create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now());
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
     grant usage on schema auth, public to anon, authenticated, service_role; grant execute on function auth.uid() to anon, authenticated, service_role;`)
-  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles', '0011_launch_clock', '0012_welcome_coins']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
+  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles', '0011_launch_clock', '0012_welcome_coins', '0013_welcome_phone']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
   await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values ('${A}','a@x.test','{"display_name":"Amani"}'),('${B}','b@x.test','{"is_admin":true,"role":"admin"}'),('${O}','owner@x.test','{}')`)
   await db.exec(`insert into city_admins(user_id) values ('${O}'); update city_admins set unlimited=true; update city_settings set public_open=true, opens_at='2020-01-01'`)
   ;[b1, b2] = await q(`select id, price_credits from buildings where status='available' order by price_credits, id limit 2`)
@@ -156,14 +156,44 @@ describe('early access', () => {
 describe('welcome coins', () => {
   const V = (n: number) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`, join = (n: number, u: string) => q('insert into identity_links(venus_user_id,user_id) values ($1,$2)', [V(n), u])
   const has = async (u: string) => { await root(); return Number((await q('select balance from wallets where user_id=$1', [u]))[0].balance) }
-  it('gives a new player 2,000 coins once, shown in their history', async () => {
-    await as('service_role'); await join(1, A); expect(await has(A)).toBe(2000)
-    await q('delete from identity_links where user_id=$1', [A]); await as('service_role'); await join(2, A); expect(await has(A)).toBe(2000); expect(await has(B)).toBe(0)
-    await as('authenticated', A); expect(await q('select kind, note, amount::int from wallet_ledger')).toEqual([{ kind: 'grant', note: 'Welcome gift', amount: 2000 }]); expect((await q('select my_wallet() w'))[0].w).toMatchObject({ balance: 2000, granted: 2000, topped_up: 0 })
+  const claim = async (u: string, phone: string, venus = V(1)) => (await q('select claim_welcome_coins($1,$2,$3) r', [u, phone, venus]))[0].r
+  it('does not grant coins when a Venus Work account is linked', async () => {
+    await as('service_role'); await join(1, A); expect(await has(A)).toBe(0)
+    await as('authenticated', A); expect((await q('select my_welcome() w'))[0].w).toMatchObject({ claimed: false, owner: false })
+  })
+  it('gives 2,000 coins once a verified Kenyan number claims them, and never again for that number', async () => {
+    await as('service_role'); await join(1, A)
+    expect(await claim(A, '0712 345 678')).toEqual({ status: 'granted' })
+    expect(await claim(A, '+254712345678')).toEqual({ status: 'already' })
+    expect(await has(A)).toBe(2000)
+    await as('authenticated', A); expect(await q('select kind, note, amount::int from wallet_ledger')).toEqual([{ kind: 'grant', note: 'Welcome gift', amount: 2000 }]); expect((await q('select my_wallet() w'))[0].w).toMatchObject({ balance: 2000, granted: 2000, topped_up: 0 }); expect((await q('select my_welcome() w'))[0].w.claimed).toBe(true)
+    await as('service_role'); await join(2, B)
+    expect(await claim(B, '254712345678', V(2))).toEqual({ status: 'phone_used' }); expect(await has(B)).toBe(0)
+  })
+  it('keeps the phone used after the first account is deleted', async () => {
+    const C = '00000000-0000-4000-8000-00000000000c'
+    await as('service_role'); await join(1, A); expect(await claim(A, '0112345678')).toEqual({ status: 'granted' })
+    await root(); await q('update welcome_grants set user_id=null where user_id=$1', [A])
+    await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values ('${C}','c@x.test','{"display_name":"Ciku"}')`)
+    await as('service_role'); await join(5, C); expect(await claim(C, '+254112345678', V(5))).toEqual({ status: 'phone_used' }); expect(await has(C)).toBe(0)
+  })
+  it('does not claw back coins that were already granted before a phone was required', async () => {
+    await root(); await q(`insert into wallet_ledger(user_id,amount,kind,reference,idempotency_key,note) values ($1::uuid,2000,'grant','welcome','welcome:'||$1::text,'Welcome gift')`, [B])
+    await q(`insert into welcome_grants(user_id,legacy) values ($1,true)`, [B])
+    await as('service_role'); expect(await claim(B, '0700111222', V(8))).toEqual({ status: 'already' }); expect(await has(B)).toBe(2000)
+    expect((await q('select phone_e164 from welcome_grants where user_id=$1', [B]))[0].phone_e164).toBe('+254700111222')
+  })
+  it('normalises Kenyan mobiles and rejects other numbers', async () => {
+    await root()
+    expect((await q(`select private.normalize_ke_phone('0712 345 678') a, private.normalize_ke_phone('254112345678') b, private.normalize_ke_phone('712345678') c`))[0]).toEqual({ a: '+254712345678', b: '+254112345678', c: '+254712345678' })
+    expect((await q(`select private.normalize_ke_phone('0201234567') n`))[0].n).toBeNull()
+    await as('service_role'); await fails(`select claim_welcome_coins($1,'0201234567')`, [A], /Kenyan mobile/)
   })
   it('gives nothing to the unlimited owner, and players cannot give it to themselves', async () => {
-    await as('service_role'); await join(3, O); await root(); expect(await q('select 1 from wallet_ledger where user_id=$1', [O])).toHaveLength(0)
-    await as('authenticated', B); await fails('insert into identity_links(venus_user_id,user_id) values ($1,$2)', [V(4), B], /permission denied/); expect(await has(B)).toBe(0)
+    await as('service_role'); await join(3, O); expect(await claim(O, '0712345678', V(3))).toEqual({ status: 'owner' }); await root(); expect(await q('select 1 from wallet_ledger where user_id=$1', [O])).toHaveLength(0)
+    await as('authenticated', B); await fails('insert into identity_links(venus_user_id,user_id) values ($1,$2)', [V(4), B], /permission denied/)
+    await fails(`select claim_welcome_coins($1,'0712345678')`, [B], /permission denied/); await fails('select * from welcome_grants', [], /permission denied/); expect(await has(B)).toBe(0)
+    await as('anon'); await fails(`select claim_welcome_coins($1,'0712345678')`, [B], /permission denied/)
   })
 })
 

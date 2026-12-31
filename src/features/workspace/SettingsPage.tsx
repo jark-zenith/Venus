@@ -12,12 +12,14 @@ import {
   Dialog,
   ErrorState,
   Field,
+  Input,
   LoadingBlock,
   PageHeader,
   useToast,
 } from "@/components/ui";
-import { changeMyPassword, getMyConsents, sendPasswordResetEmail, signOutEverywhere, type ConsentRecord } from "@/lib/api";
+import { changeMyPassword, confirmPhoneVerification, getMyConsents, sendPasswordResetEmail, signOutEverywhere, startPhoneVerification, type ConsentRecord } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { phoneConfirmed } from "@/lib/phone";
 import { formatDateTime } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { PasswordInput, PASSWORD_MIN } from "../auth/shared";
@@ -65,10 +67,104 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
+      <PhoneCard />
       <PasswordCard usesGoogle={provider === "google"} />
       <SessionsCard />
       <ConsentsCard />
     </div>
+  );
+}
+
+function PhoneCard() {
+  const { user, refresh } = useAuth();
+  const toast = useToast();
+  const verified = phoneConfirmed(user);
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const send = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setFailure(null);
+    setBusy(true);
+    try {
+      setSentTo(await startPhoneVerification(phone));
+      toast("We sent a code to that phone.", "success");
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : "The verification code could not be sent.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirm = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!sentTo) return;
+    setFailure(null);
+    setBusy(true);
+    try {
+      await confirmPhoneVerification(sentTo, code);
+      setCode("");
+      await refresh();
+      toast("Your phone number is verified.", "success");
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : "That code was not accepted.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Phone number</CardTitle>
+        <CardDescription>
+          Verify a Kenyan mobile number to claim 2,000 Venus City coins. Each number can claim the gift once, even if the account is later deleted.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {verified ? (
+          <Alert tone="success" title="Phone verified">
+            This account has a verified phone number. Venus City uses that confirmation before granting welcome coins.
+          </Alert>
+        ) : (
+          <>
+            {failure ? <Alert tone="danger">{failure}</Alert> : null}
+            {!sentTo ? (
+              <form onSubmit={send} className="grid gap-4">
+                <Field label="Kenyan mobile number" hint="Safaricom, Airtel or Telkom numbers such as 0712 345 678.">
+                  {({ id, describedBy }) => (
+                    <Input id={id} aria-describedby={describedBy} type="tel" autoComplete="tel" inputMode="tel" placeholder="0712 345 678" value={phone} onChange={(event) => setPhone(event.target.value)} required maxLength={24} />
+                  )}
+                </Field>
+                <Button type="submit" loading={busy}>
+                  Send verification code
+                </Button>
+              </form>
+            ) : (
+              <form onSubmit={confirm} className="grid gap-4">
+                <p className="text-sm text-mut">Enter the 6-digit code sent to {sentTo}.</p>
+                <Field label="Verification code">
+                  {({ id, describedBy }) => (
+                    <Input id={id} aria-describedby={describedBy} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value)} required />
+                  )}
+                </Field>
+                <div className="flex flex-wrap gap-3">
+                  <Button type="submit" loading={busy}>
+                    Verify phone
+                  </Button>
+                  <Button type="button" variant="secondary" disabled={busy} onClick={() => { setSentTo(null); setCode(""); }}>
+                    Use a different number
+                  </Button>
+                </div>
+              </form>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

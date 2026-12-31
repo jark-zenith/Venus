@@ -112,6 +112,8 @@ insert into public.city_admins (user_id) values ('YOUR-USER-ID');
 
 **One login.** People sign in with Venus Work. The `city-login` function checks that sign-in and opens a city session; there is no separate city password. The owner's link is a row in `identity_links` added by SQL with the Venus Work user ID. Every other link is made on first sign-in, for allowed people only.
 
+**Welcome coins.** New players claim 2,000 Venus Coins only after Venus Work confirms a Kenyan mobile number. Apply `0013_welcome_phone.sql` on the Earth 3000 project, deploy `city-login` and `city-welcome`, and enable Phone Auth with an SMS provider on the **Venus Work** project (`xfaiafiftivdekhuqwnz`). Each normalised number can receive the gift once. Coins already granted are left in place.
+
 **Payments are closed.** Only M-Pesa (Daraja) is supported. Add the `MPESA_*` function secrets, then fill in `city_settings` (`provider = 'mpesa'`, seller country, charge currency, `payment_mode`, `payments_enabled`). `MPESA_ENV` must match `payment_mode`, so a test setup can never take real money.
 
 ## Credits
