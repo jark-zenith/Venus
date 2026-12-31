@@ -20,6 +20,8 @@ import { buildLandmarks } from './landmarks'
 import { light, paint, sea, setLight, sky } from './materials'
 import { lightNow } from '../city/clock'
 import { buildSpace } from './space'
+import { buildParty } from './party'
+import { celebrating } from '../city/launch'
 
 interface World { city: City; solids: SolidGrid; meshes: CityMeshes; landmarks: THREE.Group; space: ReturnType<typeof buildSpace>; traffic: ReturnType<typeof buildTraffic>; doors: Doors }
 const ease = (k: number) => k * k * (3 - 2 * k)
@@ -104,6 +106,7 @@ function Director({ world }: { world: World }) {
   const look = use((s) => s.me?.appearance), avatar = useMemo(() => buildCharacter(toLook(look)), [look])
   useEffect(() => () => avatar.dispose(), [avatar])
   const v = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), clock: 0, slow: 0, frames: 0, sum: 0, ratio: LOW ? 0.6 : Math.min(window.devicePixelRatio, 1.25), detail: LOW ? 0.45 : 1, land: 0, sun: 0, now: lightNow(Date.now()) }), [])
+  const party = useMemo(() => (celebrating(live.time ?? Date.now()) ? buildParty(matchMedia('(prefers-reduced-motion: reduce)').matches, LOW) : null), []); useEffect(() => () => party?.dispose(), [party])
   const rooms = useMemo(() => indoors(world.city, world.solids, world.doors, world.landmarks), [world])
   useEffect(() => { Object.assign(live, { enter: rooms.enter, leave: rooms.leave, floor: rooms.go, act: rooms.act }); return () => { rooms.dispose(); Object.assign(live, { enter: () => {}, leave: () => {}, floor: () => {}, act: () => {} }) } }, [rooms])
   useEffect(() => { const w = window as any; if (w.earth) Object.assign(w.earth, { scene, ray: (from: number[], to: number[]) => { const a = new THREE.Vector3(...(from as [number, number, number])), r = new THREE.Raycaster(a, new THREE.Vector3(...(to as [number, number, number])).sub(a).normalize()); r.camera = camera; return r.intersectObjects(scene.children, true).slice(0, 8).map((h) => ({ d: h.distance, y: h.point.y, order: h.object.renderOrder, name: h.object.parent?.name, n: (h.object as THREE.Mesh).geometry?.attributes.position.count })) } }) }, [scene, camera]) // ?debug only
@@ -138,7 +141,7 @@ function Director({ world }: { world: World }) {
     }
 
     if (fill.current) { fill.current.intensity = rooms.on ? 2.7 : 0.7 + 0.85 * day; fill.current.color.set('#7f9bd6').lerp(DAYSKY, rooms.on ? 1 : day); fill.current.groundColor.set(rooms.on ? '#c9bfae' : '#8a7a62') }
-    sea.uniforms.t.value = v.clock; world.traffic.tick(dt)
+    sea.uniforms.t.value = v.clock; world.traffic.tick(dt); party?.tick(dt, live.player, live.yaw, rooms.on)
     const p = live.player
     const ride = live.ride; cub.visible = !!ride?.route
     if (stage === 'done' && ride) {
@@ -194,7 +197,7 @@ function Director({ world }: { world: World }) {
       <primitive object={world.space.root} />
       <group ref={cityRoot} visible={false}>
         <mesh rotation-x={-Math.PI / 2} position-y={-2.2} renderOrder={-30} material={sea}><circleGeometry args={[17000, 48]} /></mesh>
-        <primitive object={world.meshes.root} /><primitive object={world.landmarks} /><primitive object={world.traffic.root} /><primitive object={avatar.root} /><primitive object={cub} /><primitive object={rooms.root} />
+        <primitive object={world.meshes.root} /><primitive object={world.landmarks} /><primitive object={world.traffic.root} /><primitive object={avatar.root} /><primitive object={cub} /><primitive object={rooms.root} />{party && <primitive object={party.root} />}
         <Signs world={world} /><Marker world={world} />
       </group>
       <mesh ref={skyRef} visible={false} renderOrder={-40} material={sky} frustumCulled={false}><sphereGeometry args={[15000, 24, 16]} /></mesh>

@@ -500,14 +500,14 @@
     "path": "/venus-city",
     "area": "store",
     "index": false,
-    "title": "Venus City | Claude Impact Lab Build Night",
-    "description": "Follow the Nairobi Claude Impact Lab Season Finale, New Year’s Eve build night and live countdown to 2027."
+    "title": "Venus City | Earth 3000",
+    "description": "Venus City is open. Explore the 3D city of the year 3000."
   },
   {
     "path": "/venus-city/world",
     "area": "store",
     "index": false,
     "title": "Venus City | Earth 3000",
-    "description": "Venus City opens on 1 January 2027 at 00:00 East Africa Time."
+    "description": "Venus City is open. Explore the 3D city of the year 3000, free in your browser."
   }
 ]

@@ -41,7 +41,7 @@ describe("route table", () => {
     }
   });
 
-  it("keeps the Venus City countdown public and its test area unlisted", () => {
+  it("keeps the old Venus City address working", () => {
     assert.equal(matchAppRoute("/venus-city")?.path, "/venus-city");
     assert.equal(matchAppRoute("/venus-city/world/")?.index, false);
   });

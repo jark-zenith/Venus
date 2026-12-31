@@ -29,12 +29,13 @@ export function useLoad<T>(f: () => Promise<T>, deps: unknown[] = []) {
   useEffect(() => { let off = false; f().then((d) => !off && setData(d), (e) => !off && setError(e.message)); return () => { off = true } }, deps)
   return { data, setData, note: error ? <p className="error" role="alert">{error}</p> : !data ? <p className="dim">Loading…</p> : null }
 }
-export const NeedAccount = ({ to }: { to: string }) => <p>Sign in to {to}. <button className="link" onClick={() => open('account')}>Sign in</button></p>
+export const NeedAccount = ({ to }: { to: string }) => <p>You need a free account to {to}. <button className="link" onClick={() => open('account')}>Create one or sign in</button></p>
 
 function Building() {
   const id = use((s) => s.selected)!, deed = use((s) => s.deeds[id]), me = use((s) => s.me), a = useAction()
   const mine = !!me?.buildings.includes(id), [name, setName] = useState(deed?.display_name ?? ''), [ent, setEnt] = useState(deed?.enterprise_id ?? ''), key = useRef(newKey())
   if (LANDMARK_NAMES[id]) return <Frame title={LANDMARK_NAMES[id]}><GoInside id={id} /><p>{({ 'artir-networks': 'The city\'s first supertall tower, 680 m high and home of a fictional network company.', 'venus-tower': 'VenusHQ, the 450 m headquarters of Venuswork.co.ke, where clients hire freelancers and digital services.', 'tech-house': 'A home for makers, classes and events.', 'pruden-industries': 'Builds and runs the ten Pruden satellites that connect Earth 3000. The dish outside is their ground station.', 'deon-industries': 'Headquarters of Deon Industries, 340 m across and 280 m tall, and the mobility hub for every Deon Cub.', 'teravex-labs': 'A 340 m research campus with twin 280 m towers, working on AI for Africa.', 'kito-exchange': 'A fictional trading house.' } as any)[id]}</p>{id === 'venus-tower' && <p><a href="https://venuswork.co.ke" target="_blank" rel="noopener noreferrer">Visit venuswork.co.ke</a></p>}<p className="dim">City landmark. Not for sale.</p><TalkButton id={id} /></Frame>
+  if (!deed && !me) return <Frame title="Building"><NeedAccount to="see who owns this building or buy it" /></Frame>
   if (!deed) return <Frame title="Building"><p>This building is outside the first district and is not for sale yet.</p></Frame>
   const attached = me?.enterprises.find((e) => e.id === deed.enterprise_id)
   return <Frame title={deed.display_name ?? 'Unnamed building'}>
@@ -145,7 +146,7 @@ function Account() {
 /** On the site everyone arrives signed in from Venus Work. This form is only for the local preview. */
 function SignIn() {
   const a = useAction()
-  if (import.meta.env.VITE_LOCAL_PREVIEW !== '1') return <Frame title="Sign in"><p>Use your Venus Work account.</p><p><a className="button" href="/login?next=%2Fvenus-city%2Fworld">Sign in with Venus Work</a></p></Frame>
+  if (import.meta.env.VITE_LOCAL_PREVIEW !== '1') return <Frame title="Join Venus City">{api.note.signIn && <p role="alert">{api.note.signIn}</p>}<p>One free Venus Work account gives you a city profile, a wallet, rides and your own buildings.</p><p><a className="button" href="/signup?next=%2Fvenus-city%2Fworld">Create a free account</a></p><p>Already have a Venus Work account? <a href="/login?next=%2Fvenus-city%2Fworld">Sign in</a></p><p className="dim">If you sign up with email, open the link we send you, then come back here and sign in.</p></Frame>
   return <Frame title="Sign in"><p className="dim">Local preview only. On venuswork.co.ke you sign in with your Venus Work account.</p><form onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const d = new FormData(e.currentTarget); a.run(async () => { await api.signIn(String(d.get('email')), String(d.get('password'))); toast('Welcome back'); open(null) }) }}><label>Email<input name="email" type="email" required autoComplete="email" /></label><label>Password<input name="password" type="password" required autoComplete="current-password" /></label>{a.error}<button disabled={a.busy}>Sign in</button></form></Frame>
 }
 function Character() {

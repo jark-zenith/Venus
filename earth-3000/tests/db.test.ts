@@ -167,7 +167,12 @@ describe('launch clock', () => {
   })
   it('gives guests no records or actions after opening', async () => {
     await settings(true, `'2020-01-01'`); await as('anon')
-    for (const t of ['buildings', 'city_buildings', 'travel_stops', 'enterprises']) expect(await q(`select id from ${t} limit 1`), t).toHaveLength(0)
+    // Either refused outright or an empty list. Never a row.
+    for (const t of ['buildings', 'city_buildings', 'travel_stops', 'enterprises']) {
+      await db.exec('savepoint s'); let rows: unknown[] = []
+      try { rows = await q(`select id from ${t} limit 1`) } catch (e) { expect(String(e)).toMatch(/permission denied/); await db.exec('rollback to s') }
+      expect(rows, t).toHaveLength(0)
+    }
     await fails(`select buy_service('sky-deck',250,$1)`, [key(1)], /permission denied/); await fails('update city_settings set public_open=true', [], /permission denied/)
   })
   const mine = async (id: string) => { await as('authenticated', id); return (await q('select my_access() a'))[0].a }

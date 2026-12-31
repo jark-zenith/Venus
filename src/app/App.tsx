@@ -4,13 +4,14 @@ import { IvyWidgetLoader } from "@/components/layout/IvyWidgetLoader";
 import { ReportIssueWidget } from "@/components/layout/ReportIssueWidget";
 import { RequireAuth } from "@/components/layout/RequireAuth";
 import { Alert, Button, Spinner, ToastProvider } from "@/components/ui";
-import { AuthProvider } from "@/lib/auth";
+import { AuthProvider, useAuth } from "@/lib/auth";
+import { POST_AUTH_NEXT_KEY } from "@/features/auth/shared";
 import "@/styles/tailwind.css";
 import "@/styles/app.css";
 import { pages } from "./pages";
 import WebMcpTools from "@/features/storefront/WebMcpTools";
 import { RouterProvider, useRouter } from "./router";
-import { matchAppRoute, normalizePath, type AppRoute } from "./routes";
+import { matchAppRoute, normalizePath, safeNextPath, type AppRoute } from "./routes";
 
 const WorkspaceLayout = lazy(() => import("@/features/workspace/WorkspaceLayout"));
 const AdminLayout = lazy(() => import("@/features/admin/AdminLayout"));
@@ -75,7 +76,24 @@ function useDocumentMeta(route: AppRoute | undefined) {
   }, [route]);
 }
 
+/** Google sends people back to the homepage. Open the page they were signing in for, such as Venus City. */
+function useReturnAfterGoogle() {
+  const { status } = useAuth();
+  const { pathname, navigate } = useRouter();
+  useEffect(() => {
+    if (status !== "signed_in" || pathname !== "/") return;
+    try {
+      const saved = window.sessionStorage.getItem(POST_AUTH_NEXT_KEY);
+      window.sessionStorage.removeItem(POST_AUTH_NEXT_KEY);
+      if (saved && safeNextPath(saved) === saved) navigate(saved, { replace: true });
+    } catch {
+      // Without session storage they simply stay on the homepage.
+    }
+  }, [status, pathname, navigate]);
+}
+
 function RouteView() {
+  useReturnAfterGoogle();
   const { pathname } = useRouter();
   const route = matchAppRoute(pathname);
   useDocumentMeta(route);
@@ -101,7 +119,7 @@ function RouteView() {
   );
 
   // The city fills the whole window, so it has no site header or footer.
-  if (route.path === "/venus-city/world") return content;
+  if (route.path === "/venus-city/world" || route.path === "/venus-city") return content;
   if (route.path === "/account/setup") {
     return <RequireAuth>{content}</RequireAuth>;
   }
