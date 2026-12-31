@@ -41,6 +41,11 @@ describe("route table", () => {
     }
   });
 
+  it("keeps the Venus City countdown public and its test area unlisted", () => {
+    assert.equal(matchAppRoute("/venus-city")?.path, "/venus-city");
+    assert.equal(matchAppRoute("/venus-city/world/")?.index, false);
+  });
+
   it("normalises trailing slashes", () => {
     assert.equal(normalizePath("/services/"), "/services");
     assert.equal(normalizePath("/"), "/");

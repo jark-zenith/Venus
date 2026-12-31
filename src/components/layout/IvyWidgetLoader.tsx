@@ -22,7 +22,7 @@ export function IvyWidgetLoader() {
   useEffect(() => {
     window.VENUS_ELEVENLABS_CONVERSATION__ = Conversation;
 
-    if (pathname.startsWith("/admin")) {
+    if (pathname.startsWith("/admin") || pathname.startsWith("/venus-city/world")) {
       window.VENUS_CHAT_WIDGET_DESTROY__?.();
       return;
     }

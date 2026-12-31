@@ -1,0 +1,175 @@
+import { readFileSync } from 'node:fs'
+import { PGlite } from '@electric-sql/pglite'
+import { beforeAll, beforeEach, afterEach, describe, expect, it } from 'vitest'
+
+const db = new PGlite()
+const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b', O = '00000000-0000-4000-8000-00000000000f'
+const key = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const q = async (sql: string, p: unknown[] = []) => (await db.query<any>(sql, p)).rows
+const as = async (role: string, uid = '') => { await db.exec(`reset role; select set_config('request.jwt.claim.sub','${uid}',true); set local role ${role}`) }
+const root = () => db.exec('reset role')
+const fails = async (sql: string, p: unknown[], re: RegExp) => { await db.exec('savepoint s'); await expect(db.query(sql, p)).rejects.toThrow(re); await db.exec('rollback to s') }
+let b1: any, b2: any
+
+const topUp = async (user: string, usd: number, txn: string) => {
+  await root(); await db.exec(`update city_settings set payments_enabled=true, provider='test', seller_country='XX', charge_currency='USD', charge_minor_per_usd=100`)
+  await as('service_role')
+  const [t] = await q('select * from create_topup($1,$2)', [user, usd])
+  const [r] = await q('select confirm_topup($1,$2,$3,$4,$5) r', [t.reference, txn, t.amount_minor, t.currency, t.mode])
+  return { t, r: r.r }
+}
+
+beforeAll(async () => {
+  await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+    create schema auth; create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now());
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
+    grant usage on schema auth, public to anon, authenticated, service_role; grant execute on function auth.uid() to anon, authenticated, service_role;`)
+  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
+  await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values ('${A}','a@x.test','{"display_name":"Amani"}'),('${B}','b@x.test','{"is_admin":true,"role":"admin"}'),('${O}','owner@x.test','{}')`)
+  await db.exec(`insert into city_admins(user_id) values ('${O}'); update city_settings set public_open=true, opens_at='2020-01-01'`)
+  ;[b1, b2] = await q(`select id, price_credits from buildings where status='available' order by price_credits, id limit 2`)
+}, 150000)
+beforeEach(() => db.exec('begin').then(() => undefined))
+afterEach(() => db.exec('rollback').then(() => undefined))
+
+describe('wallet', () => {
+  it('turns $1 into exactly 1,000 credits, once', async () => {
+    const { t, r } = await topUp(A, 1, 'tx1')
+    expect(r).toBe('paid')
+    expect((await q('select confirm_topup($1,$2,$3,$4,$5) r', [t.reference, 'tx1', t.amount_minor, t.currency, t.mode]))[0].r).toBe('already_paid')
+    await as('authenticated', A)
+    expect(Number((await q('select balance from wallets'))[0].balance)).toBe(1000)
+    expect(await q('select * from wallet_ledger')).toHaveLength(1)
+  })
+  it('holds a payment with the wrong amount, currency or mode for review', async () => {
+    await topUp(A, 1, 'tx1')
+    for (const [amt, cur, mode] of [[1, 'USD', 'test'], [500, 'KES', 'test'], [500, 'USD', 'live']] as const) {
+      const [t] = await q('select * from create_topup($1,5)', [A])
+      expect((await q('select confirm_topup($1,$2,$3,$4,$5) r', [t.reference, 'x' + cur + mode, amt, cur, mode]))[0].r).toBe('review')
+    }
+    await root(); expect(Number((await q('select balance from wallets where user_id=$1', [A]))[0].balance)).toBe(1000)
+  })
+  it('keeps top-ups closed until the owner enables payments', async () => {
+    await as('service_role'); await fails('select create_topup($1,1)', [A], /not open yet/)
+  })
+  it('gives players no way to create credits or edit the ledger', async () => {
+    await topUp(A, 5, 'tx1'); await as('authenticated', A)
+    await fails('update wallets set balance=999999', [], /permission denied/)
+    await fails(`insert into wallet_ledger(user_id,amount,kind,reference,idempotency_key) values ($1,5000,'topup','x','x')`, [A], /permission denied/)
+    await fails(`select confirm_topup('x','x',1,'USD','test')`, [], /permission denied/)
+    await fails('select create_topup($1,1)', [A], /permission denied/)
+    await fails('update city_settings set payments_enabled=true', [], /permission denied/)
+    await root(); await fails('update wallet_ledger set amount=1', [], /cannot be changed/); await fails('delete from wallet_ledger', [], /cannot be changed/)
+  })
+  it('hides wallets from other players', async () => {
+    await topUp(A, 5, 'tx1'); await as('authenticated', B)
+    expect(await q('select * from wallet_ledger')).toHaveLength(0); expect(await q('select * from topups')).toHaveLength(0)
+    expect(await q('select user_id from wallets')).toEqual([{ user_id: B }])
+  })
+})
+
+describe('buildings', () => {
+  it('sells once, charges the server price, and ignores a repeated click', async () => {
+    await topUp(A, 100, 'a'); await topUp(B, 100, 'b'); await as('authenticated', A)
+    await fails('select buy_building($1,1,$2)', [b1.id, key(1)], /price has changed/)
+    for (let i = 0; i < 2; i++) await q('select buy_building($1,$2,$3,$4)', [b1.id, b1.price_credits, key(1), 'Amani House'])
+    expect(Number((await q('select balance from wallets'))[0].balance)).toBe(100000 - Number(b1.price_credits))
+    await as('authenticated', B)
+    await fails('select buy_building($1,$2,$3)', [b1.id, b1.price_credits, key(2)], /not for sale/)
+    await fails(`select rename_building($1,'Mine now')`, [b1.id], /do not own/)
+    await as('authenticated', B); expect((await q('select display_name,status from city_buildings where id=$1', [b1.id]))[0]).toEqual({ display_name: 'Amani House', status: 'owned' })
+    await fails('select owner_id from buildings', [], /permission denied/)
+  })
+  it('refuses a purchase without enough credits, leaving nothing behind', async () => {
+    await as('authenticated', A); await fails('select buy_building($1,$2,$3)', [b1.id, b1.price_credits, key(1)], /Not enough/)
+    expect((await q('select status from buildings where id=$1', [b1.id]))[0].status).toBe('available')
+  })
+  it('never sells landmarks and protects the owner brands', async () => {
+    await topUp(A, 500, 'a'); await as('authenticated', A)
+    await fails(`select buy_building('venus-tower',500000,$1)`, [key(1)], /not for sale/)
+    await fails('select buy_building($1,$2,$3,$4)', [b1.id, b1.price_credits, key(1), 'Pruden  Technologies'], /reserved/)
+  })
+  it('renames an enterprise on every building and asset it holds', async () => {
+    await topUp(A, 100, 'a'); await as('authenticated', A)
+    const [{ id }] = await q(`select save_enterprise(null,'Kijani Studio','','','design',null,10,3,true) id`)
+    await q('select buy_building($1,$2,$3,null,$4)', [b1.id, b1.price_credits, key(1), id])
+    await q('select buy_building($1,$2,$3,null,$4)', [b2.id, b2.price_credits, key(2), id])
+    await root(); await q(`insert into city_assets(kind,enterprise_id) values ('billboard',$1)`, [id]); await as('authenticated', A)
+    expect((await q(`select rename_building($1,'Kijani Group') n`, [b1.id]))[0].n).toBe(3)
+    await as('authenticated', B)
+    expect(await q('select display_name from city_buildings where enterprise_id=$1', [id])).toEqual([{ display_name: 'Kijani Group' }, { display_name: 'Kijani Group' }])
+    expect((await q('select display_name from city_asset_labels where enterprise_id=$1', [id]))[0].display_name).toBe('Kijani Group')
+    expect((await q('select name from enterprises where id=$1', [id]))[0].name).toBe('Kijani Group')
+  })
+})
+
+describe('accounts', () => {
+  it('never grants admin from sign-up details', async () => {
+    await as('authenticated', B)
+    expect((await q('select my_city() c'))[0].c.is_admin).toBe(false)
+    await fails('insert into city_admins(user_id) values ($1)', [B], /permission denied/)
+    await fails('select admin_overview()', [], /owner access only/)
+    await fails('select admin_set_building($1,1,true)', [b1.id], /owner access only/)
+    await as('authenticated', O); expect((await q('select admin_overview() o'))[0].o.players).toBe(3)
+  })
+  it('keeps private settings private and cards editable only by their player', async () => {
+    await as('authenticated', B)
+    expect(await q('select user_id from profile_private')).toEqual([{ user_id: B }])
+    await q(`update profiles set display_name='Hacked' where id=$1`, [A]); await root()
+    expect((await q('select display_name from profiles where id=$1', [A]))[0].display_name).toBe('Amani')
+    await as('anon'); await fails('select * from profiles', [], /permission denied/); await fails('select my_city()', [], /permission denied/)
+  })
+  it('lets only the owner of a business edit it, and hides suspended ones', async () => {
+    await as('authenticated', A); const [{ id }] = await q(`select save_enterprise(null,'Kijani Studio','','','design',null,10,3,true) id`)
+    await as('authenticated', B); await fails(`select save_enterprise($1,'Stolen','','','design',null,1,1,true)`, [id], /not found/)
+    await fails(`select save_enterprise(null,'kijani studio','','','design',null,1,1,true)`, [], /taken/)
+    await as('authenticated', O); await q('select admin_suspend_enterprise($1,true)', [id])
+    await as('authenticated', B); expect(await q('select id from enterprises')).toHaveLength(0)
+  })
+})
+
+describe('early access', () => {
+  const mine = async (id: string) => { await as('authenticated', id); return (await q('select my_access() a'))[0].a }
+  const shut = (opens = '2020-01-01') => db.exec(`reset role; update city_settings set public_open=false, opens_at='${opens}'`)
+  it('lets in only the owner and confirmed, listed testers', async () => {
+    await shut(); await db.exec(`insert into city_access(email) values ('a@x.test')`)
+    expect([await mine(A), await mine(B), await mine(O)]).toEqual([true, false, true])
+    expect(await q('select is_admin from (select (my_city()->>\'is_admin\')::boolean is_admin) x')).toEqual([{ is_admin: true }])
+    await as('authenticated', A); expect((await q('select my_city() c'))[0].c.is_admin).toBe(false); expect((await q('select id from buildings limit 1')).length).toBe(1)
+    await root(); await db.exec(`update auth.users set email_confirmed_at=null where id='${A}'`); expect(await mine(A)).toBe(false)
+  })
+  it('gives everyone else nothing: no records, no actions, no list', async () => {
+    await shut(); await as('authenticated', B)
+    for (const t of ['buildings', 'city_buildings', 'travel_stops', 'city_services', 'enterprises', 'city_assets']) expect(await q(`select id from ${t} limit 1`), t).toHaveLength(0)
+    await fails(`select save_enterprise(null,'Kijani','','','design',null,1,1,true)`, [], /not open yet/)
+    await fails(`select ride_deon_cub('venus-tower','tech-house',$1)`, [key(1)], /not open yet/)
+    await fails('select * from city_access', [], /permission denied/); await fails(`insert into city_access(email) values ('b@x.test')`, [], /permission denied/); await fails('update city_settings set public_open=true', [], /permission denied/)
+    await fails('select admin_set_open(true)', [], /owner access only/)
+    await as('anon'); await fails('select my_access()', [], /permission denied/); expect(await q('select id from buildings limit 1')).toHaveLength(0)
+  })
+  it('never opens before the countdown ends, even if the owner opens it early', async () => {
+    await shut('2999-01-01'); await as('authenticated', O); await q('select admin_set_open(true)'); expect(await mine(B)).toBe(false)
+    await root(); await db.exec(`update city_settings set opens_at='2020-01-01'`); expect(await mine(B)).toBe(true)
+  })
+})
+
+describe('city data and database', () => {
+  it('agree on every building and stop', async () => {
+    const city = JSON.parse(readFileSync('public/city/district.json', 'utf8'))
+    const ids = [...city.buildings.filter((b: any) => b.c).map((b: any) => b.i), ...city.landmarks.map((l: any) => l.i)].sort()
+    expect((await q('select id from buildings')).map((r) => r.id).sort()).toEqual(ids)
+    for (const l of city.landmarks) { const [s] = await q('select x, z from travel_stops where id=$1', [l.i]); expect(Math.hypot(s.x - l.x, s.z - l.z)).toBeLessThan(l.r + 12) }
+  })
+})
+
+describe('services and Deon Cubs', () => {
+  it('charges the server fare once', async () => {
+    await topUp(A, 1, 'a'); await as('authenticated', A)
+    const [{ f }] = await q(`select deon_cub_fare('venus-tower','tech-house') f`)
+    for (let i = 0; i < 2; i++) await q(`select ride_deon_cub('venus-tower','tech-house',$1)`, [key(5)])
+    await q(`select buy_service('sky-deck',250,$1)`, [key(6)])
+    expect(Number((await q('select balance from wallets'))[0].balance)).toBe(1000 - Number(f) - 250)
+    await fails(`select ride_deon_cub('venus-tower','venus-tower',$1)`, [key(7)], /two different/)
+    await fails(`select buy_service('sky-deck',250,$1)`, [key(5)], /already used/)
+  })
+})

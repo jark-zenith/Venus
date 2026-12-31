@@ -10,14 +10,14 @@ import "@/styles/app.css";
 import { pages } from "./pages";
 import WebMcpTools from "@/features/storefront/WebMcpTools";
 import { RouterProvider, useRouter } from "./router";
-import { matchAppRoute, type AppRoute } from "./routes";
+import { matchAppRoute, normalizePath, type AppRoute } from "./routes";
 
 const WorkspaceLayout = lazy(() => import("@/features/workspace/WorkspaceLayout"));
 const AdminLayout = lazy(() => import("@/features/admin/AdminLayout"));
 
 function PublicIssueWidget() {
   const { pathname } = useRouter();
-  if (pathname.startsWith("/admin")) return null;
+  if (pathname.startsWith("/admin") || normalizePath(pathname) === "/venus-city/world") return null;
   return <ReportIssueWidget position="right" />;
 }
 
@@ -100,6 +100,8 @@ function RouteView() {
     </ErrorBoundary>
   );
 
+  // The city fills the whole window, so it has no site header or footer.
+  if (route.path === "/venus-city/world") return content;
   if (route.path === "/account/setup") {
     return <RequireAuth>{content}</RequireAuth>;
   }
