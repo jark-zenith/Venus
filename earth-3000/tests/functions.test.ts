@@ -20,7 +20,7 @@ beforeEach(() => {
     if (h.url.includes('/rpc/take_ai_turn')) return json('ok')
     if (h.url.includes('/rpc/city_facts')) return json({ cub_stops: ['Harbour'] })
     if (h.url.includes('/city_agents')) return json(h.url.includes('id=eq') ? [agent] : [agent, { ...agent, id: 'x', name: 'New', elevenlabs_agent_id: null }])
-    if (h.url.includes('api.anthropic.com')) return json({ id: 'm', type: 'message', role: 'assistant', model: 'x', stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text: 'Take a Cub.' }], usage: {} })
+    if (new URL(h.url).host === 'api.anthropic.com') return json({ id: 'm', type: 'message', role: 'assistant', model: 'x', stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text: 'Take a Cub.' }], usage: {} })
     if (h.url.includes('get_signed_url')) return json({ signed_url: 'wss://signed' })
     return json(null)
   })
