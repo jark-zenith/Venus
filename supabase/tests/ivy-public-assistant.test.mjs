@@ -34,7 +34,7 @@ test("chat is read-only and uses the server-side Anthropic credential", () => {
   assert.match(edge, /api\.anthropic\.com\/v1\/messages/);
   assert.match(edge, /claude-sonnet-5-5/);
   assert.match(edge, /Do not create accounts, submit forms, make purchases/);
-  assert.match(edge, /Do not claim to have read their private account records/);
+  assert.match(edge, /Do not claim to have accessed or read their private account records/);
   assert.doesNotMatch(widget, /ANTHROPIC_API_KEY|ELEVENLABS_API_KEY|xi-api-key/);
 });
 
@@ -49,15 +49,17 @@ test("voice transcription and speech use ElevenLabs from the Edge Function only"
   assert.match(widget, /mode: "speak"/);
 });
 
-test("floating Ivy loads on public and workspace React routes but is destroyed on admin routes", () => {
-  assert.match(app, /function IvyWidgetLoader/);
-  assert.match(app, /pathname\.startsWith\("\/admin"\)/);
-  assert.match(app, /VENUS_CHAT_WIDGET_DESTROY__/);
-  assert.match(app, /<IvyWidgetLoader \/>/);
-  assert.match(app, /<ReportIssueWidget position="right" \/>/);
-  assert.doesNotMatch(legacyShell, /<ReportIssueWidget position="right" \/>/);
+test("floating Ivy loads on React and legacy public routes but is destroyed on admin routes", () => {
+  assert.match(loader, /export function IvyWidgetLoader/);
+  assert.match(loader, /pathname\\.startsWith\\("\\/admin"\\)/);
+  assert.match(loader, /VENUS_CHAT_WIDGET_DESTROY__/);
+  assert.match(app, /<IvyWidgetLoader \\/>/);
+  assert.match(legacyShell, /<IvyWidgetLoader \\/>/);
+  assert.doesNotMatch(legacyShell, /<ReportIssueWidget position="right" \\/>/);
+  assert.match(widget, /IVY_AGENT_ID = "agent_5501mb68hmkff5gtfrj1zdwfrgxp"/);
+  assert.match(widget, /agentId: IVY_AGENT_ID/);
   assert.match(widget, /Ask Ivy/);
-  assert.match(widget, /window\.location\.pathname\.startsWith\("\/admin"\)/);
+  assert.match(widget, /window\\.location\\.pathname\\.startsWith\\("\\/admin"\\)/);
 });
 
 test("public Ivy live voice endpoints are allowed by every app Content Security Policy", () => {
