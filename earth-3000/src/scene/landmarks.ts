@@ -165,6 +165,6 @@ function kitoExchange(l: Landmark) { // stacked drums in warm stone
 const MAKERS: Record<string, (l: Landmark) => { g: THREE.Group; solids: Solid[] }> = { 'venus-tower': venusTower, 'artir-networks': artirNetworks, 'tech-house': techHouse, 'pruden-industries': prudenIndustries, 'deon-industries': deonIndustries, 'teravex-labs': teravexLabs, 'kito-exchange': kitoExchange }
 export function buildLandmarks(list: Landmark[]) {
   const root = new THREE.Group(), solids: Solid[] = []
-  for (const l of list) { const r = MAKERS[l.id](l); r.g.position.set(l.x, 0, l.z); root.add(r.g); solids.push(...r.solids) }
+  for (const l of list) { const r = MAKERS[l.id](l); r.g.name = l.id; r.g.position.set(l.x, 0, l.z); root.add(r.g); solids.push(...r.solids) }
   return { root, solids }
 }

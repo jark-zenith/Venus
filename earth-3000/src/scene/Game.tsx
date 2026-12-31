@@ -11,38 +11,46 @@ import type { City, Pt } from '../city/types'
 import { get, live, set, toast, use } from '../lib/store'
 import { buildCharacter, citizenGeometry, toLook } from './character'
 import { along, buildCity, type CityMeshes } from './cityMeshes'
-import { tickLights } from './streets'
+import { crossings, lightAt, tickLights } from './streets'
+import { mainRoads, pavements, startCars, stepCars } from '../city/traffic'
+import { type Doors, findDoors, indoors } from './indoors'
 import { Mesher, rng, textTexture } from './geometry'
 import { cubFleet, deonCub } from './cub'
 import { buildLandmarks } from './landmarks'
 import { paint, sea, sky } from './materials'
 import { buildSpace } from './space'
 
-interface World { city: City; solids: SolidGrid; meshes: CityMeshes; landmarks: THREE.Group; space: ReturnType<typeof buildSpace>; traffic: ReturnType<typeof buildTraffic> }
+interface World { city: City; solids: SolidGrid; meshes: CityMeshes; landmarks: THREE.Group; space: ReturnType<typeof buildSpace>; traffic: ReturnType<typeof buildTraffic>; doors: Doors }
 const ease = (k: number) => k * k * (3 - 2 * k)
 /** Add ?quality=low to the address on a slow computer. */
 const LOW = typeof window !== 'undefined' && new URLSearchParams(location.search).get('quality') === 'low'
 const FOG = new THREE.Color().setRGB(0.7, 0.67, 0.64), SPACE = new THREE.Color('#02040a')
 
-function buildTraffic(city: City) {
-  const r = rng(21), routes = city.roads.filter((q) => q.w >= 9 && q.pts.some((p) => Math.hypot(p[0] - city.centre[0], p[1] - city.centre[1]) < city.radius)).map((q) => {
-    const pts: { x: number; z: number; a: number }[] = []; along(q.pts, 2, (x, z, dx, dz) => pts.push({ x: x - dz * q.w * 0.22, z: z + dx * q.w * 0.22, a: Math.atan2(dx, dz) })); return { pts, hub: q.kind === 'hub' }
-  }).filter((p) => p.pts.length > 30)
-  const n = routes.length ? 70 : 0, cars = Array.from({ length: n }, () => ({ route: Math.floor(r() * routes.length), at: r() * 400, v: 3 + r() * 3, hub: false }))
-  const cubs = cubFleet(n), hub = routes.findIndex((q) => q.hub); if (hub >= 0) for (let i = 0; i < 6; i++) Object.assign(cars[i], { route: hub, at: (i * routes[hub].pts.length) / 6, v: 4, hub: true })
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1.1, 1.1, 1.1), none = new THREE.Vector3(0, 0, 0), p = new THREE.Vector3()
-  // Townspeople strolling along the pavements
-  const walks = city.roads.filter((q) => q.w >= 7 && q.pts.some((p) => Math.hypot(p[0] - city.centre[0], p[1] - city.centre[1]) < city.radius)).flatMap((q) => [1, -1].map((s) => {
-    const pts: { x: number; z: number; a: number }[] = []; along(s > 0 ? q.pts : [...q.pts].reverse(), 0.5, (x, z, dx, dz) => pts.push({ x: x - dz * (q.w / 2 + 1.1), z: z + dx * (q.w / 2 + 1.1), a: Math.atan2(dx, dz) })); return pts
-  })).filter((p) => p.length > 60)
-  const folk = Array.from({ length: walks.length ? 260 : 0 }, () => { const w = Math.floor(r() * walks.length); return { w, at: r() * walks[w].length, v: 2 + r() * 1.4, s: 0.95 + r() * 0.1 } })
+/** Deon Cubs on the main roads and townspeople on the pavements. */
+function buildTraffic(city: City, solids: SolidGrid) {
+  const r = rng(21), nodes = mainRoads(city, solids), HUB = 6, cars = startCars(nodes, 110, r), cubs = cubFleet(cars.length + HUB)
+  const ring = city.roads.find((q) => q.kind === 'hub'), loop: { x: number; z: number; a: number }[] = []; if (ring) along(ring.pts, 2, (x, z, dx, dz) => loop.push({ x: x - dz * ring.w * 0.22, z: z + dx * ring.w * 0.22, a: Math.atan2(dx, dz) })) // shuttles round the Deon hub
+  const stops = new Map<string, ReturnType<typeof crossings>>(); for (const c of crossings(city)) { const k = `${c.j.x},${c.j.z}`; stops.set(k, [...(stops.get(k) ?? []), c]) }
+  const lights = (n: { x: number; z: number }, dx: number, dz: number) => { let best = null, top = 0.6; for (const c of stops.get(`${n.x},${n.z}`) ?? []) { const k = -(c.a.dx * dx + c.a.dz * dz); if (k > top) { top = k; best = c } } return best && { back: best.stop, red: lightAt(best.phase, performance.now() / 1000) > 0 } }
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1.1, 1.1, 1.1), none = new THREE.Vector3(0, 0, 0), p = new THREE.Vector3(), size = new THREE.Vector3()
+  // People walk to the end of their stretch of pavement, then turn round.
+  const walks = pavements(city, solids), metres = walks.reduce((s, w) => s + w.length, 0), pick = () => { let t = r() * metres; for (let i = 0; i < walks.length; i++) { t -= walks[i].length; if (t < 0) return i } return 0 }
+  const folk = Array.from({ length: walks.length ? 260 : 0 }, () => { const w = pick(); return { w, at: r() * (walks[w].length - 1), v: (1 + r() * 0.6) * (r() < 0.5 ? -1 : 1), s: 0.95 + r() * 0.1, side: (r() - 0.5) * 0.7, a: 0 } })
   const people = (['female', 'male'] as const).map((b) => { const o = new THREE.InstancedMesh(citizenGeometry(b), paint, folk.length / 2); o.frustumCulled = false; return o })
   const cloth = ['#ffffff', '#ffffff', '#ffffff', '#f0b23c', '#4b8dff', '#58c9b9', '#e8705a']; folk.forEach((_, i) => people[i % 2].setColorAt(i >> 1, new THREE.Color(cloth[Math.floor(r() * cloth.length)])))
-  const root = new THREE.Group(); root.add(cubs.root, ...people)
-  return { root, tick(dt: number) {
-    folk.forEach((f, i) => { const R = walks[f.w]; f.at = (f.at + f.v * dt) % R.length; const s = R[Math.floor(f.at)], n = R[Math.min(R.length - 1, Math.floor(f.at) + 1)], k = f.at % 1; people[i % 2].setMatrixAt(i >> 1, m.compose(p.set(s.x + (n.x - s.x) * k, 0.05 + Math.abs(Math.sin(f.at * 1.6)) * 0.04, s.z + (n.z - s.z) * k), q.setFromAxisAngle(up, s.a), new THREE.Vector3(f.s, f.s, f.s))) })
+  const root = new THREE.Group(); root.add(cubs.root, ...people); let t = 0
+  return { root, cars, folk, tick(dt: number) {
+    t += dt
+    folk.forEach((f, i) => {
+      const R = walks[f.w], end = R.length - 1.001; f.at += f.v * dt; if (f.at < 0) { f.at = 0; f.v = Math.abs(f.v) } else if (f.at > end) { f.at = end; f.v = -Math.abs(f.v) }
+      const k = Math.floor(f.at), a = R[k], b = R[k + 1], u = f.at - k, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, want = Math.atan2(dx * Math.sign(f.v), dz * Math.sign(f.v)), off = f.side
+      f.a += Math.atan2(Math.sin(want - f.a), Math.cos(want - f.a)) * Math.min(1, dt * 5)
+      people[i % 2].setMatrixAt(i >> 1, m.compose(p.set(a[0] + (b[0] - a[0]) * u - dz * off, 0.05 + Math.abs(Math.sin(f.at * 3.6)) * 0.04, a[1] + (b[1] - a[1]) * u + dx * off), q.setFromAxisAngle(up, f.a), size.setScalar(f.s)))
+    })
     people.forEach((o) => { o.instanceMatrix.needsUpdate = true })
-    cars.forEach((c, i) => { let R = routes[c.route].pts; c.at += c.v * dt; if (c.at >= R.length) { c.at = 0; if (!c.hub) c.route = Math.floor(r() * routes.length); R = routes[c.route].pts } const s = R[Math.floor(c.at) % R.length], clash = live.ride && Math.hypot(s.x - live.player.x, s.z - live.player.z) < 8; cubs.set(i, m.compose(p.set(s.x, 0.05, s.z), q.setFromAxisAngle(up, s.a), clash ? none : one)) })
+    stepCars(cars, nodes, dt, r, lights, live.ride ? [] : [live.player])
+    const put = (i: number, x: number, z: number, a: number) => cubs.set(i, m.compose(p.set(x, 0.05, z), q.setFromAxisAngle(up, a), live.ride && Math.hypot(x - live.player.x, z - live.player.z) < 8 ? none : one))
+    cars.forEach((c, i) => put(i, c.x, c.z, c.a)); for (let i = 0; i < HUB; i++) { const c = loop.length ? loop[Math.floor(t * 2 + (i * loop.length) / HUB) % loop.length] : null; if (c) put(cars.length + i, c.x, c.z, c.a); else cubs.set(cars.length + i, m.compose(p, q, none)) }
     cubs.done()
   } }
 }
@@ -57,8 +65,8 @@ function useWorld() {
         const city = await loadCity(); if (off) return
         set({ progress: 0.2, city })
         const marks = buildLandmarks(city.landmarks), solids = new SolidGrid([...city.buildings, ...marks.solids])
-        const meshes = await buildCity(city, solids, (k) => !off && set({ progress: 0.2 + k * 0.7 })); if (off) return
-        const w = { city, solids, meshes, landmarks: marks.root, space, traffic: buildTraffic(city) }
+        const doors = findDoors(city, solids), meshes = await buildCity(city, solids, doors, (k) => !off && set({ progress: 0.2 + k * 0.7 })); if (off) return
+        const w: World = { city, solids, meshes, landmarks: marks.root, space, traffic: buildTraffic(city, solids), doors }
         setWorld(w)
       } catch (e) { if (!off) set({ phase: 'error', error: e instanceof Error ? e.message : 'The city could not load' }) }
     })()
@@ -79,17 +87,20 @@ const approach = (() => {
 
 function Director({ world }: { world: World }) {
   const { camera, gl, scene } = useThree(), cam = camera as THREE.PerspectiveCamera
-  const cityRoot = useRef<THREE.Group>(null), skyRef = useRef<THREE.Mesh>(null), sun = useRef<THREE.DirectionalLight>(null)
+  const cityRoot = useRef<THREE.Group>(null), skyRef = useRef<THREE.Mesh>(null), sun = useRef<THREE.DirectionalLight>(null), fill = useRef<THREE.HemisphereLight>(null)
   const look = use((s) => s.me?.appearance), avatar = useMemo(() => buildCharacter(toLook(look)), [look])
   useEffect(() => () => avatar.dispose(), [avatar])
   const v = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), clock: 0, slow: 0, frames: 0, sum: 0, ratio: LOW ? 0.6 : Math.min(window.devicePixelRatio, 1.25), detail: LOW ? 0.45 : 1, land: 0, bg: new THREE.Color() }), [])
+  const rooms = useMemo(() => indoors(world.city, world.solids, world.doors, world.landmarks), [world])
+  useEffect(() => { Object.assign(live, { enter: rooms.enter, leave: rooms.leave, floor: rooms.go, act: rooms.act }); return () => { rooms.dispose(); Object.assign(live, { enter: () => {}, leave: () => {}, floor: () => {}, act: () => {} }) } }, [rooms])
+  useEffect(() => { const w = window as any; if (w.earth) Object.assign(w.earth, { scene, ray: (from: number[], to: number[]) => { const a = new THREE.Vector3(...(from as [number, number, number])), r = new THREE.Raycaster(a, new THREE.Vector3(...(to as [number, number, number])).sub(a).normalize()); r.camera = camera; return r.intersectObjects(scene.children, true).slice(0, 8).map((h) => ({ d: h.distance, y: h.point.y, order: h.object.renderOrder, name: h.object.parent?.name, n: (h.object as THREE.Mesh).geometry?.attributes.position.count })) } }) }, [scene, camera]) // ?debug only
   // Rides: plan the way along the streets, then let the frame loop drive it.
   const cub = useMemo(() => { const o = deonCub(); o.visible = false; return o }, [])
   useEffect(() => {
     const net = buildNetwork(world.city.roads, world.solids), calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-    live.startRide = (from, to) => { const route = calm ? null : planRide(net, world.solids, from, to); live.keys.clear(); live.yaw = 0; live.pitch = 0.3; live.ride = { route, t: 0, time: route ? rideTime(route.length) : 1.6, to, yaw: route ? poseAt(route, 2).heading : 0 }; set({ panel: null, near: null, riding: to.name }) }
+    live.startRide = (from, to) => { rooms.drop(); const route = calm ? null : planRide(net, world.solids, from, to); live.keys.clear(); live.yaw = 0; live.pitch = 0.3; live.ride = { route, t: 0, time: route ? rideTime(route.length) : 1.6, to, yaw: route ? poseAt(route, 2).heading : 0 }; set({ panel: null, near: null, riding: to.name }) }
     return () => { live.startRide = () => {}; live.ride = null }
-  }, [world])
+  }, [world, rooms])
   const fog = useMemo(() => new THREE.Fog(FOG, 2600, 16000), [])
   useEffect(() => { gl.setPixelRatio(v.ratio) }, [gl, v])
 
@@ -109,6 +120,7 @@ function Director({ world }: { world: World }) {
       return
     }
 
+    if (fill.current) { fill.current.intensity = rooms.on ? 2.7 : 1.55; fill.current.groundColor.set(rooms.on ? '#c9bfae' : '#8a7a62') }
     sea.uniforms.t.value = v.clock; world.traffic.tick(dt)
     const p = live.player
     const ride = live.ride; cub.visible = !!ride?.route
@@ -125,6 +137,8 @@ function Director({ world }: { world: World }) {
     } else if (stage === 'done') {
       const free = !s.panel && !s.riding, key = (...c: string[]) => free && c.some((q) => live.keys.has(q))
       const input = { forward: +key('KeyW', 'ArrowUp') - +key('KeyS', 'ArrowDown'), right: +key('KeyD', 'ArrowRight') - +key('KeyA', 'ArrowLeft'), run: key('ShiftLeft', 'ShiftRight'), jump: key('Space') }
+      const at = rooms.on ? rooms.tick(raw, input, cam) : null
+      if (at) { setLens(cam, 0.1, 16000, 62); v.land = 0; avatar.root.visible = at.seen; avatar.root.position.set(at.x, at.y, at.z); avatar.root.rotation.y = at.heading; avatar.animate(at.speed, at.air, dt) } else {
       // Slow frames are split into short steps, so walking speed is the same on every computer.
       let next = p; for (let left = Math.min(raw, 0.5); left > 1e-4; left -= 0.05) next = stepPlayer(next, input, live.yaw, Math.min(left, 0.05), world.solids, world.city.areas)
       live.player = next
@@ -133,20 +147,21 @@ function Director({ world }: { world: World }) {
       v.a.set(...c); if (v.land > 0) { v.land = Math.max(0, v.land - dt / 1.6); const e = ease(1 - v.land); v.a.lerpVectors(v.b.copy(approach.eye.getPoint(1)), v.a, e) }
       cam.position.copy(v.a); v.b.set(next.x, next.y + 1.65, next.z); const gap = Math.hypot(c[0] - next.x, c[2] - next.z); if (gap < 1.4) { const f = 1 - gap / 1.4; v.b.x -= Math.sin(live.yaw) * 8 * f; v.b.z -= Math.cos(live.yaw) * 8 * f } // back to a wall: look ahead
       if (v.land > 0) v.b.lerp(v.a.set(-645, 150, 586), 1 - ease(1 - v.land)); cam.lookAt(v.b)
-      avatar.root.visible = Math.hypot(cam.position.x - next.x, cam.position.z - next.z) > 1.4
+      avatar.root.visible = Math.hypot(cam.position.x - next.x, cam.position.z - next.z) > 1.4 }
     } else {
       const t = stage === 'clouds' ? 0 : ease(k); setLens(cam, 2, 20000, 50)
       cam.position.copy(approach.eye.getPoint(t)); cam.lookAt(approach.look.getPoint(t, v.b))
     }
     if (live.view && stage === 'done') { const [e, t] = live.view; cam.position.set(e[0], e[1], e[2]); cam.lookAt(t[0], t[1], t[2]) }
-    const q = live.player; avatar.root.position.set(q.x, q.y, q.z); avatar.root.rotation.y = q.heading; avatar.animate(Math.hypot(q.vx, q.vz), q.y > 0.05, dt)
+    const q = live.player; if (!rooms.on) { avatar.root.position.set(q.x, q.y, q.z); avatar.root.rotation.y = q.heading; avatar.animate(Math.hypot(q.vx, q.vz), q.y > 0.05, dt) }
     skyRef.current!.position.copy(cam.position); tickLights(performance.now() / 1000)
 
     // A few times a second: show nearby detail only, find the nearest building, and adapt to slow computers.
     v.slow += raw; v.frames++; v.sum += raw
     if (v.slow > 0.25) {
       v.slow = 0; for (const o of world.meshes.ranged) o.object.visible = Math.hypot(o.x - cam.position.x, o.z - cam.position.z) < o.range * v.detail + 180 && cam.position.y < 420
-      if (stage === 'done' && !live.ride) { const n = world.solids.nearest(q.x, q.z, 6)?.solid.id ?? null; if (n !== s.near) set({ near: n }) }
+      if (rooms.on) rooms.check()
+      else if (stage === 'done' && !live.ride) { const door = rooms.doorAt(q.x, q.z); if (door !== s.door) set({ door }); const n = world.solids.nearest(q.x, q.z, 6)?.solid.id ?? null; if (n !== s.near) set({ near: n }) }
     }
     if (v.sum > 2) {
       live.fps = v.frames / v.sum; live.calls = gl.info.render.calls; live.triangles = gl.info.render.triangles; v.frames = 0; v.sum = 0
@@ -157,12 +172,12 @@ function Director({ world }: { world: World }) {
 
   return (
     <>
-      <hemisphereLight args={['#cfe0f2', '#8a7a62', 1.55]} />
+      <hemisphereLight ref={fill} args={['#cfe0f2', '#8a7a62', 1.55]} />
       <directionalLight ref={sun} color="#ffe2bd" intensity={2.7} />
       <primitive object={world.space.root} />
       <group ref={cityRoot} visible={false}>
         <mesh rotation-x={-Math.PI / 2} position-y={-2.2} renderOrder={-30} material={sea}><circleGeometry args={[17000, 48]} /></mesh>
-        <primitive object={world.meshes.root} /><primitive object={world.landmarks} /><primitive object={world.traffic.root} /><primitive object={avatar.root} /><primitive object={cub} />
+        <primitive object={world.meshes.root} /><primitive object={world.landmarks} /><primitive object={world.traffic.root} /><primitive object={avatar.root} /><primitive object={cub} /><primitive object={rooms.root} />
         <Signs world={world} /><Marker world={world} />
       </group>
       <mesh ref={skyRef} visible={false} renderOrder={-40} material={sky} frustumCulled={false}><sphereGeometry args={[15000, 24, 16]} /></mesh>
@@ -211,7 +226,9 @@ export default function Game() {
       if (e.code === 'Escape' && s.panel) { set({ panel: null }); return }
       if (s.phase !== 'city' || s.panel || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
-      if (e.code === 'KeyE' && s.near) set({ panel: s.near === 'deon-industries' ? 'travel' : 'building', selected: s.near })
+      if (s.inside && (e.code === 'KeyE' || e.code === 'KeyQ')) live.act(e.code === 'KeyQ')
+      else if (e.code === 'KeyE' && s.door) live.enter(s.door)
+      else if (e.code === 'KeyE' && s.near) set({ panel: s.near === 'deon-industries' ? 'travel' : 'building', selected: s.near })
       else if (e.code === 'KeyM') set({ panel: 'map' })
       else live.keys.add(e.code)
     }

@@ -7,18 +7,18 @@ const CELL = 50
 /** Grid lookup so each step only tests the few buildings nearby. */
 export class SolidGrid {
   private cells = new Map<string, Solid[]>()
-  constructor(solids: Solid[]) {
+  constructor(solids: Solid[], private cell = CELL) {
     for (const s of solids)
-      for (let i = Math.floor((s.x - s.r) / CELL); i <= Math.floor((s.x + s.r) / CELL); i++)
-        for (let j = Math.floor((s.z - s.r) / CELL); j <= Math.floor((s.z + s.r) / CELL); j++) {
+      for (let i = Math.floor((s.x - s.r) / this.cell); i <= Math.floor((s.x + s.r) / this.cell); i++)
+        for (let j = Math.floor((s.z - s.r) / this.cell); j <= Math.floor((s.z + s.r) / this.cell); j++) {
           const k = `${i},${j}`, c = this.cells.get(k)
           if (c) c.push(s); else this.cells.set(k, [s])
         }
   }
   near(x: number, z: number, range: number): Solid[] {
     const out = new Set<Solid>()
-    for (let i = Math.floor((x - range) / CELL); i <= Math.floor((x + range) / CELL); i++)
-      for (let j = Math.floor((z - range) / CELL); j <= Math.floor((z + range) / CELL); j++)
+    for (let i = Math.floor((x - range) / this.cell); i <= Math.floor((x + range) / this.cell); i++)
+      for (let j = Math.floor((z - range) / this.cell); j <= Math.floor((z + range) / this.cell); j++)
         for (const s of this.cells.get(`${i},${j}`) ?? []) out.add(s)
     return [...out]
   }

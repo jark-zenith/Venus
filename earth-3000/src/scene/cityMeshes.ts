@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { SolidGrid } from '../city/collision'
 import { groundHeight, inland, inPolygon, zoneAt } from '../city/island'
+import type { Door } from '../city/interior'
 import type { Building, City, Pt } from '../city/types'
 import { Mesher, painted, rng, seedOf } from './geometry'
 import { facade, LAYERS, paint } from './materials'
@@ -44,7 +45,15 @@ function addDetail(m: Mesher, b: Building) {
   }
 }
 
-export async function buildCity(city: City, solids: SolidGrid, progress: (k: number) => void): Promise<CityMeshes> {
+/** A pair of glazed doors in a frame, with a step and a canopy. */
+function addDoor(m: Mesher, q: Door, s: number, k: number) {
+  const rot = Math.atan2(q.nx, -q.nz), ax = -q.nz, az = q.nx, leaf = C(s === 0.99 ? '#17324a' : ['#7a4a2c', '#1f5f6b', '#8c2f2a', '#2f5d3a', '#2b3245', '#a8752e'][Math.floor(s * 6)]), put = (u: number, out: number, y: number, w: number, h: number, d: number, c: THREE.Color) => m.box(q.x + ax * u * k + q.nx * out, y * k, q.z + az * u * k + q.nz * out, w * k, h * k, d, c, rot)
+  put(0, 0.7, 0, 3, 0.05, 1.4, C('#b3aa9a')); put(0, 0.05, 0, 2.5, 2.75, 0.3, C('#e9e4d8')); put(0, 0.12, 0, 2.1, 2.55, 0.3, C('#1b2229'))
+  for (const e of [-1, 1]) { put(e * 0.52, 0.16, 0.04, 0.98, 2.44, 0.3, leaf); put(e * 0.52, 0.19, 0.85, 0.62, 1.4, 0.3, C('#a9d3e3')); put(e * 0.14, 0.23, 1, 0.06, 0.4, 0.3, C('#d9b45a')) }
+  put(0, 0.8, 2.85, 3.2, 0.14, 1.6, leaf); put(0, 0.8, 2.99, 3.3, 0.05, 1.7, C('#e9e4d8'))
+}
+
+export async function buildCity(city: City, solids: SolidGrid, doors: Map<string, Door>, progress: (k: number) => void): Promise<CityMeshes> {
   const root = new THREE.Group(), ranged: Ranged[] = []
   const pause = async (k: number) => { progress(k); await new Promise((r) => setTimeout(r, 0)) }
   const central = (x: number, z: number, pad = 0) => Math.hypot(x - city.centre[0], z - city.centre[1]) < city.radius + pad
@@ -78,10 +87,11 @@ export async function buildCity(city: City, solids: SolidGrid, progress: (k: num
   // Buildings, in chunks so off-screen blocks are skipped.
   const inner = city.buildings.filter((b) => b.central), outer = city.buildings.filter((b) => !b.central)
   for (const list of chunked(inner, 300, (b) => [b.x, b.z])) {
-    const m = new Mesher(), d = new Mesher(); for (const b of list) { addBuilding(m, b); addDetail(d, b) }
+    const m = new Mesher(), d = new Mesher(); for (const b of list) { addBuilding(m, b); addDetail(d, b); const q = doors.get(b.id); if (q) addDoor(d, q, seedOf(b.id), b.style === undefined ? 1 : 1.25) }
     add(mesh(m.build(), facade))
     const detail = add(mesh(d.build(), paint)); ranged.push({ object: detail, x: list.reduce((s, b) => s + b.x, 0) / list.length, z: list.reduce((s, b) => s + b.z, 0) / list.length, range: 480 })
   }
+  const fronts = new Mesher(); for (const l of city.landmarks) { const q = doors.get(l.id); if (q) addDoor(fronts, q, 0.99, 1.7) } add(mesh(fronts.build(), paint))
   await pause(0.5)
   for (const list of chunked(outer, 900, (b) => [b.x, b.z])) { const m = new Mesher(); for (const b of list) addBuilding(m, b); add(mesh(m.build(), facade)) }
   await pause(0.6)
@@ -115,7 +125,7 @@ function instanced(root: THREE.Group, ranged: Ranged[] | null, g: THREE.BufferGe
 function addHomes(root: THREE.Group, city: City, solids: SolidGrid, central: (x: number, z: number, pad?: number) => boolean) {
   const roof = new THREE.ConeGeometry(9.2, 4, 4); roof.rotateY(Math.PI / 4); roof.translate(0, 8, 0)
   const walls = new THREE.BoxGeometry(11, 6, 11); walls.translate(0, 3, 0)
-  const home = painted([[walls, '#ffffff'], [roof, '#b5603f']]), taken = new Set<string>(), spots: any[] = [], r = rng(11)
+  const home = painted([[walls, '#ffffff'], [roof, '#b5603f'], ...[-1, 1].flatMap((e): [THREE.BufferGeometry, string][] => [[new THREE.BoxGeometry(1.5, 2.4, 0.16).translate(0, 1.2, e * 5.5), '#6b4630'], [new THREE.BoxGeometry(2.2, 0.14, 1.1).translate(0, 2.7, e * 5.9), '#7d4a35'], [new THREE.BoxGeometry(1.5, 1.2, 0.12).translate(3.2, 1.8, e * 5.5), '#5f7f92'], [new THREE.BoxGeometry(1.5, 1.2, 0.12).translate(-3.2, 1.8, e * 5.5), '#5f7f92']])]), taken = new Set<string>(), spots: any[] = [], r = rng(11)
   const greens = new SolidGrid(city.parks.map((pts) => { const x = pts[0][0], z = pts[0][1]; return { id: '', pts, x, z, r: Math.max(...pts.map((p) => Math.hypot(p[0] - x, p[1] - z))) } }))
   const kept = (x: number, z: number) => central(x, z, 30) || city.landmarks.some((l) => Math.hypot(x - l.x, z - l.z) < l.r + 20)
   const onRoad = new Set<string>(); for (const q of city.roads) along(q.pts, 6, (x, z) => onRoad.add(`${Math.round(x / 9)},${Math.round(z / 9)}`))
