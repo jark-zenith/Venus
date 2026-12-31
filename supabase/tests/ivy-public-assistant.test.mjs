@@ -51,15 +51,15 @@ test("voice transcription and speech use ElevenLabs from the Edge Function only"
 
 test("floating Ivy loads on React and legacy public routes but is destroyed on admin routes", () => {
   assert.match(loader, /export function IvyWidgetLoader/);
-  assert.match(loader, /pathname\\.startsWith\\("\\/admin"\\)/);
+  assert.match(loader, /pathname\.startsWith\("\/admin"\)/);
   assert.match(loader, /VENUS_CHAT_WIDGET_DESTROY__/);
-  assert.match(app, /<IvyWidgetLoader \\/>/);
-  assert.match(legacyShell, /<IvyWidgetLoader \\/>/);
-  assert.doesNotMatch(legacyShell, /<ReportIssueWidget position="right" \\/>/);
+  assert.match(app, /<IvyWidgetLoader \/>/);
+  assert.match(legacyShell, /<IvyWidgetLoader \/>/);
+  assert.doesNotMatch(legacyShell, /<ReportIssueWidget position="right" \/>/);
   assert.match(widget, /IVY_AGENT_ID = "agent_5501mb68hmkff5gtfrj1zdwfrgxp"/);
   assert.match(widget, /agentId: IVY_AGENT_ID/);
   assert.match(widget, /Ask Ivy/);
-  assert.match(widget, /window\\.location\\.pathname\\.startsWith\\("\\/admin"\\)/);
+  assert.match(widget, /window\.location\.pathname\.startsWith\("\/admin"\)/);
 });
 
 test("public Ivy live voice endpoints are allowed by every app Content Security Policy", () => {
