@@ -6,7 +6,5 @@ verify_jwt = false
 verify_jwt = false
 [functions.city-pay-callback]
 verify_jwt = false
-[functions.topup-start]
-verify_jwt = false
-[functions.topup-webhook]
+[functions.city-login]
 verify_jwt = false

@@ -104,13 +104,15 @@ Add `?quality=low` to the address on a slow computer.
 
 ## Owner setup
 
-**Make yourself the owner.** Create your account in the city and confirm the email. Then run this in the Earth 3000 project's SQL editor, with your user ID from Authentication > Users. No sign-up can ever do this by itself.
+**Make yourself the owner.** Sign in once. Then run this in the Earth 3000 project's SQL editor, with your user ID from Authentication > Users. No sign-up can ever do this by itself.
 
 ```sql
 insert into public.city_admins (user_id) values ('YOUR-USER-ID');
 ```
 
-**Payments are closed.** To test them, set the `PAYSTACK_SECRET_KEY` function secret to a *test* key, point the Paystack webhook at `/functions/v1/topup-webhook`, and fill in `city_settings` (provider, seller country, charge currency, minor units per US$1, `payment_mode = 'test'`, `payments_enabled = true`). Go live only after the provider, country and currency are confirmed.
+**One login.** People sign in with Venus Work. The `city-login` function checks that sign-in and opens a city session; there is no separate city password. The owner's link is a row in `identity_links` added by SQL with the Venus Work user ID. Every other link is made on first sign-in, for allowed people only.
+
+**Payments are closed.** Only M-Pesa (Daraja) is supported. Add the `MPESA_*` function secrets, then fill in `city_settings` (`provider = 'mpesa'`, seller country, charge currency, `payment_mode`, `payments_enabled`). `MPESA_ENV` must match `payment_mode`, so a test setup can never take real money.
 
 ## Credits
 
@@ -119,6 +121,7 @@ Street and building data © [OpenStreetMap contributors](https://www.openstreetm
 ## Early access and VenusWork
 
 - The city opens from the VenusWork site at `/venus-city/world`, linked from the public countdown at `/venus-city`. The full source is kept in this repository and copied to `earth-3000/` in the VenusWork repository, which builds it into the site.
+- `/venus-city/world` shows the countdown until the server says the city is open (`city_launch()`, migration 0011). It uses the server's clock, never the visitor's. After opening, guests can look around; buying, riding and profiles need a Venus Work account.
 - Until the owner opens the city, the database admits only admins (`city_admins`, added by user ID) and confirmed addresses in `city_access`. Both are filled in by SQL and never stored in the code. Public opening also waits for `city_settings.opens_at` (midnight, 1 January 2027, East Africa Time) and is switched on in the control room.
 - The migrations in `supabase/migrations` belong to the Earth 3000 project only. Never move them into VenusWork's own `supabase` folder.
 - To look around locally without signing in, build with `VITE_LOCAL_PREVIEW=1`. This only skips the screen; the database still refuses anyone without access.

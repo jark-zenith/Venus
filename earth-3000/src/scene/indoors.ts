@@ -34,6 +34,7 @@ export function indoors(city: City, solids: SolidGrid, doors: Doors, landmarks: 
   const leave = () => { if (!here) return; const { door } = here.place; drop(); live.player = spawn(door.x + door.nx * 2, door.z + door.nz * 2, Math.atan2(door.nx, door.nz)); live.yaw = Math.atan2(door.nx, door.nz) + Math.PI; live.pitch = 0.16; set({ panel: null }) }
   const enter = (id: string) => {
     if (live.ride) return
+    const s = get(); if ((s.shut.includes(id) || s.deeds[id]?.locked) && !s.me?.isAdmin) { toast('This building is locked by the city'); return }
     const door = doors.get(id), mark = city.landmarks.find((l) => l.id === id), b = mark ? undefined : city.buildings.find((q) => q.id === id), place: Interior | null = mark ? landmarkInterior(mark, solids) : b && door ? interiorOf(b, door) : null
     if (!place) { toast('This building has no rooms open yet'); return }
     drop(); live.player = spawn(place.door.x + place.door.nx * 2, place.door.z + place.door.nz * 2); show(place, 0, false)

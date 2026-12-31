@@ -21,6 +21,7 @@ export function Talk() {
   useEffect(() => { gone.current = false; live.keys.clear(); return () => { gone.current = true; call.current?.endSession().catch(() => {}) } }, [])
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [lines, heard, a.busy, data])
   const host = data?.find((h) => h.id === id)
+  if (!me) return <Frame title="City hosts"><NeedAccount to="talk to the city's hosts" /></Frame>
   if (!host) return <Frame title="City hosts">{note ?? <p>This host is away.</p>}</Frame>
 
   const send = () => a.run(async () => {
@@ -48,11 +49,11 @@ export function Talk() {
   })
   return <Frame title={`${host.name}, ${host.role}`}>
     <div className="talk" aria-live="polite"><p>{host.greeting}</p>{[...lines, ...heard].map((l, i) => <p key={i} className={l.role === 'user' ? 'me' : ''}>{l.content}</p>)}{a.busy && state === 'off' && <p className="dim">Thinking…</p>}<div ref={end} /></div>
-    {!me ? <NeedAccount to="talk to the city's hosts" /> : <>
+    <>
       {state === 'on' ? <p className="row"><span className="live" role="status">On a call with {host.name}</span><button className="quiet" onClick={() => call.current?.endSession()}>End call</button></p>
         : host.voice_ready && <p><button disabled={a.busy} onClick={start}>{state === 'joining' ? 'Connecting…' : `Call ${host.name}`}</button></p>}
       {state === 'off' && <form onSubmit={(e) => { e.preventDefault(); send() }}><label>Message<textarea rows={2} required maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} /></label><button disabled={a.busy || !text.trim()}>Send</button></form>}
-      {a.error}</>}
+      {a.error}</>
     <p className="dim">{host.name} is an AI and can be wrong. Don't share passwords, PINs or personal details.</p>
     {data!.length > 1 && <label>Talk to someone else<select value={id} disabled={state !== 'off' || a.busy} onChange={(e) => set({ talk: e.target.value })}>{data!.map((h) => <option key={h.id} value={h.id}>{h.name}, {h.role}</option>)}</select></label>}
   </Frame>
