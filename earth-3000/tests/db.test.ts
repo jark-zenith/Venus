@@ -24,7 +24,7 @@ beforeAll(async () => {
     create schema auth; create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now());
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
     grant usage on schema auth, public to anon, authenticated, service_role; grant execute on function auth.uid() to anon, authenticated, service_role;`)
-  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
+  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles', '0011_launch_clock']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
   await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values ('${A}','a@x.test','{"display_name":"Amani"}'),('${B}','b@x.test','{"is_admin":true,"role":"admin"}'),('${O}','owner@x.test','{}')`)
   await db.exec(`insert into city_admins(user_id) values ('${O}'); update city_admins set unlimited=true; update city_settings set public_open=true, opens_at='2020-01-01'`)
   ;[b1, b2] = await q(`select id, price_credits from buildings where status='available' order by price_credits, id limit 2`)
@@ -151,6 +151,26 @@ describe('early access', () => {
     await shut('2999-01-01'); await as('authenticated', O); await q('select admin_set_open(true)'); expect(await mine(B)).toBe(false)
     await root(); await db.exec(`update city_settings set opens_at='2020-01-01'`); expect(await mine(B)).toBe(true)
   })
+})
+
+describe('launch clock', () => {
+  const read = async (role: string, uid = '') => { await as(role, uid); return (await q('select city_launch() l'))[0].l }
+  const settings = (open: boolean, at: string) => db.exec(`reset role; update city_settings set public_open=${open}, opens_at=${at}`)
+  it('gives guests the server time and stays shut until the exact opening time', async () => {
+    await settings(true, `'2999-01-01'`); const l = await read('anon')
+    expect(l.open).toBe(false); expect(l.opens_at).toBe(Date.UTC(2999, 0, 1)); expect(Math.abs(l.now - Date.now())).toBeLessThan(60_000)
+    await settings(true, `now() + interval '1 millisecond'`); expect((await read('anon')).open).toBe(false); expect((await q('select id from buildings limit 1'))).toHaveLength(0)
+    await settings(true, 'now()'); expect((await read('anon')).open).toBe(true); expect(await mine(B)).toBe(true)
+  })
+  it('stays shut after midnight if the owner has not opened the city, and opens nothing by being read', async () => {
+    await settings(false, `'2020-01-01'`); expect((await read('anon')).open).toBe(false); expect((await read('authenticated', B)).open).toBe(false); expect(await mine(B)).toBe(false); expect(await mine(O)).toBe(true)
+  })
+  it('gives guests no records or actions after opening', async () => {
+    await settings(true, `'2020-01-01'`); await as('anon')
+    for (const t of ['buildings', 'city_buildings', 'travel_stops', 'enterprises']) expect(await q(`select id from ${t} limit 1`), t).toHaveLength(0)
+    await fails(`select buy_service('sky-deck',250,$1)`, [key(1)], /permission denied/); await fails('update city_settings set public_open=true', [], /permission denied/)
+  })
+  const mine = async (id: string) => { await as('authenticated', id); return (await q('select my_access() a'))[0].a }
 })
 
 describe('city data and database', () => {

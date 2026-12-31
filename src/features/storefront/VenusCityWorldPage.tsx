@@ -27,7 +27,7 @@ const identity: Identity = {
   },
 };
 
-/** Venus City (Earth 3000). The gate lets in only accounts its database approves; the countdown page stays as it is. */
+/** Venus City (Earth 3000). It shows the countdown until its own server says the city is open. */
 export default function VenusCityWorldPage() {
-  return <Gate home="/venus-city" identity={identity} />;
+  return <Gate identity={identity} />;
 }

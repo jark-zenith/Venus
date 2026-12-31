@@ -121,6 +121,7 @@ Street and building data © [OpenStreetMap contributors](https://www.openstreetm
 ## Early access and VenusWork
 
 - The city opens from the VenusWork site at `/venus-city/world`, linked from the public countdown at `/venus-city`. The full source is kept in this repository and copied to `earth-3000/` in the VenusWork repository, which builds it into the site.
+- `/venus-city/world` shows the countdown until the server says the city is open (`city_launch()`, migration 0011). It uses the server's clock, never the visitor's. After opening, guests can look around; buying, riding and profiles need a Venus Work account.
 - Until the owner opens the city, the database admits only admins (`city_admins`, added by user ID) and confirmed addresses in `city_access`. Both are filled in by SQL and never stored in the code. Public opening also waits for `city_settings.opens_at` (midnight, 1 January 2027, East Africa Time) and is switched on in the control room.
 - The migrations in `supabase/migrations` belong to the Earth 3000 project only. Never move them into VenusWork's own `supabase` folder.
 - To look around locally without signing in, build with `VITE_LOCAL_PREVIEW=1`. This only skips the screen; the database still refuses anyone without access.

@@ -69,7 +69,7 @@ function Doors() {
   const [n, setN] = useState(0), { data, note } = useLoad(api.cityOpen, [n]), a = useAction()
   if (!data) return note
   const early = Date.now() < new Date(data.opens_at).getTime()
-  return <div className="item"><div><b>{data.public_open ? (early ? 'Opens when the countdown ends' : 'Open to everyone') : 'Testers only'}</b><p className="dim">{data.public_open ? 'Anyone with an account can enter once the countdown is over.' : 'Only you and listed testers can enter.'}</p></div><button disabled={a.busy} onClick={() => a.run(async () => { await api.adminSetOpen(!data.public_open); setN(n + 1) })}>{data.public_open ? 'Close to the public' : 'Open to the public'}</button>{a.error}</div>
+  return <div className="item"><div><b>{data.public_open ? (early ? 'Opens when the countdown ends' : 'Open to everyone') : 'Testers only'}</b><p className="dim">{data.public_open ? 'Anyone can look around once the countdown is over. Buying and riding need an account.' : 'Only you and listed testers can enter.'}</p></div><button disabled={a.busy} onClick={() => a.run(async () => { await api.adminSetOpen(!data.public_open); setN(n + 1) })}>{data.public_open ? 'Close to the public' : 'Open to the public'}</button>{a.error}</div>
 }
 
 /** Shows which outside services still need a key, and creates the hosts' voices once ElevenLabs is connected. */

@@ -90,14 +90,14 @@ describe('city-login', () => {
   const V = 'https://xfaiafiftivdekhuqwnz.supabase.co', sub = '20000000-0000-4000-8000-00000000000a'
   const setup = async (o: { plan?: any; user?: any; status?: number } = {}) => {
     const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true }), jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'ES256', use: 'sig' }
-    answer = (h) => h.url.endsWith('/jwks.json') ? json({ keys: [jwk] }) : h.url.startsWith(V) ? json(o.user ?? { id: sub, email: 'a@x.test', email_confirmed_at: '2026-01-01', user_metadata: { full_name: 'Amani' } }, o.status ?? 200)
+    answer = (h) => h.url.endsWith('/jwks.json') ? json({ keys: [jwk] }) : new URL(h.url).origin === V ? json(o.user ?? { id: sub, email: 'a@x.test', email_confirmed_at: '2026-01-01', user_metadata: { full_name: 'Amani' } }, o.status ?? 200)
       : h.url.includes('login_plan') ? json(o.plan ?? { plan: 'linked', user_id: 'u1', email: 'a@x.test', is_admin: false }) : h.url.includes('generate_link') ? json({ id: 'u1', email: 'a@x.test', hashed_token: 'HASH', action_link: 'x', verification_type: 'magiclink' }) : h.url.includes('/admin/users') ? json({ id: 'u9', email: 'a@x.test' }) : undefined
     const sign = (c: any = {}, key: any = privateKey) => new SignJWT({ aal: 'aal1', ...c }).setProtectedHeader({ alg: 'ES256', kid: 'k1' }).setSubject(c.sub ?? sub).setIssuer(c.iss ?? `${V}/auth/v1`).setAudience(c.aud ?? 'authenticated').setExpirationTime(c.exp ?? '1h').sign(key)
     return { f: await load('city-login'), sign, go: async (f: any, token: unknown) => { const r = await f(post({ token })); return { code: r.status, body: await r.json() } } }
   }
   it('lets a real Venus Work session in, without a password', async () => {
     const { f, sign, go } = await setup(); expect(await go(f, await sign())).toEqual({ code: 200, body: { state: 'in', token_hash: 'HASH' } }); expect(to('login_plan')[0].body).toEqual({ p_venus: sub, p_email: 'a@x.test' }); expect(to('/admin/users')).toHaveLength(0)
-    expect(hits.filter((h) => h.url.startsWith(V)).every((h) => h.method === 'GET')).toBe(true)
+    expect(hits.filter((h) => new URL(h.url).origin === V).every((h) => h.method === 'GET')).toBe(true)
   })
   it('refuses forged, expired, foreign and missing tokens before asking the database', async () => {
     const { f, sign, go } = await setup(), other = (await generateKeyPair('ES256')).privateKey, [h, , s] = (await sign()).split('.'), forged = `${h}.${Buffer.from(JSON.stringify({ sub: 'owner', iss: `${V}/auth/v1`, aud: 'authenticated', exp: 9e9 })).toString('base64url')}.${s}`

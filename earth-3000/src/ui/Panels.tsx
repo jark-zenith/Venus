@@ -131,11 +131,12 @@ function Service({ s }: { s: { id: string; name: string; description: string; pr
 
 function Travel() {
   const me = use((s) => s.me), { data, note } = useLoad(api.listStops), a = useAction(), key = useRef(newKey())
-  if (!data) return <Frame title="Deon Cubs">{note}</Frame>
+  if (!me) return <Frame title="Deon Cubs"><NeedAccount to="ride" /></Frame>
+  if (!data?.length) return <Frame title="Deon Cubs">{note ?? <p>No stops are open right now.</p>}</Frame>
   const here = [...data].sort((p, q) => Math.hypot(p.x - live.player.x, p.z - live.player.z) - Math.hypot(q.x - live.player.x, q.z - live.player.z))[0], away = Math.hypot(here.x - live.player.x, here.z - live.player.z)
-  return <Frame title="Deon Cubs"><p>Self-driving electric taxis for two, by Deon Industries. Your nearest stop is <b>{here.name}</b>, {Math.round(away)} m away.</p>{!me && <NeedAccount to="ride" />}
-    {data.filter((s) => s.id !== here.id).map((s) => { const fare = deonCubFare(here, s); return <div className="item" key={s.id}><b>{s.name}</b><button disabled={!me || a.busy || !canPay(me, fare)} onClick={() => a.run(async () => { await api.ride(here.id, s.id, key.current); key.current = newKey(); live.startRide(here, s) })}>{formatCredits(fare)}</button></div> })}
-    {me && <p className="dim">Your balance: {purse(me)}. Walking is always free.</p>}{a.error}<TalkButton id="deon-industries" /></Frame>
+  return <Frame title="Deon Cubs"><p>Self-driving electric taxis for two, by Deon Industries. Your nearest stop is <b>{here.name}</b>, {Math.round(away)} m away.</p>
+    {data.filter((s) => s.id !== here.id).map((s) => { const fare = deonCubFare(here, s); return <div className="item" key={s.id}><b>{s.name}</b><button disabled={a.busy || !canPay(me, fare)} onClick={() => a.run(async () => { await api.ride(here.id, s.id, key.current); key.current = newKey(); live.startRide(here, s) })}>{formatCredits(fare)}</button></div> })}
+    <p className="dim">Your balance: {purse(me)}. Walking is always free.</p>{a.error}<TalkButton id="deon-industries" /></Frame>
 }
 
 function Account() {

@@ -1,3 +1,4 @@
+import type { Launch } from '../city/launch'
 import type { Deed } from '../city/types'
 import { get, set } from './store'
 import { supabase } from './supabase'
@@ -62,6 +63,8 @@ export async function accessState(): Promise<'signed-out' | 'waiting' | 'in'> {
   const { data } = await supabase.auth.getSession(); if (!data.session) return 'signed-out'
   const r = await supabase.rpc('my_access'); if (r.error) throw new Error(r.error.message); return r.data === true ? 'in' : 'waiting'
 }
+/** The server's time and whether the public may enter. Works signed out. */
+export const launch = async () => ok(await supabase.rpc('city_launch').abortSignal(AbortSignal.timeout(8000))) as Launch
 export const cityOpen = async () => ok(await supabase.from('city_settings').select('public_open,opens_at').single()) as { public_open: boolean; opens_at: string }
 export const adminSetOpen = async (open: boolean) => { const r = await supabase.rpc('admin_set_open', { p_open: open }); if (r.error) throw new Error(r.error.message) }
 export const signIn = async (email: string, password: string) => { const { error } = await supabase.auth.signInWithPassword({ email, password }); if (error) throw error; await loadMe() }

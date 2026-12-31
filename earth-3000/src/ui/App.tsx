@@ -11,7 +11,8 @@ import { Panels } from './Panels'
 import { AccountCircle } from './Account'
 import { cityTime, partOfDay } from '../city/clock'
 
-export default function App() {
+/** `auto` starts the descent by itself once the city is ready. */
+export default function App({ auto = false }: { auto?: boolean }) {
   const phase = use((s) => s.phase)
   useEffect(() => {
     loadDeeds().catch(() => toast('City records are offline. You can still explore.')); loadMe().catch(() => {})
@@ -19,11 +20,12 @@ export default function App() {
     return () => data.subscription.unsubscribe()
   }, [])
   useEffect(() => { const c = new URLSearchParams(location.search).get('topup'); if (c) { toast('Thank you. Coins appear once the payment is confirmed.'); history.replaceState(null, '', location.pathname) } }, [])
-  return <main><Game />{phase === 'error' ? <Failed /> : phase === 'loading' || phase === 'ready' ? <Start /> : phase === 'intro' ? <Intro /> : <Hud />}<Clouds /><Toast /></main>
+  return <main><Game />{phase === 'error' ? <Failed /> : phase === 'loading' || phase === 'ready' ? <Start auto={auto} /> : phase === 'intro' ? <Intro /> : <Hud />}<Clouds /><Toast /></main>
 }
 const Failed = () => <div className="start"><h1>Venus City</h1><p role="alert">The city could not load: {use((s) => s.error)}</p><button onClick={() => location.reload()}>Try again</button></div>
-function Start() {
+function Start({ auto }: { auto: boolean }) {
   const ready = use((s) => s.phase === 'ready'), k = use((s) => s.progress)
+  useEffect(() => { if (auto && ready) { live.introTime = 0; set({ phase: 'intro' }) } }, [auto, ready])
   return <div className="start"><p className="over">Earth 3000</p><h1>Venus City</h1>
     {ready ? <div className="row"><button autoFocus onClick={() => { live.introTime = 0; set({ phase: 'intro' }) }}>Begin the descent</button><button className="quiet" onClick={() => { live.introTime = INTRO_LENGTH; set({ phase: 'intro' }) }}>Go straight to the city</button></div>
       : <div className="bar" role="progressbar" aria-label="Loading the city" aria-valuenow={Math.round(k * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${k * 100}%` }} /></div>}
