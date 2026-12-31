@@ -7,6 +7,7 @@ const config = readFileSync(new URL("../config.toml", import.meta.url), "utf8");
 const widget = readFileSync(new URL("../../assets/js/chat-widget.js", import.meta.url), "utf8");
 const widgetStyles = readFileSync(new URL("../../assets/css/chat-widget.css", import.meta.url), "utf8");
 const app = readFileSync(new URL("../../src/app/App.tsx", import.meta.url), "utf8");
+const loader = readFileSync(new URL("../../src/components/layout/IvyWidgetLoader.tsx", import.meta.url), "utf8");
 const legacyShell = readFileSync(new URL("../../src/components/layout/LegacyPublicShell.tsx", import.meta.url), "utf8");
 const headers = readFileSync(new URL("../../_headers", import.meta.url), "utf8");
 const renderConfig = readFileSync(new URL("../../render.yaml", import.meta.url), "utf8");
