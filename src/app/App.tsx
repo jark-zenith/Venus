@@ -1,6 +1,6 @@
 import { Component, Suspense, lazy, useEffect, type ErrorInfo, type ReactNode } from "react";
-import { Conversation } from "@elevenlabs/client";
 import { PublicLayout } from "@/components/layout/PublicLayout";
+import { IvyWidgetLoader } from "@/components/layout/IvyWidgetLoader";
 import { ReportIssueWidget } from "@/components/layout/ReportIssueWidget";
 import { RequireAuth } from "@/components/layout/RequireAuth";
 import { Alert, Button, Spinner, ToastProvider } from "@/components/ui";
@@ -12,60 +12,8 @@ import WebMcpTools from "@/features/storefront/WebMcpTools";
 import { RouterProvider, useRouter } from "./router";
 import { matchAppRoute, type AppRoute } from "./routes";
 
-declare global {
-  interface Window {
-    __VENUS_CHAT_WIDGET_LOADED__?: boolean;
-    __VENUS_CHAT_WIDGET_LOADING__?: boolean;
-    VENUS_CHAT_WIDGET_INIT__?: () => void;
-    VENUS_CHAT_WIDGET_DESTROY__?: () => void;
-    VENUS_ELEVENLABS_CONVERSATION__?: typeof Conversation;
-  }
-}
-
 const WorkspaceLayout = lazy(() => import("@/features/workspace/WorkspaceLayout"));
 const AdminLayout = lazy(() => import("@/features/admin/AdminLayout"));
-
-function IvyWidgetLoader() {
-  const { pathname } = useRouter();
-
-  useEffect(() => {
-    window.VENUS_ELEVENLABS_CONVERSATION__ = Conversation;
-    if (pathname.startsWith("/admin")) {
-      window.VENUS_CHAT_WIDGET_DESTROY__?.();
-      return;
-    }
-
-    if (window.VENUS_CHAT_WIDGET_INIT__) {
-      window.VENUS_CHAT_WIDGET_INIT__();
-      return;
-    }
-
-    const existing = document.querySelector<HTMLScriptElement>('script[data-venus-chat-widget="true"]');
-    if (existing) {
-      existing.addEventListener("load", () => window.VENUS_CHAT_WIDGET_INIT__?.(), { once: true });
-      return;
-    }
-    if (window.__VENUS_CHAT_WIDGET_LOADING__) return;
-
-    window.__VENUS_CHAT_WIDGET_LOADING__ = true;
-    const script = document.createElement("script");
-    script.src = "/assets/js/chat-widget.js?v=ivy-live-20261230";
-    script.async = true;
-    script.dataset.venusChatWidget = "true";
-    script.onload = () => {
-      window.__VENUS_CHAT_WIDGET_LOADING__ = false;
-      window.__VENUS_CHAT_WIDGET_LOADED__ = true;
-      window.VENUS_CHAT_WIDGET_INIT__?.();
-    };
-    script.onerror = () => {
-      window.__VENUS_CHAT_WIDGET_LOADING__ = false;
-      window.__VENUS_CHAT_WIDGET_LOADED__ = false;
-    };
-    document.head.appendChild(script);
-  }, [pathname]);
-
-  return null;
-}
 
 function PublicIssueWidget() {
   const { pathname } = useRouter();

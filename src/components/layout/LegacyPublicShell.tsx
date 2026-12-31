@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { RouterProvider } from "@/app/router";
 import { AuthProvider } from "@/lib/auth";
 import { SiteFooter } from "./SiteFooter";
+import { IvyWidgetLoader } from "./IvyWidgetLoader";
 import { SiteHeader } from "./SiteHeader";
 import "@/styles/tailwind.css";
 import "@/styles/app.css";
@@ -26,6 +27,7 @@ export default function LegacyPublicShell({ children }: { children: ReactNode })
             {children}
           </div>
           <SiteFooter />
+          <IvyWidgetLoader />
         </div>
       </AuthProvider>
     </RouterProvider>
