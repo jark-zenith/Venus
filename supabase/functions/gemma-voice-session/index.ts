@@ -1,5 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
-const AGENT_ID = "agent_6201mb3schfcetkrtn7sryx6trqe";
+const AGENT_ID = "agent_7901mb68hqqnftp91nvepc7kgs8z";
 const ORIGINS = [Deno.env.get("SITE_ORIGIN") ?? "", "https://venuswork.co.ke", "https://www.venuswork.co.ke"].filter(Boolean).map((v) => v.replace(/\/+$/, ""));
 function cors(req: Request): HeadersInit { const origin = req.headers.get("Origin") ?? ""; return { "Access-Control-Allow-Origin": ORIGINS.includes(origin) ? origin : "null", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", Vary: "Origin" }; }
 function json(req: Request, body: unknown, status = 200): Response { return new Response(JSON.stringify(body), { status, headers: { ...cors(req), "Content-Type": "application/json", "Cache-Control": "no-store" } }); }
