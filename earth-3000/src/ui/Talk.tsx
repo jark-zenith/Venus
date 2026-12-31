@@ -3,7 +3,7 @@ import concatWorklet from '@elevenlabs/client/worklets/audioConcatProcessor.js?u
 import rawWorklet from '@elevenlabs/client/worklets/rawAudioProcessor.js?url&no-inline'
 import * as api from '../lib/api'
 import { live, set, use } from '../lib/store'
-import { Frame, NeedAccount, useAction, useLoad } from './Panels'
+import { Frame, NeedAccount, Report, useAction, useLoad } from './Panels'
 
 const kept: Record<string, api.Line[]> = {} // each host remembers the conversation until the page closes
 type Call = Awaited<ReturnType<typeof import('@elevenlabs/client').Conversation.startSession>>
@@ -54,7 +54,7 @@ export function Talk() {
         : host.voice_ready && <p><button disabled={a.busy} onClick={start}>{state === 'joining' ? 'Connecting…' : `Call ${host.name}`}</button></p>}
       {state === 'off' && <form onSubmit={(e) => { e.preventDefault(); send() }}><label>Message<textarea rows={2} required maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} /></label><button disabled={a.busy || !text.trim()}>Send</button></form>}
       {a.error}</>
-    <p className="dim">{host.name} is an AI and can be wrong. Don't share passwords, PINs or personal details.</p>
+    <p className="dim">{host.name} is an AI and can be wrong. Don't share passwords, PINs or personal details.</p><Report kind="host" target={id} what={`something ${host.name} said`} />
     {data!.length > 1 && <label>Talk to someone else<select value={id} disabled={state !== 'off' || a.busy} onChange={(e) => set({ talk: e.target.value })}>{data!.map((h) => <option key={h.id} value={h.id}>{h.name}, {h.role}</option>)}</select></label>}
   </Frame>
 }

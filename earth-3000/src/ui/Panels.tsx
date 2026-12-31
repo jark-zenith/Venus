@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { spawn } from '../city/player'
+import { CINEMA, CINEMA_HOST, FILMS, player } from '../city/cinema'
 import { officeId } from '../city/interior'
 import { canPay, creditsForUsd, deonCubFare, formatCredits, purse } from '../city/economy'
 import * as api from '../lib/api'
@@ -32,11 +33,32 @@ export function useLoad<T>(f: () => Promise<T>, deps: unknown[] = []) {
 }
 export const NeedAccount = ({ to }: { to: string }) => <p>You need a free account to {to}. <button className="link" onClick={() => open('account')}>Create one or sign in</button></p>
 
+export const REASONS: [string, string][] = [['child_safety', 'A child may be at risk'], ['harm', 'Bullying, hate or threats'], ['name', 'Offensive name or picture'], ['scam', 'Scam or false offer'], ['other', 'Something else']]
+/** Lets a User tell the city's team about something. Only the team sees it. */
+export function Report({ kind, target, what }: { kind: api.ReportKind; target: string; what: string }) {
+  const me = use((s) => s.me), [on, setOn] = useState(false), [why, setWhy] = useState(''), [more, setMore] = useState(''), a = useAction()
+  if (!me) return null
+  if (!on) return <p><button className="link" onClick={() => setOn(true)}>Report {what}</button></p>
+  return <form className="sheet" onSubmit={(e) => { e.preventDefault(); a.run(async () => { await api.sendReport(kind, target, why, more); setOn(false); setWhy(''); setMore(''); toast('Report sent. Thank you') }) }}><h3>Report {what}</h3>
+    <label>What is wrong?<select required value={why} onChange={(e) => setWhy(e.target.value)}><option value="">Choose a reason</option>{REASONS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label><label>Anything to add? You can leave this empty.<textarea rows={2} maxLength={500} value={more} onChange={(e) => setMore(e.target.value)} /></label>
+    {why === 'child_safety' && <p>If someone is in danger now, tell an adult you trust or call the police. In Kenya, Childline is free on 116.</p>}<p className="dim">Only the city's team sees this. The other person is not told who sent it.</p>{a.error}<div className="row"><button disabled={a.busy}>Send report</button><button type="button" className="quiet" onClick={() => setOn(false)}>Cancel</button></div></form>
+}
+
+/** Venus Cinema. Nothing is loaded from YouTube until the visitor presses play. */
+function Cinema() {
+  const room = use((s) => s.room), inside = use((s) => s.inside), [on, setOn] = useState<string | null>(null), film = FILMS.find((f) => f.video === on)
+  return <Frame title="Venus Cinema" wide>{film ? <><h3>{film.title}</h3><div className="film"><iframe src={player(film.video)} title={film.title} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div><p className="row"><button className="quiet" onClick={() => setOn(null)}>Back to the films</button></p></>
+    : <><p>Free, and suitable for all ages.</p>{[...FILMS].sort((p, q) => +(q.screen === room) - +(p.screen === room)).map((f) => <div className="item" key={f.video}><div><b>{f.title}</b><p className="dim">{f.screen} · {f.by}. {f.about}</p></div><button onClick={() => setOn(f.video)}>Play</button></div>)}
+      <p className="dim">Films play from the makers' own YouTube channel. YouTube receives your visit once you press play.</p>{!inside && <GoInside id={CINEMA} />}<TalkButton id={CINEMA_HOST} /></>}</Frame>
+}
+
 function Building() {
   const id = use((s) => s.selected)!, deed = use((s) => s.deeds[id]), me = use((s) => s.me), a = useAction()
   const mine = !!me?.buildings.includes(id), [name, setName] = useState(deed?.display_name ?? ''), [ent, setEnt] = useState(deed?.enterprise_id ?? ''), key = useRef(newKey())
   if (LANDMARK_NAMES[id]) return <Frame title={LANDMARK_NAMES[id]}><GoInside id={id} /><p>{({ 'artir-networks': 'The city\'s first supertall tower, 680 m high and home of a fictional network company.', 'venus-tower': 'VenusHQ, the 450 m headquarters of Venuswork.co.ke, where clients hire freelancers and digital services.', 'tech-house': 'A home for makers, classes and events.', 'pruden-industries': 'Builds and runs the ten Pruden satellites that connect Earth 3000. The dish outside is their ground station.', 'deon-industries': 'Headquarters of Deon Industries, 340 m across and 280 m tall, and the mobility hub for every Deon Cub.', 'teravex-labs': 'A 340 m research campus with twin 280 m towers, working on AI for Africa.', 'kito-exchange': 'A fictional trading house.' } as any)[id]}</p>{id === 'venus-tower' && <p><a href="https://venuswork.co.ke" target="_blank" rel="noopener noreferrer">Visit venuswork.co.ke</a></p>}<p className="dim">City landmark. Not for sale.</p><TalkButton id={id} /></Frame>
   if (!deed && !me) return <Frame title="Building"><NeedAccount to="see who owns this building or buy it" /></Frame>
+  if (id === CINEMA) return <Cinema />
+  if (!deed && !me) return <Frame title="Building"><GoInside id={id} /><NeedAccount to="see if this building is for sale" /></Frame>
   if (!deed) return <Frame title="Building"><p>This building is outside the first district and is not for sale yet.</p></Frame>
   const attached = me?.enterprises.find((e) => e.id === deed.enterprise_id)
   return <Frame title={deed.display_name ?? 'Unnamed building'}>
@@ -56,7 +78,7 @@ function Building() {
         <label>Name on the sign<input required value={name} maxLength={60} minLength={2} onChange={(e) => setName(e.target.value)} /></label>
         {attached && <p className="dim">This sign belongs to {attached.name}. Renaming it changes every building and asset of that business.</p>}<button disabled={a.busy}>Save name</button></form>
       <label>Business in this building<select value={deed.enterprise_id ?? ''} disabled={a.busy} onChange={(e) => a.run(async () => { await api.attachBuilding(id, e.target.value || null); toast('Building updated') })}><option value="">None</option>{me!.enterprises.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label><Rents id={id} /></>}
-    {a.error}
+    {a.error}{deed.status === 'owned' && !mine && deed.display_name && <Report kind="building" target={id} what="this building" />}
   </Frame>
 }
 
@@ -84,6 +106,7 @@ function Office() {
         <label>Name on the door<input required value={name} minLength={2} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Your business or team" /></label>
         <p className="dim">The rent goes to the owner of the building. It does not renew by itself, and there are no refunds. Your balance: {purse(me)}</p>
         <button disabled={a.busy || !board.letting || !canPay(me, board.rent)}>{!canPay(me, board.rent) ? 'Not enough coins' : mine ? 'Add 30 days' : 'Rent this office'}</button>{a.error}</form>}
+    {taken && <Report kind="office" target={`${inside.id}/${id}`} what="this office" />}
   </Frame>
 }
 /** For the building's owner: the rent, and who is in. */
@@ -108,7 +131,7 @@ function Directory() {
     {chosen.length > 1 && <table><thead><tr><th>Compare</th>{chosen.map((b) => <th key={b.id}>{b.name}</th>)}</tr></thead><tbody><tr><td>Category</td>{chosen.map((b) => <td key={b.id}>{b.category}</td>)}</tr><tr><td>From</td>{chosen.map((b) => <td key={b.id}>{money(b.starting_price_usd)}</td>)}</tr><tr><td>Delivery</td>{chosen.map((b) => <td key={b.id}>{days(b.delivery_days)}</td>)}</tr></tbody></table>}
     {note}{data && !list.length && <p className="dim">{data.length ? 'No business matches that search.' : 'No businesses are listed yet. Yours could be the first.'}</p>}
     <ul className="cards">{list.map((b) => <li key={b.id}><h3>{b.name}</h3><p>{b.tagline}</p>{b.description && <p className="dim">{b.description}</p>}<p className="dim">{b.category} · from {money(b.starting_price_usd)} · {days(b.delivery_days)}</p>
-      <label className="check"><input type="checkbox" checked={pick.includes(b.id)} disabled={!pick.includes(b.id) && pick.length >= 3} onChange={() => setPick(pick.includes(b.id) ? pick.filter((i) => i !== b.id) : [...pick, b.id])} />Compare</label>{b.website && <a href={b.website} target="_blank" rel="noopener noreferrer nofollow">Website</a>}</li>)}</ul>
+      <label className="check"><input type="checkbox" checked={pick.includes(b.id)} disabled={!pick.includes(b.id) && pick.length >= 3} onChange={() => setPick(pick.includes(b.id) ? pick.filter((i) => i !== b.id) : [...pick, b.id])} />Compare</label>{b.website && <a href={b.website} target="_blank" rel="noopener noreferrer nofollow">Website</a>}<Report kind="business" target={b.id} what="this business" /></li>)}</ul>
     <h3>Your businesses</h3>{me ? <>{me.enterprises.map((e) => <p key={e.id}>{e.name} <span className="tag">{e.suspended ? 'suspended' : e.listed ? 'listed' : 'draft'}</span> <button className="link" onClick={() => setEdit(e)}>Edit</button></p>)}<button onClick={() => setEdit({ name: '', tagline: '', description: '', category: 'design', website: '', starting_price_usd: '', delivery_days: '', listed: true })}>Add a business</button></> : <NeedAccount to="list your business" />}
   </Frame>
 }
@@ -137,23 +160,23 @@ function Wallet() {
     <h3>City services</h3>{services.note}{services.data?.map((s) => <Service key={s.id} s={s} />)}
     <p><button className="link" onClick={() => open('transactions')}>See all transactions</button></p></Frame>
 }
-/** New players claim 2,000 coins only after Venus Work confirms their phone. The city never stores the SMS code. */
+/** New players claim 20,000 coins only after Venus Work confirms their phone. The city never stores the SMS code. */
 function WelcomeCoins() {
   const welcome = useLoad(api.myWelcome), phone = useLoad(api.phoneStatus, [welcome.data?.claimed])
   const [number, setNumber] = useState(''), [code, setCode] = useState(''), [sentTo, setSentTo] = useState(''), [note, setNote] = useState(''), a = useAction()
   if (welcome.note || !welcome.data || welcome.data.claimed || welcome.data.owner) return welcome.note
   const claim = async () => {
     const r = await api.claimWelcome()
-    setNote(r.status === 'granted' ? '2,000 Venus Coins are in your wallet.' : r.status === 'phone_used' ? 'This phone number has already claimed the welcome coins.' : r.status === 'already' ? 'These welcome coins were already claimed.' : '')
+    setNote(r.status === 'granted' ? '20,000 Venus Coins are in your wallet.' : r.status === 'phone_used' ? 'This phone number has already claimed the welcome coins.' : r.status === 'already' ? 'These welcome coins were already claimed.' : '')
     welcome.setData(await api.myWelcome())
   }
-  if (!api.phoneReady()) return <p>Verify your phone in Venus Work Settings to claim 2,000 Venus Coins. <a href="/workspace/settings">Open Settings</a></p>
-  if (phone.data?.confirmed) return <><p>Your phone is verified. Claim 2,000 Venus Coins once for this number.</p>{note && <p role="status">{note}</p>}{a.error}<button disabled={a.busy} onClick={() => a.run(claim)}>Claim 2,000 coins</button></>
+  if (!api.phoneReady()) return <p>Verify your phone in Venus Work Settings to claim 20,000 Venus Coins. <a href="/workspace/settings">Open Settings</a></p>
+  if (phone.data?.confirmed) return <><p>Your phone is verified. Claim 20,000 Venus Coins once for this number.</p>{note && <p role="status">{note}</p>}{a.error}<button disabled={a.busy} onClick={() => a.run(claim)}>Claim 20,000 coins</button></>
   return <form onSubmit={(e) => { e.preventDefault(); a.run(async () => {
     if (!sentTo) { setSentTo(await api.startPhoneVerify(number)); setNote('We sent a code to that phone.'); return }
     await api.confirmPhone(sentTo, code); phone.setData({ confirmed: true }); await claim()
   }) }}>
-    <p><b>Verify your phone to claim 2,000 Venus Coins.</b> Each Kenyan mobile number can claim the gift once.</p>
+    <p><b>Verify your phone to claim 20,000 Venus Coins.</b> Each Kenyan mobile number can claim the gift once.</p>
     {!sentTo ? <label>Kenyan mobile number<input type="tel" required autoComplete="tel" placeholder="0712 345 678" value={number} onChange={(e) => setNumber(e.target.value)} /></label>
       : <label>Verification code<input inputMode="numeric" required autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} /></label>}
     {note && <p role="status">{note}</p>}{a.error}<button disabled={a.busy}>{sentTo ? 'Verify and claim coins' : 'Send verification code'}</button>
@@ -198,7 +221,7 @@ function Account() {
 /** On the site everyone arrives signed in from Venus Work. This form is only for the local preview. */
 function SignIn() {
   const a = useAction()
-  if (import.meta.env.VITE_LOCAL_PREVIEW !== '1') return <Frame title="Join Venus City">{api.note.signIn && <p role="alert">{api.note.signIn}</p>}<p><b>Verify your phone to claim 2,000 free Venus Coins.</b> One free Venus Work account gives you a city profile, a wallet, rides and your own buildings. Each phone number can claim the gift once.</p><p><a className="button" href="/signup?next=%2Fvenus-city%2Fworld">Create a free account</a></p><p>Already have a Venus Work account? <a href="/login?next=%2Fvenus-city%2Fworld">Sign in</a></p><p className="dim">If you sign up with email, open the link we send you, then come back here and sign in. After that, verify your phone in the wallet or in Venus Work Settings.</p></Frame>
+  if (import.meta.env.VITE_LOCAL_PREVIEW !== '1') return <Frame title="Join Venus City">{api.note.signIn && <p role="alert">{api.note.signIn}</p>}<p><b>Verify your phone to claim 20,000 free Venus Coins.</b> One free Venus Work account gives you a city profile, a wallet, rides and your own buildings. Each phone number can claim the gift once.</p><p><a className="button" href="/signup?next=%2Fvenus-city%2Fworld">Create a free account</a></p><p>Already have a Venus Work account? <a href="/login?next=%2Fvenus-city%2Fworld">Sign in</a></p><p className="dim">If you sign up with email, open the link we send you, then come back here and sign in. After that, verify your phone in the wallet or in Venus Work Settings.</p></Frame>
   return <Frame title="Sign in"><p className="dim">Local preview only. On venuswork.co.ke you sign in with your Venus Work account.</p><form onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const d = new FormData(e.currentTarget); a.run(async () => { await api.signIn(String(d.get('email')), String(d.get('password'))); toast('Welcome back'); open(null) }) }}><label>Email<input name="email" type="email" required autoComplete="email" /></label><label>Password<input name="password" type="password" required autoComplete="current-password" /></label>{a.error}<button disabled={a.busy}>Sign in</button></form></Frame>
 }
 function Character() {
@@ -218,6 +241,6 @@ function CityMap() {
   return <Frame title="Central district" wide><MapView mine={me?.buildings} /><p className="key"><i style={{ background: MAP.sale }} />For sale <i style={{ background: MAP.owned }} />Owned <i style={{ background: MAP.mine }} />Yours <i style={{ background: '#e5484d' }} />You</p></Frame>
 }
 
-const Help = () => <Frame title="Controls"><table><tbody>{[['W A S D or arrows', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump'], ['Drag the mouse', 'Look around'], ['Scroll', 'Zoom'], ['V', 'Change the camera: back, eye, front or top view'], ['E', 'Go inside, call the lift, use the stairs or desk, rent an office, take a Cub at a stage, or open the building next to you'], ['Q', 'Stairs down'], ['M', 'Map'], ['Esc', 'Close a window'], ['On a phone', 'Left circle walks, drag to look, two fingers zoom']].map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}</tbody></table></Frame>
-const PANELS: Record<string, () => ReactNode> = { building: Building, directory: Directory, wallet: Wallet, travel: Travel, account: Account, map: CityMap, owner: Owner, help: Help, talk: Talk, lift: Lift, office: Office, character: Character, mine: Mine, firms: Directory, assistants: Assistants, transactions: Transactions, settings: Settings }
+const Help = () => <Frame title="Controls"><table><tbody>{[['W A S D or arrows', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump'], ['Drag the mouse', 'Look around'], ['Scroll', 'Zoom'], ['V', 'Change the camera: back, eye, front or top view'], ['E', 'Go inside, call the lift, use the stairs or desk, rent an office, take a Cub at a stage, or open the building next to you'], ['Q', 'Stairs down'], ['M', 'Map'], ['Esc', 'Close a window'], ['The hand', 'Drag it to walk, tap it to use what is next to you'], ['On a phone', 'Drag to look, two fingers zoom'], ['PlayStation controller', 'Left stick walks, right stick looks, R2 runs, Cross jumps, Square uses things, Triangle changes the camera, L1 and R1 zoom, Options opens the map, Circle closes']].map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}</tbody></table></Frame>
+const PANELS: Record<string, () => ReactNode> = { building: Building, directory: Directory, wallet: Wallet, travel: Travel, account: Account, map: CityMap, owner: Owner, help: Help, talk: Talk, lift: Lift, office: Office, character: Character, mine: Mine, firms: Directory, assistants: Assistants, transactions: Transactions, settings: Settings, cinema: Cinema }
 export function Panels() { const p = use((s) => s.panel), sel = use((s) => s.selected), talk = use((s) => s.talk); if (!p) return null; const P = PANELS[p]; return <P key={p === 'building' ? sel : p === 'talk' ? talk : p} /> }

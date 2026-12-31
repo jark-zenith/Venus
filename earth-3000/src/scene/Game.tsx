@@ -10,6 +10,7 @@ import { loadCity } from '../city/data'
 import { INTRO_LENGTH, introAt } from '../city/intro'
 import { planRide, buildNetwork, poseAt, rideProgress, rideTime } from '../city/routes'
 import { startQuality } from '../city/stick'
+import { act, tickPad } from '../lib/act'
 import { QUALITY as LEVELS, relief, type Strain } from '../city/quality'
 import { ramp, rampSpeed } from '../city/intro'
 import { buildSea } from './sea'
@@ -25,6 +26,8 @@ import { mainRoads, makeRank, pavements, startCars, stepCars } from '../city/tra
 import { type Doors, findDoors, indoors } from './indoors'
 import { Mesher, rng, textTexture } from './geometry'
 import { cubFleet, cubKit, deonCub, polishCubs } from './cub'
+import { CINEMA } from '../city/cinema'
+import { cinemaFront } from './cinema'
 import { buildLandmarks } from './landmarks'
 import { light, paint, setLight, sky } from './materials'
 import { lightNow } from '../city/clock'
@@ -93,6 +96,7 @@ function useWorld() {
         set({ progress: 0.2, city })
         const marks = buildLandmarks(city.landmarks), solids = new SolidGrid([...city.buildings, ...marks.solids])
         const doors = findDoors(city, solids), stages = findStages(city, solids), meshes = await buildCity(city, solids, doors, stages, LEVEL, (k) => !off && set({ progress: 0.2 + k * 0.7 })); if (off) return
+        const front = doors.get(CINEMA); if (front) marks.root.add(cinemaFront(front))
         const w: World = { stages, city, solids, meshes, landmarks: marks.root, space, traffic: buildTraffic(city, solids, stages), doors, sea: buildSea(city.coast, LEVEL.sea) }
         setWorld(w)
       } catch (e) { if (!off) set({ phase: 'error', error: e instanceof Error ? e.message : 'The city could not load' }) }
@@ -151,7 +155,7 @@ function Director({ world }: { world: World }) {
   useFrame(() => { gl.toneMapping = THREE.CustomToneMapping; const l = kit.current?.lens; if (l && relief(strain.current).lens) l.draw(gl, scene, cam, shot.current); else gl.render(scene, cam) }, 1)
 
   useFrame((_, raw) => {
-    const dt = Math.min(raw, 0.05), s = get(); v.clock += dt
+    tickPad(Math.min(raw, 0.1)); const dt = Math.min(raw, 0.05), s = get(); v.clock += dt
     if (s.phase === 'intro') { live.introTime += Math.min(raw, 0.1); if (live.introTime >= INTRO_LENGTH) { v.land = 1; set({ phase: 'city' }) } }
     const { stage, k } = s.phase === 'city' ? { stage: 'done' as const, k: 1 } : introAt(live.introTime)
     const inSpace = stage === 'orbit' || stage === 'dive' || (stage === 'clouds' && k < 0.5)
@@ -185,7 +189,7 @@ function Director({ world }: { world: World }) {
       avatar.root.visible = false
     } else if (stage === 'done') {
       const free = !s.panel && !s.riding, key = (...c: string[]) => free && c.some((q) => live.keys.has(q))
-      const st = free ? live.stick : { x: 0, y: 0 }, input = { forward: +key('KeyW', 'ArrowUp') - +key('KeyS', 'ArrowDown') + st.y, right: +key('KeyD', 'ArrowRight') - +key('KeyA', 'ArrowLeft') + st.x, run: key('ShiftLeft', 'ShiftRight') || live.run, jump: key('Space') || (free && live.jump) }; live.jump = false
+      const st = free ? { x: live.stick.x + live.pad.x, y: live.stick.y + live.pad.y } : { x: 0, y: 0 }, input = { forward: +key('KeyW', 'ArrowUp') - +key('KeyS', 'ArrowDown') + st.y, right: +key('KeyD', 'ArrowRight') - +key('KeyA', 'ArrowLeft') + st.x, run: key('ShiftLeft', 'ShiftRight') || live.run || live.pad.run, jump: key('Space') || (free && live.jump) }; live.jump = false
       const at = rooms.on ? rooms.tick(raw, input, cam) : null
       if (at) { setLens(cam, 0.1, 16000, 62); v.land = 0; avatar.root.visible = at.seen; avatar.root.position.set(at.x, at.y, at.z); avatar.root.rotation.y = at.heading; avatar.animate(at.speed, at.air, dt) } else {
       // Slow frames are split into short steps, so walking speed is the same on every computer.
@@ -281,10 +285,7 @@ export default function Game() {
       if (e.code === 'Escape' && s.panel) { set({ panel: null }); return }
       if (s.phase !== 'city' || s.panel || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
-      if (s.inside && (e.code === 'KeyE' || e.code === 'KeyQ')) live.act(e.code === 'KeyQ')
-      else if (e.code === 'KeyE' && s.door) live.enter(s.door)
-      else if (e.code === 'KeyE' && s.stage) set({ panel: 'travel' })
-      else if (e.code === 'KeyE' && s.near) set({ panel: s.near === 'deon-industries' ? 'travel' : 'building', selected: s.near })
+      if (e.code === 'KeyE' || e.code === 'KeyQ') act(e.code === 'KeyQ')
       else if (e.code === 'KeyM') set({ panel: 'map' })
       else if (e.code === 'KeyV') setView(nextView(s.view))
       else { live.keys.add(e.code); if (e.code === 'Space' && !e.repeat) live.jump = true } // a quick tap counts, even between two slow frames

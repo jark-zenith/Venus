@@ -1,13 +1,14 @@
 // Floor plans for every building: where the walls, doors, lifts and rooms are. No drawing here, so it can be tested.
 // Plans use their own axes: x runs along the front of the building, +z points out of the front door.
+import { CINEMA, CINEMA_HOST } from './cinema'
 import { type Solid, SolidGrid } from './collision'
 import { inPolygon } from './island'
 import type { Building, City, Pt } from './types'
 
-export type RoomKind = 'lobby' | 'office' | 'meeting' | 'service' | 'lab' | 'servers' | 'cafe' | 'workshop' | 'studio' | 'lounge' | 'class' | 'kitchen' | 'owner' | 'control' | 'deck' | 'closed'
+export type RoomKind = 'lobby' | 'office' | 'meeting' | 'service' | 'lab' | 'servers' | 'cafe' | 'workshop' | 'studio' | 'lounge' | 'class' | 'kitchen' | 'owner' | 'control' | 'deck' | 'cinema' | 'closed'
 export interface Box { x0: number; z0: number; x1: number; z1: number }
 export interface Room extends Box { name: string; kind: RoomKind; /** Middle of the doorway, if the room has one. */ door?: { x: number; z: number } }
-export type SpotKind = 'exit' | 'lift' | 'cab' | 'stairs' | 'host' | 'closed'
+export type SpotKind = 'exit' | 'lift' | 'cab' | 'stairs' | 'host' | 'screen' | 'closed'
 export interface Spot { kind: SpotKind; x: number; z: number; r: number; label: string }
 export interface FloorPlan { w: number; d: number; rooms: Room[]; walls: Box[]; furniture: Piece[]; spots: Spot[]; start: Pt; /** Where you step out of the lift or stairs. */ landing: Pt; /** Middle of the lift doorway. The car is behind it, towards -z. */ lift?: { x: number; z: number }; host?: { x: number; z: number; id: string } }
 export interface Piece extends Box { h: number; y?: number; look: string; /** Walk-through pieces, such as rugs. */ soft?: boolean }
@@ -65,6 +66,7 @@ const slim = (style: number, k: number) => [k < 0.16 ? 1 : k < 0.36 ? 0.86 : k <
 
 export function interiorOf(b: Building, door: Door): Interior | null {
   const turn = Math.atan2(door.nx, door.nz), frame = { x: b.x, z: b.z, turn }, base = largestRoom(b.pts, frame, 46, 34); if (!base) return null
+  if (b.id === CINEMA) return { id: b.id, x: b.x, z: b.z, turn, door, host: CINEMA_HOST, floors: [{ n: 0, label: 'G', name: 'Foyer', y: 0.25, ...base, rooms: [['Screen one', 'cinema'], ['Snack bar', 'cafe'], ['Screen two', 'cinema']] }] }
   const s = seed(b.id), H = b.style === undefined ? b.h : b.h * [0.93, 0.95, 0.95, 0.8, 1][b.style], n = Math.max(1, Math.min(100, Math.floor(H / STOREY))), floors: FloorInfo[] = []
   for (let i = 0; i < n; i++) {
     if (i && b.style !== undefined && b.style !== 3 && slim(b.style, (i * STOREY - 0.3) / b.h) !== slim(b.style, (i * STOREY + CEILING) / b.h)) continue // machine floor where the tower steps in
@@ -149,7 +151,7 @@ export function planFloor(f: FloorInfo, floors: number, host?: string): FloorPla
   if (f.open === 'deck') { lifts(-Z + 4, -Z, true); rooms.push({ name: f.name, kind: 'deck', x0: -X, x1: X, z0: -Z + 4, z1: Z }); wall(core, -Z, core, -Z + 4) }
   else if (big) {
     if (up) lifts(-1.6, -Z, true)
-    row(core, X, -Z, -1.6, 6.4)
+    row(core, X, -Z, -1.6, f.rooms.some((q) => q[1] === 'cinema') ? w / 3 - 0.01 : 6.4)
     if (ground) rooms.push({ name: f.name, kind: hall, x0: -X, x1: X, z0: -1.6, z1: Z }); else row(-X, X, Z, 1.6, 7)
   } else if (mid) {
     const z = Math.max(-Z + 4, Z - (ground ? Math.max(3.4, d * 0.5) : 2.6)); if (up) lifts(z, -Z, true); row(core, X, -Z, z, 5); rooms.push({ name: f.name, kind: ground ? hall : 'lounge', x0: -X, x1: X, z0: z, z1: Z })
@@ -159,11 +161,12 @@ export function planFloor(f: FloorInfo, floors: number, host?: string): FloorPla
   }
   // Outer walls, with the front door on the ground floor
   wall(-X, -Z, X, -Z); wall(-X, -Z, -X, Z); wall(X, -Z, X, Z); if (ground) { wall(-X, Z, -1.1, Z); wall(1.1, Z, X, Z); walls.push({ x0: -1.1, x1: 1.1, z0: Z + 0.1, z1: Z + 0.3 }); spots.push({ kind: 'exit', x: 0, z: Z - 0.5, r: 1.5, label: 'Way out' }) } else wall(-X, Z, X, Z)
+  for (const r of rooms) if (r.kind === 'cinema') spots.push({ kind: 'screen', x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2, r: Math.min(r.x1 - r.x0, r.z1 - r.z0) / 2 - 0.6, label: r.name })
   const furniture: Piece[] = []; for (const r of rooms) furnish(r, furniture)
   let who: FloorPlan['host'], start = Z - 1.5
   if (ground) { const r = (rooms.find((q) => !q.door && q.name === f.name) ?? rooms[0]), z = big ? r.z0 + (r.z1 - r.z0) * 0.34 : r.z0 + 1.2, desk = Math.min(4, w * 0.3); if (big) start = Math.min(start, Math.max(Z - 4.6, z + 2.6)); if (big || mid) { furniture.push({ x0: -desk / 2, x1: desk / 2, z0: z + 0.7, z1: z + 1.5, h: 1.1, look: 'desk' }, { x0: -desk / 2 + 0.3, x1: -desk / 2 + 0.9, z0: z + 0.9, z1: z + 1, y: 1.1, h: 0.4, look: 'screen', soft: true }) } if (host) { who = { x: 0, z, id: host }; spots.push({ kind: 'host', x: 0, z: z + (big || mid ? 1.8 : 0.8), r: 2.2, label: '' }) } }
   // Nothing may stand in a doorway, by the lift or in the way in
-  const keep = [...rooms.filter((r) => r.door && r.kind !== 'closed').map((r) => ({ ...r.door!, r: 1.35 })), ...spots.filter((s) => s.kind !== 'closed' && s.kind !== 'host').map((s) => ({ x: s.x, z: s.z, r: 1.5 })), { x: landing[0], z: landing[1], r: 0.9 }]
+  const keep = [...rooms.filter((r) => r.door && r.kind !== 'closed').map((r) => ({ ...r.door!, r: 1.35 })), ...spots.filter((s) => s.kind !== 'closed' && s.kind !== 'host' && s.kind !== 'screen').map((s) => ({ x: s.x, z: s.z, r: 1.5 })), { x: landing[0], z: landing[1], r: 0.9 }]
   const clear = furniture.filter((p) => p.soft || !keep.some((k) => Math.hypot(Math.max(p.x0 - k.x, 0, k.x - p.x1), Math.max(p.z0 - k.z, 0, k.z - p.z1)) < k.r))
   return { w, d, rooms, walls, furniture: clear, spots, start: [0, start], landing, lift: lifted, host: who }
 }
@@ -191,6 +194,7 @@ function furnish(r: Room, out: Piece[]) {
     case 'owner': put(cx, back + 2 * into, 2.4, 1, 0.78, 'dark'); put(cx, back + 1.9 * into, 0.8, 0.06, 0.45, 'screen', 0.8); put(cx, back + 0.95 * into, 0.7, 0.7, 1.25, 'dark'); board('gold'); put(cx, back + 2.4 * into, Math.min(4.4, w - 1), 3.6, 0.02, 'rug', 0, true); for (const s of [-1, 1]) { put(cx + s * 0.8, back + 3.4 * into, 0.6, 0.6, 0.9, 'sofa'); plant(cx + s * (w / 2 - 0.7), back + 0.7 * into) } break
     case 'cafe': { const tz = r.door ? d : d; put(r.x1 - 1, cz, 0.8, Math.min(5, tz - 3), 1.1, 'desk'); for (let x = r.x0 + 2; x < r.x1 - 3; x += 3) for (let z = r.z0 + 2.2; z < r.z1 - 1.4; z += 3) { if (Math.abs(x - cx) < 2.6 && !r.door) continue; put(x, z, 0.85, 0.85, 0.74, 'wood'); put(x - 0.85, z, 0.45, 0.45, 0.85, 'chair'); put(x + 0.85, z, 0.45, 0.45, 0.85, 'chair') } break }
     case 'lobby': put(cx, r.z1 - d * 0.28, 2.4, d * 0.5, 0.015, 'carpet', 0, true); for (const s of [-1, 1]) { const x = s * Math.min(w / 2 - 2.4, Math.max(5, w * 0.3)); if (w > 13) { put(x, r.z1 - 3.4, 3.4, 3, 0.02, 'rug', 0, true); put(x, r.z1 - 4.4, 2, 0.8, 0.45, 'sofa'); put(x, r.z1 - 2.2, 2, 0.8, 0.45, 'sofa'); put(x, r.z1 - 3.3, 1, 0.55, 0.4, 'wood') } plant(s * (w / 2 - 0.7), r.z1 - 0.8); plant(s * 1.9, r.z1 - 0.8) } break
+    case 'cinema': put(cx, back + 0.2 * into, Math.min(8.4, w - 2), 0.1, 2.35, 'film', 0.5); rows(1.05, 1.5, (x, z) => { if (Math.abs(x - cx) > 0.95) put(x, z, 0.75, 0.7, 1, 'seat') }, 4.6); break
     case 'deck': for (let x = r.x0 + 4; x < r.x1 - 3; x += 7) { put(x, r.z1 - 2, 2.2, 0.6, 0.45, 'wood'); put(x + 3, r.z1 - 1.2, 0.3, 0.3, 1.25, 'metal'); plant(x, r.z0 + 1.4) } break
   }
 }

@@ -4,14 +4,14 @@ import * as api from '../lib/api'
 import { set, toast, use } from '../lib/store'
 import { LANDMARK_NAMES } from '../scene/landmarks'
 import { MAP, MapView, type Pick } from './MapView'
-import { Frame, KIND, useAction, useLoad } from './Panels'
+import { Frame, KIND, REASONS, useAction, useLoad } from './Panels'
 
-const TABS = ['City', 'Users', 'Map', 'Offices', 'Prices', 'Money', 'Businesses', 'History'] as const
+const TABS = ['City', 'Users', 'Map', 'Offices', 'Prices', 'Money', 'Businesses', 'Reports', 'History'] as const
 /** The owner's control room. Every action here is checked again by the database and written to its log. */
 export default function Owner() {
   const me = use((s) => s.me), [tab, setTab] = useState<(typeof TABS)[number]>('City')
   if (!me?.isAdmin) return <Frame title="Control room"><p>City owner access only.</p></Frame>
-  const T = { City, Users, Map: Land, Offices, Prices, Money, Businesses, History }[tab]
+  const T = { City, Users, Map: Land, Offices, Prices, Money, Businesses, Reports, History }[tab]
   return <Frame title="Control room" wide><div className="tabs" role="tablist">{TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>{t}</button>)}</div><T /></Frame>
 }
 const when = (t: string) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -54,7 +54,7 @@ function One({ p, done }: { p: api.Person; done: () => void }) {
 }
 function Land() {
   const [pick, setPick] = useState<Pick>({}), [tick, setTick] = useState(0), deeds = use((s) => s.deeds), closed = use((s) => s.closed), shut = use((s) => s.shut), mine = use((s) => s.me?.buildings), owners = useLoad(api.adminOwners, [tick]), a = useAction(), [price, setPrice] = useState('')
-  const id = pick.building, d = id ? deeds[id] : undefined, mark = id ? LANDMARK_NAMES[id] : undefined, locked = !!id && (mark ? shut.includes(id) : !!d?.locked), off = !!pick.road && closed.includes(pick.road), act = (f: () => Promise<unknown>, t: string) => a.run(async () => { await f(); setTick(tick + 1); toast(t) })
+  const id = pick.building, d = id ? deeds[id] : undefined, mark = id && !d ? LANDMARK_NAMES[id] : undefined, locked = !!id && (mark ? shut.includes(id) : !!d?.locked), off = !!pick.road && closed.includes(pick.road), act = (f: () => Promise<unknown>, t: string) => a.run(async () => { await f(); setTick(tick + 1); toast(t) })
   return <><p className="dim">Choose a building or a road on the map.</p><MapView mine={mine} chosen={pick} onPick={(p) => { setPick(p); setPrice('') }} /><p className="key"><i style={{ background: MAP.sale }} />For sale <i style={{ background: MAP.owned }} />Owned <i style={{ background: MAP.mine }} />Yours <i style={{ background: MAP.held }} />Held back <i style={{ background: MAP.locked }} />Locked or closed</p>
     {id && <div className="sheet"><h3>{mark ?? d?.display_name ?? 'Unnamed building'}</h3><p className="dim">{id} · {mark ? 'City landmark' : d?.status === 'owned' ? `Owned by ${owners.data?.[id] ?? 'a User'}` : d?.status === 'available' ? `For sale at ${formatCredits(d.price_credits)}` : 'Held back'}{locked ? ' · Locked' : ''}</p>
       <div className="row"><button disabled={a.busy} className={locked ? '' : 'danger'} onClick={() => act(() => api.adminLockBuilding(id, !locked), locked ? 'Building unlocked' : 'Building locked')}>{locked ? 'Unlock building' : 'Lock building'}</button>{!mark && <button className="quiet" onClick={() => set({ panel: 'building', selected: id })}>Open building</button>}</div>
@@ -78,7 +78,14 @@ function Businesses() {
   const [tick, setTick] = useState(0), { data, note } = useLoad(api.adminOverview, [tick]), a = useAction(); if (!data) return note
   return <><Table t="Businesses" head={['Name', 'Owner', 'Category', 'Status', '']} rows={data.businesses.map((b: any) => [b.name, b.owner, b.category, b.suspended ? 'suspended' : b.listed ? 'listed' : 'draft', <button className="link" disabled={a.busy} onClick={() => a.run(async () => { await api.adminSuspend(b.id, !b.suspended); setTick(tick + 1) })}>{b.suspended ? 'Restore' : 'Suspend'}</button>])} />{a.error}</>
 }
-const DID: Record<string, string> = { grant_coins: 'Gave coins', lock_account: 'Locked an account', activate_account: 'Activated an account', lock_building: 'Locked a building', unlock_building: 'Unlocked a building', close_road: 'Closed a road', open_road: 'Opened a road', set_service: 'Changed a service', set_building: 'Changed a building', suspend_enterprise: 'Changed a business', set_open: 'Changed who can enter', set_notice: 'Changed the message to everyone', end_let: 'Ended an office let' }
+const WHY = Object.fromEntries(REASONS)
+function Reports() {
+  const [tick, setTick] = useState(0), { data, note } = useLoad(api.adminReports, [tick]), [pick, setPick] = useState<number | null>(null), [did, setDid] = useState(''), a = useAction(), r = data?.find((q) => q.id === pick)
+  return <><p className="dim">What Users have reported. Child safety comes first. Take any action needed, then close the report.</p>{note}
+    {r && <form className="sheet" onSubmit={(e) => { e.preventDefault(); a.run(async () => { await api.adminCloseReport(r.id, did); setPick(null); setDid(''); setTick(tick + 1); toast('Report closed') }) }}><h3>Close the report about {r.label ?? r.target}</h3>{r.details && <p>{r.details}</p>}<label>What you did, kept in your history<input required minLength={3} maxLength={200} value={did} onChange={(e) => setDid(e.target.value)} /></label><div className="row"><button disabled={a.busy}>Close report</button><button type="button" className="quiet" onClick={() => setPick(null)}>Cancel</button></div>{a.error}</form>}
+    {data && <Table t="Open reports" head={['When', 'About', 'Reason', 'Details', 'From', '']} rows={data.map((q) => [when(q.created_at), `${q.label ?? q.target} (${q.kind})`, q.reason === 'child_safety' ? <span className="tag red">{WHY[q.reason]}</span> : WHY[q.reason] ?? q.reason, q.details, q.reporter ?? '', <button className="link" onClick={() => setPick(q.id)}>Close</button>])} />}</>
+}
+const DID: Record<string, string> = { close_report: 'Closed a report', grant_coins: 'Gave coins', lock_account: 'Locked an account', activate_account: 'Activated an account', lock_building: 'Locked a building', unlock_building: 'Unlocked a building', close_road: 'Closed a road', open_road: 'Opened a road', set_service: 'Changed a service', set_building: 'Changed a building', suspend_enterprise: 'Changed a business', set_open: 'Changed who can enter', set_notice: 'Changed the message to everyone', end_let: 'Ended an office let' }
 function History() { const { data, note } = useLoad(api.adminActions); return <>{note}{data && <Table t="What you changed" head={['When', 'Action', 'On', 'Details']} rows={data.map((l) => [when(l.created_at), DID[l.action] ?? l.action, l.target, Object.entries(l.details ?? {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join(', ')])} />}</> }
 
 /** Opens or closes the city to the public. The server also waits for the countdown to finish. */

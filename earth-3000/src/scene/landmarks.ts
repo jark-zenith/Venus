@@ -1,5 +1,6 @@
 // Landmark buildings. Venus Tower, Tech House, Teravex Labs and Deon Industries follow the owner's Venus City blueprints.
 import * as THREE from 'three'
+import { CINEMA } from '../city/cinema'
 import { circleSolid, type Solid } from '../city/collision'
 import type { Landmark } from '../city/types'
 import { deonIndustries } from './deon'
@@ -9,7 +10,7 @@ import { facade, paint } from './materials'
 import { C, dark, disc, glass, glow, oval, sign, steel, tube, vMark, white } from './parts'
 import { trackingDish } from './satellite'
 
-export const LANDMARK_NAMES: Record<string, string> = { 'venus-tower': 'Venus Tower', 'artir-networks': 'Artir Networks', 'tech-house': 'Tech House', 'pruden-industries': 'Pruden Industries', 'deon-industries': 'Deon Industries', 'teravex-labs': 'Teravex Labs', 'kito-exchange': 'Kito Exchange' }
+export const LANDMARK_NAMES: Record<string, string> = { 'venus-tower': 'Venus Tower', 'artir-networks': 'Artir Networks', 'tech-house': 'Tech House', 'pruden-industries': 'Pruden Industries', 'deon-industries': 'Deon Industries', 'teravex-labs': 'Teravex Labs', 'kito-exchange': 'Kito Exchange', [CINEMA]: 'Venus Cinema' }
 
 /** The city's first tower, kept under a new name. */
 function artirNetworks(l: Landmark) {

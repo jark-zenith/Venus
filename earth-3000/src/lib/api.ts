@@ -77,7 +77,15 @@ export const adminSetOpen = async (open: boolean) => { const r = await supabase.
 export const signIn = async (email: string, password: string) => { const { error } = await supabase.auth.signInWithPassword({ email, password }); if (error) throw error; await loadMe() }
 export const signOut = async () => { await supabase.auth.signOut({ scope: 'local' }); shown = ''; set({ me: null, panel: null }); await identity?.signOut() }
 export const saveLook = async (appearance: object) => { ok(await supabase.from('profiles').update({ appearance }).eq('id', get().me!.userId).select('id').single()); await loadMe() }
-export interface Card { id: string; username: string | null; display_name: string; bio: string; country: string | null; public_profile: boolean; created_at: string; status: string; preferences: Record<string, any>; stats: Record<string, number> }
+export type Shown = 'picture' | 'about' | 'country' | 'buildings' | 'businesses'
+export interface PublicCard { id: string; display_name: string; username?: string; public: boolean; avatar_path?: string; bio?: string; country?: string; buildings?: number; businesses?: string[] }
+export const profileCard = async (user: string) => (await rpc('profile_card', { p_user: user })) as PublicCard | null
+export const setShown = (open: boolean, shown: Shown[]) => run('set_profile_shown', { p_public: open, p_shown: shown })
+export type ReportKind = 'business' | 'building' | 'office' | 'profile' | 'host'
+export const sendReport = (kind: ReportKind, target: string, reason: string, details: string) => run('send_report', { p_kind: kind, p_target: target, p_reason: reason, p_details: details })
+export const adminReports = async () => (await rpc('admin_reports', {})) as { id: number; kind: ReportKind; target: string; label: string | null; reason: string; details: string; reporter: string | null; created_at: string }[]
+export const adminCloseReport = (id: number, outcome: string) => run('admin_close_report', { p_id: id, p_outcome: outcome })
+export interface Card { id: string; username: string | null; display_name: string; bio: string; country: string | null; public_profile: boolean; /** Parts other Users may see. */ shown?: Shown[]; created_at: string; status: string; preferences: Record<string, any>; stats: Record<string, number> }
 export const myProfile = async () => (await rpc('my_profile', {})) as Card
 export const saveProfile = async (c: Card) => { await run('save_profile', { p_display_name: c.display_name, p_username: c.username ?? '', p_bio: c.bio, p_country: c.country ?? '', p_public: c.public_profile, p_preferences: c.preferences }); await loadMe() }
 export const myWallet = async () => (await rpc('my_wallet', {})) as { balance: number; topped_up: number; granted: number; refunded: number; rent_income?: number; spent: number }

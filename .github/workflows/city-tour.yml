@@ -1,0 +1,69 @@
+name: Venus City tour video
+
+# Records the one-minute captioned tour. Runs by hand, or when the tour script changes on its working branch.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/city-demo-path
+    paths:
+      - earth-3000/scripts/tour.mjs
+      - .github/workflows/city-tour.yml
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    defaults:
+      run:
+        working-directory: earth-3000
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+        env:
+          VITE_LOCAL_PREVIEW: '1'
+      - run: |
+          node scripts/serve.mjs 3300 &
+          sleep 2
+          node scripts/tour.mjs 3300 tour ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tour-part-${{ matrix.part }}
+          path: earth-3000/tour
+          retention-days: 3
+
+  join:
+    needs: record
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tour-part-*
+          path: parts
+          merge-multiple: true
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          test "$(ls parts/f*.jpg | wc -l)" = 1440
+          ffmpeg -loglevel error -framerate 24 -i parts/f%05d.jpg -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p -movflags +faststart venus-city-tour.mp4
+          node -e 'const f=require("fs"),c=s=>new Date(s*1000).toISOString().slice(11,23);let o="WEBVTT\n";for(let p=1;p<7;p++)for(const w of JSON.parse(f.readFileSync(`parts/says${p}.json`)))o+=`\n${c((p-1)*10+w.a)} --> ${c((p-1)*10+w.b)}\n${w.words}\n`;f.writeFileSync("venus-city-tour.vtt",o)'
+          ffmpeg -loglevel error -i venus-city-tour.mp4 -vf "fps=1/5,scale=480:-1,tile=3x4" -frames:v 1 tour-sheet.jpg
+          ffprobe -v error -show_entries format=duration,size -of default=nw=1 venus-city-tour.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: venus-city-tour
+          path: |
+            venus-city-tour.mp4
+            venus-city-tour.vtt
+            tour-sheet.jpg
+          retention-days: 30

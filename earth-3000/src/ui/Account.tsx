@@ -44,13 +44,19 @@ export function Profile() {
     {data.bio && <p>{data.bio}</p>}<dl className="sums"><S t="Buildings" n={data.stats.buildings} /><S t="Businesses" n={data.stats.businesses} /><S t="Cub rides" n={data.stats.rides} /><S t="Purchases" n={data.stats.purchases} /></dl>
     <table><tbody><tr><td>Country</td><td>{data.country ? land(data.country) : 'Not shown'}</td></tr><tr><td>Joined</td><td>{day(data.created_at)}</td></tr><tr><td>User ID</td><td className="id">{data.id}</td></tr></tbody></table></Frame>
 }
+const PARTS: [api.Shown, string][] = [['picture', 'My picture'], ['about', 'About me'], ['country', 'My country'], ['buildings', 'How many buildings I own'], ['businesses', 'My listed businesses']]
+/** What another User would see, read back from the server. */
+function Seen({ card }: { card: api.Card }) {
+  const { data } = useLoad(() => api.profileCard(card.id), [])
+  return <div className="sheet"><h3>What others see</h3>{!card.public_profile ? <p>Nothing. Your profile is hidden.</p> : data && <><p><b>{data.display_name}</b>{data.username && ` @${data.username}`}{data.country && `, ${land(data.country)}`}</p>{data.bio && <p>{data.bio}</p>}<p className="dim">{[data.avatar_path && 'Picture shown', data.buildings != null && `${data.buildings} building${data.buildings === 1 ? '' : 's'}`, data.businesses?.join(', ')].filter(Boolean).join(' · ') || 'Only your name'}</p></>}</div>
+}
 export function Settings() {
   const { data, note, setData } = useLoad(api.myProfile), mail = useLoad(async () => (await supabase.auth.getSession()).data.session?.user.email ?? ''), a = useAction()
   if (!data) return <Frame title="Account settings">{note}</Frame>
-  const save = (c: api.Card) => a.run(async () => { await api.saveProfile(c); setData(c); toast('Settings saved') }), P = data.preferences
+  const save = (c: api.Card) => a.run(async () => { await api.saveProfile(c); setData(c); toast('Settings saved') }), show = (open: boolean, shown: api.Shown[]) => a.run(async () => { await api.setShown(open, shown); setData({ ...data, public_profile: open, shown }); toast('Settings saved') }), P = data.preferences
   const Check = ({ on, t, set: put }: { on: boolean; t: string; set: (v: boolean) => void }) => <label className="check"><input type="checkbox" checked={on} disabled={a.busy} onChange={(e) => put(e.target.checked)} />{t}</label>
   return <Frame title="Account settings"><p>Signed in as <b>{mail.data}</b> with your Venus Work account. Your password and Google sign-in are managed there.</p>
-    <h3>Privacy</h3><Check on={data.public_profile} t="Other Users can see my profile" set={(v) => save({ ...data, public_profile: v })} />
+    <h3>Privacy</h3>{data.shown ? <><p className="dim">Everything starts hidden. Turn on only what you are happy for anyone in the city to see.</p><Check on={data.public_profile} t="Other Users can see my profile" set={(v) => show(v, data.shown!)} />{data.public_profile && PARTS.map(([k, t]) => <Check key={k} on={data.shown!.includes(k)} t={t} set={(v) => show(true, v ? [...data.shown!, k] : data.shown!.filter((q) => q !== k))} />)}<Seen key={String(data.public_profile) + data.shown.join()} card={data} /></> : <Check on={data.public_profile} t="Other Users can see my profile" set={(v) => save({ ...data, public_profile: v })} />}
     <h3>Notifications in the city</h3><Check on={P.notify_wallet !== false} t="Coins and purchases" set={(v) => save({ ...data, preferences: { ...P, notify_wallet: v } })} /><Check on={P.notify_news !== false} t="City news and events" set={(v) => save({ ...data, preferences: { ...P, notify_news: v } })} />
     {a.error}<p className="row"><button className="quiet" onClick={() => a.run(api.signOut)}>Sign out</button></p></Frame>
 }

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, beforeEach, afterEach, describe, expect, it } from 'vitest'
 
+import { CINEMA, CINEMA_HOST } from '../src/city/cinema'
 import { SolidGrid } from '../src/city/collision'
 import { parseCity } from '../src/city/data'
 import { findStages } from '../src/city/stages'
@@ -28,7 +29,7 @@ beforeAll(async () => {
     create schema auth; create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now(), created_at timestamptz default now());
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
     grant usage on schema auth, public to anon, authenticated, service_role; grant execute on function auth.uid() to anon, authenticated, service_role;`)
-  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles', '0011_launch_clock', '0012_welcome_coins', '0013_welcome_phone', '0014_offices_and_stages', '0015_admin_tools']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
+  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles', '0011_launch_clock', '0012_welcome_coins', '0013_welcome_phone', '0014_offices_and_stages', '0015_admin_tools', '0016_welcome_20000', '0017_cinema', '0018_privacy_and_reports']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
   await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values ('${A}','a@x.test','{"display_name":"Amani"}'),('${B}','b@x.test','{"is_admin":true,"role":"admin"}'),('${O}','owner@x.test','{}')`)
   await db.exec(`insert into city_admins(user_id) values ('${O}'); update city_admins set unlimited=true; update city_settings set public_open=true, opens_at='2020-01-01'`)
   ;[b1, b2] = await q(`select id, price_credits from buildings where status='available' order by price_credits, id limit 2`)
@@ -161,16 +162,21 @@ describe('welcome coins', () => {
   const V = (n: number) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`, join = (n: number, u: string) => q('insert into identity_links(venus_user_id,user_id) values ($1,$2)', [V(n), u])
   const has = async (u: string) => { await root(); return Number((await q('select balance from wallets where user_id=$1', [u]))[0].balance) }
   const claim = async (u: string, phone: string, venus = V(1)) => (await q('select claim_welcome_coins($1,$2,$3) r', [u, phone, venus]))[0].r
+  it('tops up players who had the old gift by 18,000, once, however often it runs', async () => {
+    const sql = readFileSync('supabase/migrations/0016_welcome_20000.sql', 'utf8'), top = sql.slice(sql.indexOf('insert into public.wallet_ledger (user_id, amount, kind, reference, idempotency_key, note)\nselect')); await root()
+    await q(`insert into wallet_ledger(user_id,amount,kind,reference,idempotency_key,note) values ($1::uuid,2000,'grant','welcome','welcome:'||$1::text,'Welcome gift')`, [A]); await as('service_role'); await claim(B, '0712345999', V(3)); await root()
+    for (let i = 0; i < 3; i++) await db.exec(top); expect(await has(A)).toBe(20000); expect(await has(B)).toBe(20000)
+  })
   it('does not grant coins when a Venus Work account is linked', async () => {
     await as('service_role'); await join(1, A); expect(await has(A)).toBe(0)
     await as('authenticated', A); expect((await q('select my_welcome() w'))[0].w).toMatchObject({ claimed: false, owner: false })
   })
-  it('gives 2,000 coins once a verified Kenyan number claims them, and never again for that number', async () => {
+  it('gives 20,000 coins once a verified Kenyan number claims them, and never again for that number', async () => {
     await as('service_role'); await join(1, A)
     expect(await claim(A, '0712 345 678')).toEqual({ status: 'granted' })
     expect(await claim(A, '+254712345678')).toEqual({ status: 'already' })
-    expect(await has(A)).toBe(2000)
-    await as('authenticated', A); expect(await q('select kind, note, amount::int from wallet_ledger')).toEqual([{ kind: 'grant', note: 'Welcome gift', amount: 2000 }]); expect((await q('select my_wallet() w'))[0].w).toMatchObject({ balance: 2000, granted: 2000, topped_up: 0 }); expect((await q('select my_welcome() w'))[0].w.claimed).toBe(true)
+    expect(await has(A)).toBe(20000)
+    await as('authenticated', A); expect(await q('select kind, note, amount::int from wallet_ledger')).toEqual([{ kind: 'grant', note: 'Welcome gift', amount: 20000 }]); expect((await q('select my_wallet() w'))[0].w).toMatchObject({ balance: 20000, granted: 20000, topped_up: 0 }); expect((await q('select my_welcome() w'))[0].w.claimed).toBe(true)
     await as('service_role'); await join(2, B)
     expect(await claim(B, '254712345678', V(2))).toEqual({ status: 'phone_used' }); expect(await has(B)).toBe(0)
   })
@@ -249,14 +255,14 @@ describe('services and Deon Cubs', () => {
 
 describe('city AI', () => {
   it('shows hosts to visitors but never their prompts or voice IDs', async () => {
-    await as('authenticated', A); expect(await q('select id,name,role,greeting,voice_ready from city_agents')).toHaveLength(8)
+    await as('authenticated', A); expect(await q('select id,name,role,greeting,voice_ready from city_agents')).toHaveLength(9)
     for (const c of ['persona', 'elevenlabs_agent_id', 'voice_id']) await fails(`select ${c} from city_agents`, [], /permission denied/)
     await fails(`update city_agents set name='x'`, [], /permission denied/)
     await fails('select * from city_ai_usage', [], /permission denied/); await fails('select take_ai_turn($1,$2)', [A, 'chat'], /permission denied/); await fails('select city_facts()', [], /permission denied/)
   })
   it('has a host for every landmark', async () => {
     await root(); const { LANDMARK_NAMES } = await import('../src/scene/landmarks')
-    expect((await q('select id from city_agents')).map((r) => r.id).sort()).toEqual(['guide', ...Object.keys(LANDMARK_NAMES)].sort())
+    expect((await q('select id from city_agents')).map((r) => r.id).sort()).toEqual(['guide', ...Object.keys(LANDMARK_NAMES).map((k) => (k === CINEMA ? CINEMA_HOST : k))].sort())
   })
   it('stops at the personal and the city-wide daily limit', async () => {
     await root(); await db.exec('update city_settings set ai_chats_per_day=2, ai_city_chats_per_day=3, ai_calls_per_day=1'); await as('service_role')
@@ -417,5 +423,23 @@ describe('the control room tools', () => {
     await as('authenticated', O); const [{ d }] = await q('select admin_user_detail($1) d', [A]); expect(d.offices).toMatchObject([{ office: '2-2' }]); expect(d.ledger[0]).toMatchObject({ kind: 'rent', amount: -50 }); expect((await q('select admin_user_detail($1) d', [B]))[0].d.buildings[0].id).toBe(b1.id)
     expect((await q('select admin_today() t'))[0].t).toMatchObject({ offices_let: 1, new_today: 3 }); expect(await q('select * from admin_offices()')).toMatchObject([{ office: '2-2', tenant: 'Amani', name: 'Amani Studio' }])
     await fails('select admin_end_let($1,$2,$3)', [b1.id, '2-2', ''], /reason/); await q('select admin_end_let($1,$2,$3)', [b1.id, '2-2', 'Name breaks the rules']); expect(await q('select * from admin_offices()')).toEqual([]); expect((await q('select action from admin_recent_actions() limit 1'))[0].action).toBe('end_let')
+  })
+})
+
+describe('the cinema, privacy and reports', () => {
+  it('keeps the cinema out of the sale', async () => {
+    await topUp(A, 100, 'cin'); await as('authenticated', A); expect((await q('select status, display_name from city_buildings where id=$1', [CINEMA]))[0]).toEqual({ status: 'reserved', display_name: 'Venus Cinema' }); await fails('select buy_building($1,77500,$2)', [CINEMA, key(980)], /./)
+  })
+  it('hides everything until a User shows it, part by part', async () => {
+    const card = async () => (await q('select profile_card($1) c', [A]))[0].c; await as('authenticated', A); await q(`select save_profile('Amani','amani','Designer','ke',false,'{}')`); await as('authenticated', B); expect(await card()).toBeNull()
+    await as('authenticated', A); await q(`select set_profile_shown(true, '{country}')`); await fails(`select set_profile_shown(true, '{email}')`, [], /Unknown/); expect((await q('select my_profile() p'))[0].p).toMatchObject({ public_profile: true, shown: ['country'] })
+    await as('authenticated', B); expect(await card()).toEqual({ id: A, display_name: 'Amani', username: 'amani', public: true, country: 'KE' }); expect(await q('select bio from profiles where id=$1', [A])).toHaveLength(0)
+    await root(); await db.exec(`update profiles set avatar_path='${A}/me.jpg' where id='${A}'`); await as('authenticated', B); expect((await q('select private.picture_shown($1) p', [A]))[0].p).toBe(false)
+  })
+  it('takes one report per User and thing, and only the admin reads them', async () => {
+    await as('authenticated', A); await q(`select send_report('host','venus-tower','name','')`); await fails(`select send_report('host','venus-tower','harm','')`, [], /already/); await fails(`select send_report('host','nobody','harm','')`, [], /not be found/); await fails(`select send_report('host','guide','boring','')`, [], /reason/)
+    await fails('select * from reports', [], /permission denied/); await fails('select * from admin_reports()', [], /owner access/); await as('authenticated', B); await q(`select send_report('profile',$1,'child_safety','Please look')`, [A])
+    await as('authenticated', O); const r = await q('select * from admin_reports()'); expect(r).toMatchObject([{ reason: 'child_safety', label: 'Amani', details: 'Please look' }, { kind: 'host', label: 'Gemma', reporter: 'Amani' }]); await q('select admin_close_report($1,$2)', [r[0].id, 'Spoke to the User']); expect(await q('select * from admin_reports()')).toHaveLength(1)
+    await as('anon'); await fails(`select send_report('host','guide','name','')`, [], /permission denied/)
   })
 })

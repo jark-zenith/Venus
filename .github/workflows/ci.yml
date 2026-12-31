@@ -142,3 +142,42 @@ jobs:
           name: venus-city-${{ matrix.job }}
           path: earth-3000/look
           retention-days: 14
+
+  # Walks the demo path: as a guest on the built main site, and as a pretend signed-in User on the preview build.
+  earth-3000-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [guest, account]
+    defaults:
+      run:
+        working-directory: earth-3000
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Build the main site
+        if: matrix.job == 'guest'
+        working-directory: .
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Build the city alone
+        if: matrix.job == 'account'
+        run: npm run build
+        env:
+          VITE_LOCAL_PREVIEW: '1'
+      - name: Walk the demo path
+        run: |
+          if [ "${{ matrix.job }}" = guest ]; then node scripts/site.mjs 3300 & else node scripts/serve.mjs 3300 & fi
+          sleep 2
+          node scripts/demo.mjs 3300 look ${{ matrix.job }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: venus-city-${{ matrix.job }}
+          path: earth-3000/look
+          retention-days: 14
