@@ -44,7 +44,8 @@ Build a persistent, explorable 3D city in the browser, beginning with one polish
 - Add a wallet with the conversion **US$1 real-money top-up = 1,000 city credits**.
 - Allow credits to be spent on building purchases, services, and city expenses such as travel in Pruden Industries' electric **Deon Cubs**.
 - Route customer purchase proceeds to the owner's configured merchant account. Do not promise settlement until the receiving account is configured during payment setup.
-- Initial economy boundaries: no user-to-user transfers, credit cash-outs, or payouts to other business owners unless separately defined and approved.
+- Office rent is the one approved way coins move between Users: a tenant pays the building's owner 10 to 1,000 coins for 30 days, up to 3 offices each. It never creates coins.
+- Initial economy boundaries: no other user-to-user transfers, credit cash-outs, or payouts to other business owners unless separately defined and approved.
 - Provide an owner view of buildings, business listings, purchases, and wallet ledger entries.
 - Treat the wallet as a server-verified ledger. Never trust a balance supplied by the browser; issue credits only after confirmed payment-provider notification.
 - Make payment confirmation idempotent and test the $1-to-1,000-credit conversion.
@@ -111,8 +112,6 @@ insert into public.city_admins (user_id) values ('YOUR-USER-ID');
 ```
 
 **One login.** People sign in with Venus Work. The `city-login` function checks that sign-in and opens a city session; there is no separate city password. The owner's link is a row in `identity_links` added by SQL with the Venus Work user ID. Every other link is made on first sign-in, for allowed people only.
-
-**Welcome coins.** New players claim 2,000 Venus Coins only after Venus Work confirms a Kenyan mobile number. Apply `0013_welcome_phone.sql` on the Earth 3000 project, deploy `city-login` and `city-welcome`, and enable Phone Auth with an SMS provider on the **Venus Work** project (`xfaiafiftivdekhuqwnz`). Each normalised number can receive the gift once. Coins already granted are left in place.
 
 **Payments are closed.** Only M-Pesa (Daraja) is supported. Add the `MPESA_*` function secrets, then fill in `city_settings` (`provider = 'mpesa'`, seller country, charge currency, `payment_mode`, `payments_enabled`). `MPESA_ENV` must match `payment_mode`, so a test setup can never take real money.
 

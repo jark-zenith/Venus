@@ -7,15 +7,15 @@ import type { Building, City, Pt } from './types'
 export type RoomKind = 'lobby' | 'office' | 'meeting' | 'service' | 'lab' | 'servers' | 'cafe' | 'workshop' | 'studio' | 'lounge' | 'class' | 'kitchen' | 'owner' | 'control' | 'deck' | 'closed'
 export interface Box { x0: number; z0: number; x1: number; z1: number }
 export interface Room extends Box { name: string; kind: RoomKind; /** Middle of the doorway, if the room has one. */ door?: { x: number; z: number } }
-export type SpotKind = 'exit' | 'lift' | 'stairs' | 'host' | 'closed'
+export type SpotKind = 'exit' | 'lift' | 'cab' | 'stairs' | 'host' | 'closed'
 export interface Spot { kind: SpotKind; x: number; z: number; r: number; label: string }
-export interface FloorPlan { w: number; d: number; rooms: Room[]; walls: Box[]; furniture: Piece[]; spots: Spot[]; start: Pt; /** Where you step out of the lift or stairs. */ landing: Pt; host?: { x: number; z: number; id: string } }
+export interface FloorPlan { w: number; d: number; rooms: Room[]; walls: Box[]; furniture: Piece[]; spots: Spot[]; start: Pt; /** Where you step out of the lift or stairs. */ landing: Pt; /** Middle of the lift doorway. The car is behind it, towards -z. */ lift?: { x: number; z: number }; host?: { x: number; z: number; id: string } }
 export interface Piece extends Box { h: number; y?: number; look: string; /** Walk-through pieces, such as rugs. */ soft?: boolean }
 export interface FloorInfo { n: number; label: string; name: string; y: number; /** Centre and size of the floor in building axes. */ cx: number; cz: number; w: number; d: number; rooms: [string, RoomKind][]; open?: RoomKind }
 export interface Door { x: number; z: number; nx: number; nz: number }
 export interface Interior { id: string; x: number; z: number; /** Turns plan axes into city axes. */ turn: number; door: Door; floors: FloorInfo[]; host?: string }
 
-export const CEILING = 3.2, STOREY = 4.4, DOORWAY = 1.7
+export const CEILING = 3.2, STOREY = 4.4, DOORWAY = 1.7, /** Lift car: width, depth and door width. */ CAR = { w: 3, d: 2.6, door: 1.6 }
 const T = 0.1 // half the thickness of a wall
 
 /** City position of a point given in plan axes. */
@@ -56,6 +56,8 @@ function largestRoom(pts: Pt[], frame: { x: number; z: number; turn: number }, m
   return best && best.w > 3.1 && best.d > 3.1 ? { ...best, w: best.w - 0.5, d: best.d - 0.5 } : null
 }
 
+/** Rooms in ordinary buildings that the building's owner rents out carry their floor and number: "Office 12-3". */
+export const officeId = (room: string) => /^Office (\d{1,3}-\d{1,2})$/.exec(room)?.[1] ?? null
 const OFFICES = ['Design studio', 'Web studio', 'App studio', 'Video editing', 'Marketing', 'Writers\' room', 'Accounts', 'Legal desk', 'Photo studio', 'Data team', 'Translation', 'Support desk', 'Architects', 'Music studio', 'Online school', 'Sales team']
 const seed = (id: string) => { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return h >>> 0 }
 /** Share of the footprint still standing at a given height of a skyscraper. */
@@ -67,7 +69,8 @@ export function interiorOf(b: Building, door: Door): Interior | null {
   for (let i = 0; i < n; i++) {
     if (i && b.style !== undefined && b.style !== 3 && slim(b.style, (i * STOREY - 0.3) / b.h) !== slim(b.style, (i * STOREY + CEILING) / b.h)) continue // machine floor where the tower steps in
     const k = b.style === undefined ? 1 : slim(b.style, (i * STOREY + CEILING) / b.h), w = base.w * k - (k < 1 ? 1 : 0), d = base.d * k - (k < 1 ? 1 : 0); if (w < 2.6 || d < 2.6) break
-    const names = Array.from({ length: 16 }, (_, j): [string, RoomKind] => { const q = (s + i * 7 + j * 5) >>> 0; return j % 5 === 3 ? [`Meeting room ${i}${'ABCD'[j >> 2]}`, 'meeting'] : j % 7 === 5 ? ['Kitchen', 'kitchen'] : (q >> 3) % 4 === 0 ? [`Office ${i}-${j + 1}, to let`, 'closed'] : [OFFICES[(q >> 5) % OFFICES.length], 'office'] })
+    // Upstairs nearly every room is an office to rent; each floor shares a meeting room and a kitchen.
+    const names = Array.from({ length: 16 }, (_, j): [string, RoomKind] => (i && j === 3 ? [`Meeting room ${i}`, 'meeting'] : i && j === 5 ? ['Kitchen', 'kitchen'] : i ? [`Office ${i}-${j + 1}`, 'office'] : [OFFICES[((s + j * 5) >>> 5) % OFFICES.length], 'office']))
     floors.push({ n: i, label: i ? String(i) : 'G', name: i ? `Floor ${i}` : 'Ground floor', y: i * STOREY + 0.25, cx: base.cx * (k < 1 ? k : 1), cz: base.cz * (k < 1 ? k : 1), w, d, rooms: names })
   }
   return floors.length ? { id: b.id, x: b.x, z: b.z, turn, door, floors } : null
@@ -123,7 +126,7 @@ export function landmarkInterior(l: { id: string; x: number; z: number; r: numbe
 export function planFloor(f: FloorInfo, floors: number, host?: string): FloorPlan {
   const { w, d } = f, X = w / 2, Z = d / 2, ground = f.n === 0, rooms: Room[] = [], walls: Box[] = [], spots: Spot[] = [], wall = (x0: number, z0: number, x1: number, z1: number) => { if (x1 - x0 > 0.05 || z1 - z0 > 0.05) walls.push({ x0: Math.min(x0, x1) - T, z0: Math.min(z0, z1) - T, x1: Math.max(x0, x1) + T, z1: Math.max(z0, z1) + T }) }
   const big = w >= 18 && d >= 13, mid = !big && w >= 11 && d >= 8, up = floors > 1
-  let names = [...f.rooms]; const next = (): [string, RoomKind] => names.shift() ?? ['Office, to let', 'closed']
+  let names = [...f.rooms]; const next = (): [string, RoomKind] => names.shift() ?? ['Store room', 'closed']
   /** A row of rooms between x0 and x1, with doors in the wall at "front". */
   const row = (x0: number, x1: number, back: number, front: number, size: number) => {
     const n = Math.max(1, Math.floor((x1 - x0) / size)), step = (x1 - x0) / n; let from = x0
@@ -134,10 +137,13 @@ export function planFloor(f: FloorInfo, floors: number, host?: string): FloorPla
     }
     wall(from, front, x1, front)
   }
-  let landing: Pt = [0, Z - 1.6], core = -X
+  let landing: Pt = [0, Z - 1.6], core = -X, lifted: FloorPlan['lift']
   const lifts = (z: number, back: number, lift: boolean) => { // lift car and stairwell; you use them from the corridor
-    let x = -X; if (lift) { rooms.push({ name: 'Lift', kind: 'closed', x0: x, x1: x + 3, z0: back, z1: z }); spots.push({ kind: 'lift', x: x + 1.5, z: z + 0.8, r: 1.7, label: 'Lift' }); x += 3; wall(x, back, x, z) }
-    rooms.push({ name: 'Stairs', kind: 'closed', x0: x, x1: x + 3, z0: back, z1: z }); spots.push({ kind: 'stairs', x: x + 1.5, z: z + 0.8, r: 1.4, label: 'Stairs' }); x += 3; wall(x, back, x, z); wall(-X, z, x, z); landing = [-X + (lift ? 1.5 : 1.5), z + 1.3]; core = x
+    let x = -X; if (lift) { // a real car you walk into, with sliding doors; its west wall is the glass of the building
+      const c = x + CAR.w / 2; rooms.push({ name: 'Lift', kind: 'closed', x0: x, x1: x + CAR.w, z0: z - CAR.d, z1: z }); spots.push({ kind: 'lift', x: c, z: z + 0.8, r: 1.7, label: 'Lift' }, { kind: 'cab', x: c, z: z - 1.4, r: 1.25, label: 'Lift' }); lifted = { x: c, z }
+      wall(x, z, c - CAR.door / 2, z); wall(c + CAR.door / 2, z, x + CAR.w, z); wall(x, z - CAR.d, x + CAR.w, z - CAR.d); x += CAR.w; wall(x, back, x, z)
+    }
+    rooms.push({ name: 'Stairs', kind: 'closed', x0: x, x1: x + 3, z0: back, z1: z }); spots.push({ kind: 'stairs', x: x + 1.5, z: z + 0.8, r: 1.4, label: 'Stairs' }); x += 3; wall(x, back, x, z); wall(lift ? -X + CAR.w : -X, z, x, z); landing = [-X + 1.5, z + 1.3]; core = x
   }
   const hall = f.open ?? 'lobby'
   if (f.open === 'deck') { lifts(-Z + 4, -Z, true); rooms.push({ name: f.name, kind: 'deck', x0: -X, x1: X, z0: -Z + 4, z1: Z }); wall(core, -Z, core, -Z + 4) }
@@ -159,7 +165,7 @@ export function planFloor(f: FloorInfo, floors: number, host?: string): FloorPla
   // Nothing may stand in a doorway, by the lift or in the way in
   const keep = [...rooms.filter((r) => r.door && r.kind !== 'closed').map((r) => ({ ...r.door!, r: 1.35 })), ...spots.filter((s) => s.kind !== 'closed' && s.kind !== 'host').map((s) => ({ x: s.x, z: s.z, r: 1.5 })), { x: landing[0], z: landing[1], r: 0.9 }]
   const clear = furniture.filter((p) => p.soft || !keep.some((k) => Math.hypot(Math.max(p.x0 - k.x, 0, k.x - p.x1), Math.max(p.z0 - k.z, 0, k.z - p.z1)) < k.r))
-  return { w, d, rooms, walls, furniture: clear, spots, start: [0, start], landing, host: who }
+  return { w, d, rooms, walls, furniture: clear, spots, start: [0, start], landing, lift: lifted, host: who }
 }
 
 function furnish(r: Room, out: Piece[]) {
@@ -190,7 +196,8 @@ function furnish(r: Room, out: Piece[]) {
 }
 
 /** Everything you can bump into on a floor. Furniture is lower, so the camera can look over it. */
-export function floorSolids(p: FloorPlan): SolidGrid {
+export function floorSolids(p: FloorPlan, doorsOpen = false): SolidGrid {
   const box = (b: Box, h?: number): Solid => ({ id: '', x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, r: Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 2, h, pts: [[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1]] })
-  return new SolidGrid([...p.walls.map((b) => box(b)), ...p.furniture.filter((f) => !f.soft).map((f) => box(f, f.h)), ...(p.host ? [box({ x0: p.host.x - 0.25, x1: p.host.x + 0.25, z0: p.host.z - 0.25, z1: p.host.z + 0.25 }, 1.8)] : [])], 4)
+  const l = p.lift, doors = l && !doorsOpen ? [box({ x0: l.x - CAR.door / 2, x1: l.x + CAR.door / 2, z0: l.z - T, z1: l.z + T })] : []
+  return new SolidGrid([...p.walls.map((b) => box(b)), ...doors, ...p.furniture.filter((f) => !f.soft).map((f) => box(f, f.h)), ...(p.host ? [box({ x0: p.host.x - 0.25, x1: p.host.x + 0.25, z0: p.host.z - 0.25, z1: p.host.z + 0.25 }, 1.8)] : [])], 4)
 }

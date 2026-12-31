@@ -83,3 +83,62 @@ jobs:
         run: |
           payload="$(jq -n --arg target "${RUN_URL}" '{state: "success", context: "build", description: "CI build, tests and route checks passed", target_url: $target}')"
           curl --fail-with-body --silent --show-error --request POST --url "https://api.github.com/repos/${REPOSITORY}/statuses/${STATUS_SHA}" --header "Accept: application/vnd.github+json" --header "Authorization: Bearer ${GH_TOKEN}" --header "X-GitHub-Api-Version: 2022-11-28" --header "Content-Type: application/json" --data "${payload}"
+
+  # Venus City has its own packages, tests and build, separate from the main site.
+  earth-3000:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: earth-3000
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check the city's Edge Functions
+        run: deno check --no-lock supabase/functions/*/index.ts
+      - name: Type-check
+        run: npm run typecheck
+      - name: Unit and database tests
+        # Uses an in-memory database; no Supabase project or secrets.
+        run: npm test
+      - name: Production build
+        run: npm run build
+
+  # Uses the city in a real browser. The pictures and frame costs are kept with the run.
+  earth-3000-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [walk, touch, low, medium, high]
+    defaults:
+      run:
+        working-directory: earth-3000
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+        env:
+          VITE_LOCAL_PREVIEW: '1'
+      - name: Visit the city
+        run: |
+          node scripts/serve.mjs 3300 &
+          sleep 2
+          node scripts/look.mjs 3300 look ${{ matrix.job }} 1000
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: venus-city-${{ matrix.job }}
+          path: earth-3000/look
+          retention-days: 14

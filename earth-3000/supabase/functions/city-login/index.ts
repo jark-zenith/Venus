@@ -40,11 +40,6 @@ Deno.serve(async (req: Request) => {
     const done = await db.auth.admin.updateUserById(id, { email_confirm: true, password: crypto.randomUUID() + crypto.randomUUID().slice(0, 8) }); if (done.error) return fail('claim', done.error)
   }
   if (p.plan !== 'linked') { const l = await db.from('identity_links').insert({ venus_user_id: u.id, user_id: id }); if (l.error) return fail('link', l.error) }
-  // Linking no longer grants coins. A confirmed Venus Work phone may claim the gift once.
-  if (u.phone && u.phone_confirmed_at) {
-    const claim = await db.rpc('claim_welcome_coins', { p_user: id, p_phone: u.phone, p_venus: u.id })
-    if (claim.error) console.error('city-login', 'welcome', claim.error.message ?? '')
-  }
   const link = await db.auth.admin.generateLink({ type: 'magiclink', email }), hash = link.data?.properties?.hashed_token
   if (link.error || !hash) return fail('session', link.error)
   return reply(200, { state: 'in', token_hash: hash })

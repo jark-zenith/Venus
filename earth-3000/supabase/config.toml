@@ -8,5 +8,3 @@ verify_jwt = false
 verify_jwt = false
 [functions.city-login]
 verify_jwt = false
-[functions.city-welcome]
-verify_jwt = false

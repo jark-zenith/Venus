@@ -214,10 +214,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const client = await getSupabase();
     const { data } = await client.auth.getSession();
-    if (data.session) {
-      const { data: fresh } = await client.auth.getUser();
-      if (fresh.user) data.session.user = fresh.user;
-    }
     setSession(data.session);
     await loadAccount(data.session);
   }, [loadAccount]);

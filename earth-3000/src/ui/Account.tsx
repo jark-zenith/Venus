@@ -55,9 +55,10 @@ export function Settings() {
     {a.error}<p className="row"><button className="quiet" onClick={() => a.run(api.signOut)}>Sign out</button></p></Frame>
 }
 export function Mine() {
-  const me = use((s) => s.me), deeds = use((s) => s.deeds); if (!me) return <Frame title="My buildings"><NeedAccount to="see your buildings" /></Frame>
+  const me = use((s) => s.me), deeds = use((s) => s.deeds), lets = useLoad(async () => (me ? api.myOffices() : []), [me?.userId]); if (!me) return <Frame title="My buildings"><NeedAccount to="see your buildings" /></Frame>
   return <Frame title="My buildings">{!me.buildings.length && <p>You do not own a building yet. Walk up to one marked for sale to buy it.</p>}
-    {me.buildings.map((id) => <div className="item" key={id}><div><b>{deeds[id]?.display_name ?? 'Unnamed building'}</b><p className="dim">{id}{deeds[id]?.locked ? ' · Locked by the city' : ''}</p></div><button onClick={() => set({ panel: 'building', selected: id })}>Manage</button></div>)}</Frame>
+    {me.buildings.map((id) => <div className="item" key={id}><div><b>{deeds[id]?.display_name ?? 'Unnamed building'}</b><p className="dim">{id}{deeds[id]?.locked ? ' · Locked by the city' : ''}</p></div><button onClick={() => set({ panel: 'building', selected: id })}>Manage</button></div>)}
+    {!!lets.data?.length && <><h3>Offices you rent</h3>{lets.data.map((o) => <div className="item" key={o.building_id + o.office}><div><b>{o.name}</b><p className="dim">Office {o.office}, {deeds[o.building_id]?.display_name ?? o.building_id}. Until {new Date(o.ends_at).toLocaleDateString('en-GB')}</p></div></div>)}</>}</Frame>
 }
 export function Assistants() {
   const { data, note } = useLoad(api.listHosts)

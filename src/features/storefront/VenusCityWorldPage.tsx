@@ -1,8 +1,6 @@
 import Gate from "../../../earth-3000/src/ui/Gate";
 import type { Identity } from "../../../earth-3000/src/lib/api";
 import "../../../earth-3000/src/styles.css";
-import { confirmPhoneVerification, startPhoneVerification } from "@/lib/api";
-import { phoneConfirmed } from "@/lib/phone";
 import { getSupabase } from "@/lib/supabase";
 
 /** Venus City uses the visitor's Venus Work sign-in. Its own server verifies the token; this page only passes it on. */
@@ -12,12 +10,6 @@ const identity: Identity = {
   signOut: async () => {
     await (await getSupabase()).auth.signOut({ scope: "local" });
   },
-  phoneStatus: async () => {
-    const { data } = await (await getSupabase()).auth.getUser();
-    return { confirmed: phoneConfirmed(data.user) };
-  },
-  startPhoneVerify: (phone) => startPhoneVerification(phone),
-  confirmPhone: (phone, code) => confirmPhoneVerification(phone, code),
   onSignOut: (done) => {
     let stop = () => {};
     let gone = false;

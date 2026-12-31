@@ -832,37 +832,6 @@ export function updateMyTaskStatus(taskId: string, status: WorkTask["status"]): 
 // Sign-in security (Supabase Auth)
 // ---------------------------------------------------------------------------
 
-/** Sends a Supabase Auth SMS code so this signed-in account can confirm a Kenyan mobile number. */
-export async function startPhoneVerification(phone: string): Promise<string> {
-  const { normalizeKenyanPhone } = await import("./phone");
-  const e164 = normalizeKenyanPhone(phone);
-  if (!e164) throw new Error("Use a Kenyan mobile number, such as 0712 345 678.");
-  const client = await getSupabase();
-  const { error } = await client.auth.updateUser({ phone: e164 });
-  if (error) {
-    if (/sms|provider|unsupported|phone.*not.*enabled/i.test(error.message)) {
-      throw new Error("Phone verification is not available yet. Please try again later.");
-    }
-    if (/already|registered|exists/i.test(error.message)) {
-      throw new Error("That phone number is already used on another Venus account.");
-    }
-    throw toUserError(error, "The verification code could not be sent. Please try again.");
-  }
-  return e164;
-}
-
-/** Confirms the SMS code. The one-time code is never stored. */
-export async function confirmPhoneVerification(phone: string, token: string): Promise<void> {
-  const { normalizeKenyanPhone } = await import("./phone");
-  const e164 = normalizeKenyanPhone(phone);
-  if (!e164) throw new Error("Use a Kenyan mobile number, such as 0712 345 678.");
-  const code = token.replace(/\s/g, "");
-  if (!/^[0-9]{6}$/.test(code)) throw new Error("Enter the 6-digit code from the SMS.");
-  const client = await getSupabase();
-  const { error } = await client.auth.verifyOtp({ phone: e164, token: code, type: "phone_change" });
-  if (error) throw toUserError(error, "That code was not accepted. Please try again.");
-}
-
 export async function changeMyPassword(password: string): Promise<void> {
   const client = await getSupabase();
   const { error } = await client.auth.updateUser({ password });

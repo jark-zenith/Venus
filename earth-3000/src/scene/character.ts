@@ -2,6 +2,7 @@
 // Skin, hair, clothes and accessories can all be changed by the player.
 import * as THREE from 'three'
 import { painted } from './geometry'
+import { skin } from './materials'
 import { canvasTexture, drawLogo } from './logos'
 
 export const BODIES = ['female', 'male'] as const, OUTFITS = ['uniform', 'own colours'] as const, HAIR = ['braids', 'fade', 'short', 'afro', 'long', 'none'] as const, EXTRAS = ['none', 'glasses', 'cap', 'headphones'] as const
@@ -80,7 +81,7 @@ const face = (a: Appearance) => canvasTexture(1024, 512, (c) => {
 export function buildCharacter(a: Appearance) {
   const her = a.body === 'female', smart = a.outfit === 'uniform', root = new THREE.Group(), body = new THREE.Group(); root.add(body); root.scale.setScalar(her ? 0.92 : 0.97)
   const mat = (color: string) => new THREE.MeshLambertMaterial({ color }), pic = (map: THREE.Texture) => new THREE.MeshLambertMaterial({ map })
-  const M = { skin: mat(a.skin), hair: mat(a.hair), top: mat(a.top), bottom: mat(a.bottom), shoes: mat(smart ? BLACK : a.shoes), sole: mat('#f2f3f5'), dark: mat('#15181d'), gold: mat(GOLD), blue: mat(BLUE), cap: mat(smart ? BLACK : a.top) }
+  const M = { skin: skin(mat(a.skin)), hair: mat(a.hair), top: mat(a.top), bottom: mat(a.bottom), shoes: mat(smart ? BLACK : a.shoes), sole: mat('#f2f3f5'), dark: mat('#15181d'), gold: mat(GOLD), blue: mat(BLUE), cap: mat(smart ? BLACK : a.top) }
   const add = (p: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); p.add(o); return o }
 
   // Torso with belt, stand-up collar and neck
@@ -92,7 +93,7 @@ export function buildCharacter(a: Appearance) {
   if (smart) { add(body, loft([[1.465, 0.09, 0.082], [1.545, 0.076, 0.076, 0.006]], 20), M.dark); add(body, loft([[1.54, 0.079, 0.079, 0.006], [1.55, 0.079, 0.079, 0.006]], 20), M.gold) }
 
   const head = new THREE.Group(); head.position.set(0, 1.71, 0.012); body.add(head)
-  add(head, loft(smooth([[-0.155, 0.026, 0.028, 0.058], [-0.135, 0.054, 0.062, 0.036], [-0.09, 0.08, 0.098, 0.014], [-0.03, 0.095, 0.115, 0.004], [0.03, 0.1, 0.122, -0.002], [0.09, 0.096, 0.118, -0.006], [0.135, 0.072, 0.092, -0.01], [0.16, 0.024, 0.03, -0.012]]).map((r) => (her ? r : [r[0], r[1] * 1.06, r[2] * 1.02, r[3]])), 32), pic(face(a)))
+  add(head, loft(smooth([[-0.155, 0.026, 0.028, 0.058], [-0.135, 0.054, 0.062, 0.036], [-0.09, 0.08, 0.098, 0.014], [-0.03, 0.095, 0.115, 0.004], [0.03, 0.1, 0.122, -0.002], [0.09, 0.096, 0.118, -0.006], [0.135, 0.072, 0.092, -0.01], [0.16, 0.024, 0.03, -0.012]]).map((r) => (her ? r : [r[0], r[1] * 1.06, r[2] * 1.02, r[3]])), 32), skin(pic(face(a))))
   add(head, new THREE.SphereGeometry(0.017, 10, 8), M.skin, 0, -0.045, 0.122).scale.set(0.95, 0.8, 1); add(head, new THREE.CapsuleGeometry(0.0085, 0.05, 3, 8), M.skin, 0, -0.018, 0.118).rotation.x = -0.18
   for (const s of [-1, 1]) add(head, new THREE.SphereGeometry(0.026, 10, 8), M.skin, s * (her ? 0.098 : 0.104), -0.015, -0.008).scale.set(0.45, 1.15, 0.8)
 

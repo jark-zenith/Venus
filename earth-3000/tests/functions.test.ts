@@ -98,12 +98,6 @@ describe('city-login', () => {
   it('lets a real Venus Work session in, without a password', async () => {
     const { f, sign, go } = await setup(); expect(await go(f, await sign())).toEqual({ code: 200, body: { state: 'in', token_hash: 'HASH' } }); expect(to('login_plan')[0].body).toEqual({ p_venus: sub, p_email: 'a@x.test' }); expect(to('/admin/users')).toHaveLength(0)
     expect(hits.filter((h) => new URL(h.url).origin === V).every((h) => h.method === 'GET')).toBe(true)
-    expect(to('claim_welcome_coins')).toHaveLength(0)
-  })
-  it('claims welcome coins only when Venus Work reports a confirmed phone', async () => {
-    const s = await setup({ user: { id: sub, email: 'a@x.test', email_confirmed_at: '2026-01-01', phone: '254712345678', phone_confirmed_at: '2026-01-02', user_metadata: { full_name: 'Amani' } } })
-    expect((await s.go(s.f, await s.sign())).body.state).toBe('in')
-    expect(to('claim_welcome_coins')[0].body).toEqual({ p_user: 'u1', p_phone: '254712345678', p_venus: sub })
   })
   it('refuses forged, expired, foreign and missing tokens before asking the database', async () => {
     const { f, sign, go } = await setup(), other = (await generateKeyPair('ES256')).privateKey, [h, , s] = (await sign()).split('.'), forged = `${h}.${Buffer.from(JSON.stringify({ sub: 'owner', iss: `${V}/auth/v1`, aud: 'authenticated', exp: 9e9 })).toString('base64url')}.${s}`
@@ -119,25 +113,5 @@ describe('city-login', () => {
   })
   it('asks an owner with two-step sign-in to finish it', async () => {
     const s = await setup({ plan: { plan: 'linked', user_id: 'u1', email: 'a@x.test', is_admin: true }, user: { id: sub, email: 'a@x.test', email_confirmed_at: 'x', factors: [{ status: 'verified' }] } }); expect((await s.go(s.f, await s.sign())).code).toBe(403); expect((await s.go(s.f, await s.sign({ aal: 'aal2' }))).code).toBe(200)
-  })
-})
-
-describe('city-welcome', () => {
-  const V = 'https://xfaiafiftivdekhuqwnz.supabase.co', sub = '20000000-0000-4000-8000-00000000000a'
-  const setup = async (user: any) => {
-    const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true }), jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'ES256', use: 'sig' }
-    answer = (h) => h.url.endsWith('/jwks.json') ? json({ keys: [jwk] }) : new URL(h.url).origin === V ? json(user)
-      : h.url.includes('identity_links') ? json([{ user_id: 'u1' }]) : h.url.includes('claim_welcome_coins') ? json({ status: 'granted' }) : undefined
-    const sign = () => new SignJWT({ aal: 'aal1' }).setProtectedHeader({ alg: 'ES256', kid: 'k1' }).setSubject(sub).setIssuer(`${V}/auth/v1`).setAudience('authenticated').setExpirationTime('1h').sign(privateKey)
-    return { f: await load('city-welcome'), token: await sign() }
-  }
-  it('grants coins from the Venus Work phone, never from the request body', async () => {
-    const { f, token } = await setup({ id: sub, email: 'a@x.test', email_confirmed_at: 'x', phone: '+254712345678', phone_confirmed_at: 'x' })
-    const r = await f(post({ token, phone: '+254700000000' })); expect(r.status).toBe(200); expect(await r.json()).toEqual({ status: 'granted' })
-    expect(to('claim_welcome_coins')[0].body).toEqual({ p_user: 'u1', p_phone: '+254712345678', p_venus: sub })
-  })
-  it('refuses an unverified phone and never asks the database to grant', async () => {
-    const { f, token } = await setup({ id: sub, email: 'a@x.test', email_confirmed_at: 'x', phone: '+254712345678' })
-    const r = await f(post({ token })); expect(r.status).toBe(403); expect(to('claim_welcome_coins')).toHaveLength(0)
   })
 })

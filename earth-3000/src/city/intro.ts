@@ -14,3 +14,10 @@ export function cloudCover(t: number): number {
   if (stage === 'approach') return Math.max(0, 1 - k / 0.12)
   return 0
 }
+/** Speed ramping for the flight in: quick over the sea, slow past the landmarks, quick again, and a soft landing. Never goes backwards. */
+export function ramp(k: number): number {
+  const c = Math.max(0, Math.min(1, k)), e = c * c * (3 - 2 * c)
+  return e + 0.09 * Math.sin(2 * Math.PI * e)
+}
+/** How fast the ramp is moving, about 0 to 1. Used for motion blur. */
+export const rampSpeed = (k: number) => Math.max(0, Math.min(1, (ramp(k + 0.01) - ramp(k - 0.01)) / 0.02 / 2))
