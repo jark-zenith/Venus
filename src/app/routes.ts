@@ -32,7 +32,7 @@ export function safeNextPath(value: string | null | undefined, fallback = "/work
   try {
     const url = new URL(value, "https://venus.invalid");
     if (url.origin !== "https://venus.invalid") return fallback;
-    const legacyAccountPath = /^\\/(?:account|verify)\\/?$/i.test(url.pathname);
+    const legacyAccountPath = /^\/(?:account|verify)\/?$/i.test(url.pathname);
     return matchAppRoute(url.pathname) || legacyAccountPath
       ? url.pathname + url.search + url.hash
       : fallback;
