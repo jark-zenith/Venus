@@ -76,7 +76,12 @@ for (const sourceFile of sourceFiles) {
   const document = new JSDOM(source, { url: "https://venus.invalid" + publicPath }).window.document;
   document.querySelectorAll("script").forEach((script) => script.remove());
 
-  if (!isPrivateLegacyPath(publicPath)) {
+  const pageCsp = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") || "";
+  // Legal pages set default-src 'none', so the React shell never loads. Their
+  // own header, footer and main are the page, and legal.css styles main.
+  const scriptLockedLegalPage = /(?:^|;)\s*default-src\s+'none'/i.test(pageCsp);
+
+  if (!isPrivateLegacyPath(publicPath) && !scriptLockedLegalPage) {
     // Public pages share the React storefront navigation and photo-led hero.
     // Remove the legacy injection targets before prerendering to keep hydration
     // markup identical to LegacyPage's runtime transformation.
