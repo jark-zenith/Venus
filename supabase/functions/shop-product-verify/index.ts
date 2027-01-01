@@ -50,5 +50,8 @@ Deno.serve(async (req) => {
   if (order.status === "failed" || attempt.status === "failed") return json(req, {
     status: "failed", ...details, message: "M-Pesa did not confirm this payment. You can start a new attempt.",
   });
+  if (attempt.status === "awaiting_confirmation") return json(req, {
+    status: "awaiting_confirmation", ...details, message: "We've received your M-Pesa payment and are confirming it. No need to pay again.",
+  }, 202);
   return json(req, { status: "pending", ...details, message: "Waiting for Safaricom's M-Pesa callback confirmation." }, 202);
 });

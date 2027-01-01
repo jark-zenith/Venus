@@ -47,7 +47,9 @@ describe("Host Meeting Edge Function and UI safeguards", () => {
   it("stores every M-Pesa callback and reconciles Host Meeting payments through the database function", () => {
     assert.match(callback, /mpesa_callbacks"\)\.insert/);
     assert.match(callback, /queryStkPush/);
-    assert.match(apply, /reconcile_host_meeting_mpesa_callback/);
+    assert.match(apply, /apply_mpesa_stk_callback/);
+    const applySql = readFileSync(new URL("../migrations/20270101170000_mpesa_atomic_apply_vault_cron_and_inflight.sql", import.meta.url), "utf8");
+    assert.match(applySql, /reconcile_host_meeting_mpesa_callback/);
     assert.match(hostMeeting, /reconcile_stored_host_meeting_mpesa_callbacks/);
     assert.match(hostMeeting, /queryStkPush/);
     assert.doesNotMatch(callback, /PAYMENT_SUCCEEDED", entity: "host_meeting_payment_intents"/);

@@ -42,6 +42,12 @@ Deno.serve(async (req) => {
       if (paidError) return json(req, { error: "could_not_record_payment" }, 500);
       return json(req, { status: "paid", message: "This installment has already been paid." });
     }
+    if (activeAttempt.provider === "mpesa" && activeAttempt.status === "awaiting_confirmation") {
+      return json(req, { status: "awaiting_confirmation", provider: "mpesa", reference: activeAttempt.reference,
+        amount_kes: installment.amount_kes, percentage: installment.percentage, stage: installment.stage,
+        phone_last4: activeAttempt.phone_last4,
+        message: "We've received your M-Pesa payment and are confirming it. No need to pay again." }, 202);
+    }
     if (activeAttempt.provider === "mpesa" && activeAttempt.status === "pending") {
       return json(req, { status: "pending", provider: "mpesa", reference: activeAttempt.reference,
         amount_kes: installment.amount_kes, percentage: installment.percentage, stage: installment.stage,

@@ -34,6 +34,8 @@ export function DeviceCartPanel() {
         setStatus("M-Pesa payment confirmed. Your device order is awaiting stock confirmation. Venus will contact you about delivery.");
       } else if (data?.status === "failed" || data?.status === "review_required") {
         setError(data?.message || "The payment needs attention. Contact Venus before trying again.");
+      } else if (data?.status === "awaiting_confirmation") {
+        setStatus("We've received your M-Pesa payment and are confirming it. No need to pay again.");
       } else setStatus("Waiting for Safaricom confirmation. Do not start another payment while this request is pending.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not check payment status."); }
     finally { setBusy(false); }
@@ -54,8 +56,10 @@ export function DeviceCartPanel() {
       if (checkoutError) throw checkoutError;
       if (data?.error) throw new Error(data.message || data.error);
       if (data?.status === "paid") { clearProductPurchaseCart(); setStatus("Payment was already confirmed. Venus will contact you about delivery."); return; }
-      if (data?.status !== "pending" || !data.reference) throw new Error("Safaricom did not return a valid M-Pesa request.");
-      setReference(data.reference); setStatus(data.message || "One M-Pesa prompt was sent. Enter your PIN on your phone, then check payment status.");
+      if ((data?.status !== "pending" && data?.status !== "awaiting_confirmation") || !data.reference) throw new Error("Safaricom did not return a valid M-Pesa request.");
+      setReference(data.reference); setStatus(data.status === "awaiting_confirmation"
+        ? "We've received your M-Pesa payment and are confirming it. No need to pay again."
+        : (data.message || "One M-Pesa prompt was sent. Enter your PIN on your phone, then check payment status."));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not start the M-Pesa payment."); }
     finally { setBusy(false); }
   };

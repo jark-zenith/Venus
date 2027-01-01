@@ -110,6 +110,7 @@ export const installmentStatusLabels: Record<string, string> = {
 
 export const paymentStatusLabels: Record<string, string> = {
   pending: "Pending",
+  awaiting_confirmation: "Confirming M-Pesa",
   paid: "Paid",
   failed: "Failed",
   abandoned: "Abandoned",

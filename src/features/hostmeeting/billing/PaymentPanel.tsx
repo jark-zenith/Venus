@@ -58,7 +58,7 @@ export function PaymentPrompt({
   const [blocked, setBlocked] = useState(false);
   const [phone, setPhone] = useState("");
   const [pending, setPending] = useState<PaymentIntent | null>(
-    resumePayment?.status === "pending" && resumePayment.reference
+    (resumePayment?.status === "pending" || resumePayment?.status === "awaiting_confirmation") && resumePayment.reference
       ? { intentId: resumePayment.intentId, plan: resumePayment.plan, hours: resumePayment.hours, minutes: resumePayment.minutes, amountUsd: resumePayment.amountUsd, status: "requires_payment", provider: "mpesa", reference: resumePayment.reference, amountKes: resumePayment.amountKes ?? undefined, fxRate: resumePayment.fxRate ?? undefined, fxDate: resumePayment.fxDate ?? undefined }
       : null,
   );
@@ -79,6 +79,7 @@ export function PaymentPrompt({
         if (status.status === "paid") { onPaid({ ...pending, status: "paid" }); return; }
         if (status.status === "failed") { setPending(null); throw new Error("M-Pesa did not complete this payment. You can start a new attempt."); }
         if (status.status === "review_required") { setError("M-Pesa payment needs manual review. Please contact Venus support before trying again."); return; }
+        if (status.status === "awaiting_confirmation") { setError("We've received your M-Pesa payment and are confirming it. No need to pay again."); return; }
         setError("M-Pesa has not confirmed the payment yet. Check your phone for the STK prompt and enter your PIN. Do not start another payment while this one is pending.");
         return;
       }
@@ -92,6 +93,11 @@ export function PaymentPrompt({
         provider: "mpesa",
       });
       if (intent.status === "paid") { onPaid({ ...intent, status: "paid" }); return; }
+      if (intent.status === "awaiting_confirmation") {
+        setPending(intent);
+        setError("We've received your M-Pesa payment and are confirming it. No need to pay again.");
+        return;
+      }
       if (choice.plan === "prepaid") {
         setPending(intent);
         setError(intent.message || "M-Pesa prompt sent. Enter your PIN on your phone.");
@@ -102,6 +108,7 @@ export function PaymentPrompt({
           if (status.status === "paid") { onPaid({ ...intent, status: "paid" }); return; }
           if (status.status === "failed") { setPending(null); throw new Error("M-Pesa did not complete this payment. You can start a new attempt."); }
           if (status.status === "review_required") { setError("M-Pesa payment needs manual review. Please contact Venus support before trying again."); return; }
+          if (status.status === "awaiting_confirmation") { setError("We've received your M-Pesa payment and are confirming it. No need to pay again."); return; }
         }
         setError("The STK prompt was sent, but confirmation has not arrived yet. Check your phone and use Check payment status. Do not pay again while this request is pending.");
         return;

@@ -386,6 +386,9 @@ export async function startInstallmentPayment(installmentId: string, currentOrig
   if (result.status === "review_required") {
     return { kind: "notice", message: result.message || "This payment needs a manual check by Venus. Contact support before paying again." };
   }
+  if (result.status === "awaiting_confirmation") {
+    return { kind: "notice", message: result.message || "We've received your M-Pesa payment and are confirming it. No need to pay again." };
+  }
   if (result.status === "pending") {
     return { kind: "notice", message: result.message || "Your last payment is still being confirmed. Check again in a few minutes." };
   }

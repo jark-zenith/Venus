@@ -103,6 +103,8 @@ export function ShopProductCatalogue() {
         setBuyPending(false); setBuyError("M-Pesa did not confirm this payment. You can start a new attempt.");
       } else if (data?.status === "review_required") {
         setBuyPending(false); setBuyError("This payment needs manual reconciliation. Contact Venus before paying again.");
+      } else if (data?.status === "awaiting_confirmation") {
+        setBuyPending(true); setBuyMessage("We've received your M-Pesa payment and are confirming it. No need to pay again.");
       } else {
         setBuyPending(true); setBuyMessage("Waiting for Safaricom confirmation. Do not start another payment while this request is pending.");
       }
@@ -124,9 +126,11 @@ export function ShopProductCatalogue() {
       });
       if (checkoutError) throw checkoutError;
       if (data?.error) throw new Error(data.message || data.error);
-      if (data?.status !== "pending" || !data.reference) throw new Error("Safaricom did not return a valid M-Pesa request.");
+      if ((data?.status !== "pending" && data?.status !== "awaiting_confirmation") || !data.reference) throw new Error("Safaricom did not return a valid M-Pesa request.");
       setBuyReference(data.reference); setBuyPending(true);
-      setBuyMessage(data.message || "M-Pesa prompt sent. Enter your PIN on your phone.");
+      setBuyMessage(data.status === "awaiting_confirmation"
+        ? "We've received your M-Pesa payment and are confirming it. No need to pay again."
+        : (data.message || "M-Pesa prompt sent. Enter your PIN on your phone."));
       for (let attempt = 0; attempt < 30; attempt++) {
         await new Promise((resolve) => window.setTimeout(resolve, 3000));
         const { data: status, error: verifyError } = await client.functions.invoke("shop-product-verify", { body: { reference: data.reference } });
@@ -137,8 +141,13 @@ export function ShopProductCatalogue() {
         }
         if (status?.status === "failed") { setBuyPending(false); setBuyError("M-Pesa did not confirm this payment. You can start a new attempt."); return; }
         if (status?.status === "review_required") { setBuyPending(false); setBuyError("This payment needs manual reconciliation. Contact Venus before paying again."); return; }
+        if (status?.status === "awaiting_confirmation") {
+          setBuyMessage("We've received your M-Pesa payment and are confirming it. No need to pay again.");
+        }
       }
-      setBuyMessage("The STK prompt was sent, but confirmation has not arrived yet. Check your phone and use Check payment status. Do not pay again while pending.");
+      setBuyMessage((current) => current === "We've received your M-Pesa payment and are confirming it. No need to pay again."
+        ? current
+        : "The STK prompt was sent, but confirmation has not arrived yet. Check your phone and use Check payment status. Do not pay again while pending.");
     } catch (cause) {
       setBuyError(cause instanceof Error ? cause.message : "Could not start the M-Pesa payment.");
       setBuyPending(false);

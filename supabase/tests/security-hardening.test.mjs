@@ -15,6 +15,16 @@ const headers = readFileSync(new URL("../../_headers", import.meta.url), "utf8")
 const renderConfig = readFileSync(new URL("../../render.yaml", import.meta.url), "utf8");
 const vercelConfig = readFileSync(new URL("../../vercel.json", import.meta.url), "utf8");
 const prerender = readFileSync(new URL("../../scripts/prerender.mjs", import.meta.url), "utf8");
+const vaultMigration = readFileSync(new URL("../migrations/20270101170000_mpesa_atomic_apply_vault_cron_and_inflight.sql", import.meta.url), "utf8");
+const quoteVerify = readFileSync(new URL("../functions/service-quote-verify/index.ts", import.meta.url), "utf8");
+const quoteCheckout = readFileSync(new URL("../functions/service-quote-checkout/index.ts", import.meta.url), "utf8");
+const shopCheckout = readFileSync(new URL("../functions/shop-product-checkout/index.ts", import.meta.url), "utf8");
+const shopVerify = readFileSync(new URL("../functions/shop-product-verify/index.ts", import.meta.url), "utf8");
+const movieCheckout = readFileSync(new URL("../functions/movie-shop-checkout/index.ts", import.meta.url), "utf8");
+const movieVerify = readFileSync(new URL("../functions/movie-shop-verify/index.ts", import.meta.url), "utf8");
+const stkPush = readFileSync(new URL("../functions/mpesa-stk-push/index.ts", import.meta.url), "utf8");
+const paymentsPage = readFileSync(new URL("../../src/features/workspace/PaymentsPage.tsx", import.meta.url), "utf8");
+const AWAITING_MESSAGE = "We've received your M-Pesa payment and are confirming it. No need to pay again.";
 
 describe("security hardening migration", () => {
   let db;
@@ -103,6 +113,28 @@ describe("payment verification and CSP", () => {
     assert.match(reconcile, /queryStkPush/);
     assert.match(reconcile, /MPESA_CONFIRMATION_MAX_AGE_MS/);
     assert.match(hostMeeting, /queryStkPush/);
+    assert.match(apply, /apply_mpesa_stk_callback/);
+    assert.match(reconcile, /expireMpesaConfirmation/);
+    assert.match(callback, /apply_failed|Could not apply M-Pesa callback/);
+  });
+
+  it("treats awaiting_confirmation as in flight and shows the customer confirmation message", () => {
+    for (const source of [quoteVerify, quoteCheckout, shopCheckout, shopVerify, movieCheckout, movieVerify, hostMeeting, stkPush, paymentsPage]) {
+      assert.match(source, /awaiting_confirmation/);
+    }
+    for (const source of [quoteVerify, quoteCheckout, shopCheckout, shopVerify, movieCheckout, movieVerify, hostMeeting, stkPush, paymentsPage]) {
+      assert.match(source, new RegExp(AWAITING_MESSAGE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    }
+    assert.match(stkPush, /awaiting_confirmation/);
+    assert.match(hostMeeting, /"pending", "awaiting_confirmation"/);
+  });
+
+  it("reads the reconcile token from Vault and keeps the old settings fallback out of SQL", () => {
+    assert.match(vaultMigration, /vault\.decrypted_secrets/);
+    assert.match(vaultMigration, /mpesa_reconcile_token/);
+    assert.match(vaultMigration, /mpesa_reconcile_token is missing from Supabase Vault/);
+    assert.doesNotMatch(vaultMigration, /app\.settings\.mpesa_reconcile_token/);
+    assert.match(vaultMigration, /awaiting_confirmation/);
   });
 
   it("verifies Paystack webhooks with HMAC SHA512 and re-checks the transaction API", () => {
@@ -128,5 +160,66 @@ describe("payment verification and CSP", () => {
     for (const source of [headers, renderConfig, vercelConfig, prerender]) {
       assert.match(source, /worker-src 'self'/);
     }
+  });
+});
+
+describe("atomic M-Pesa apply and expiry", () => {
+  let db;
+  let host;
+
+  before(async () => {
+    db = await createDatabase();
+    host = await createUser(db, { email: "mpesa-apply@example.com" });
+  });
+
+  it("applies a confirmed Host Meeting callback once and expires a stale confirmation into review", async () => {
+    await db.query(
+      `insert into public.host_meeting_payment_intents
+        (user_id, customer_email, plan, hours, amount_minor, currency, provider, reference, return_url, status, amount_kes, checkout_request_id)
+       values ($1, 'mpesa-apply@example.com', 'prepaid', 1, 500, 'USD', 'mpesa', 'VENUSHM-atomic-apply-intent-0001',
+        'https://venuswork.co.ke/host-meeting/new', 'awaiting_confirmation', 650, 'ws_CO_ATOMICAPPLY')`,
+      [host],
+    );
+    const applied = await db.query(
+      `select public.apply_mpesa_stk_callback('ws_CO_ATOMICAPPLY', 0, 650, 'QKTESTRECEIPT', 'ok') as result`,
+    );
+    assert.equal(applied.rows[0].result.ok, true);
+    const paid = await db.query(`select status, mpesa_receipt from public.host_meeting_payment_intents where checkout_request_id = 'ws_CO_ATOMICAPPLY'`);
+    assert.equal(paid.rows[0].status, "paid");
+    assert.equal(paid.rows[0].mpesa_receipt, "QKTESTRECEIPT");
+    const again = await db.query(
+      `select public.apply_mpesa_stk_callback('ws_CO_ATOMICAPPLY', 0, 650, 'QKTESTRECEIPT', 'ok') as result`,
+    );
+    assert.equal(again.rows[0].result.ok, true);
+
+    await db.query(
+      `insert into public.host_meeting_payment_intents
+        (user_id, customer_email, plan, hours, amount_minor, currency, provider, reference, return_url, status, amount_kes, checkout_request_id)
+       values ($1, 'mpesa-apply@example.com', 'prepaid', 1, 500, 'USD', 'mpesa', 'VENUSHM-expire-intent-0000001',
+        'https://venuswork.co.ke/host-meeting/new', 'awaiting_confirmation', 650, 'ws_CO_EXPIREAPPLY')`,
+      [host],
+    );
+    await db.query(
+      `insert into public.mpesa_confirmation_queue (checkout_request_id, result_code, amount_kes, receipt, payload, status)
+       values ('ws_CO_EXPIREAPPLY', 0, 650, 'QKEXPIRE', '{"Body":{"stkCallback":{"CheckoutRequestID":"ws_CO_EXPIREAPPLY","ResultCode":0}}}'::jsonb, 'awaiting_confirmation')`,
+    );
+    const expired = await db.query(`select public.expire_mpesa_confirmation('ws_CO_EXPIREAPPLY') as result`);
+    assert.equal(expired.rows[0].result.status, "expired");
+    const reviewed = await db.query(`select status from public.host_meeting_payment_intents where checkout_request_id = 'ws_CO_EXPIREAPPLY'`);
+    assert.equal(reviewed.rows[0].status, "review_required");
+    const queue = await db.query(`select status from public.mpesa_confirmation_queue where checkout_request_id = 'ws_CO_EXPIREAPPLY'`);
+    assert.equal(queue.rows[0].status, "expired");
+    const audit = await db.query(`select action from public.audit_log where action = 'MPESA_CONFIRMATION_EXPIRED' and entity_id = 'ws_CO_EXPIREAPPLY'`);
+    assert.equal(audit.rows.length, 1);
+  });
+
+  it("keeps apply and expire functions closed to client roles", async () => {
+    const grants = await db.query(`
+      select
+        has_function_privilege('anon', 'public.apply_mpesa_stk_callback(text, integer, numeric, text, text)', 'execute') as anon_apply,
+        has_function_privilege('authenticated', 'public.expire_mpesa_confirmation(text)', 'execute') as auth_expire,
+        has_function_privilege('service_role', 'public.apply_mpesa_stk_callback(text, integer, numeric, text, text)', 'execute') as service_apply
+    `);
+    assert.deepEqual(grants.rows[0], { anon_apply: false, auth_expire: false, service_apply: true });
   });
 });

@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
     receipt: cb.ResultCode === 0 ? callbackReceipt(cb) : null,
     result_desc: String(cb.ResultDesc ?? "").slice(0, 180),
     payload: body,
-    status: cb.ResultCode === 0 ? "awaiting_confirmation" : "failed",
+    status: "awaiting_confirmation",
     updated_at: new Date().toISOString(),
   }, { onConflict: "checkout_request_id" });
   if (queueError) {
@@ -113,7 +113,18 @@ Deno.serve(async (req) => {
     await cacheUsdKesRate(admin, new Date().toISOString());
   }
 
-  await applyMpesaCallback(admin, cb);
+  try {
+    await applyMpesaCallback(admin, cb);
+  } catch (error) {
+    console.error("Could not apply M-Pesa callback", error instanceof Error ? error.message : "unknown");
+    await admin.from("mpesa_confirmation_queue").update({
+      status: "awaiting_confirmation",
+      last_error: error instanceof Error ? error.message.slice(0, 180) : "apply_failed",
+      next_attempt_at: new Date(Date.now() + 60_000).toISOString(),
+      updated_at: new Date().toISOString(),
+    }).eq("checkout_request_id", checkoutRequestId);
+    return ack();
+  }
   await admin.from("mpesa_confirmation_queue").update({
     status: cb.ResultCode === 0 ? "applied" : "failed",
     updated_at: new Date().toISOString(),

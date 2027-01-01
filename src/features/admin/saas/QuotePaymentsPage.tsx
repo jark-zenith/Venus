@@ -100,7 +100,7 @@ export default function QuotePaymentsPage() {
       const { data, error } = await client.functions.invoke("service-quote-create-link", { body: { installment_id: installment.id } });
       if (error) throw error;
       if (data?.status === "paid") { toast("M-Pesa payment was verified and recorded.", "success"); await state.reload(); return; }
-      if (data?.status === "pending" || data?.status === "review_required") { toast(data.message || "This payment needs attention.", "error"); await state.reload(); return; }
+      if (data?.status === "pending" || data?.status === "awaiting_confirmation" || data?.status === "review_required") { toast(data.message || "This payment needs attention.", "error"); await state.reload(); return; }
       if (!data?.checkout_url) throw new Error(data?.error || "The secure payment link could not be created.");
       setLinks((current) => ({ ...current, [installment.id]: { url: data.checkout_url, expiresAt: data.expires_at } }));
       toast(

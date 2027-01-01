@@ -35,11 +35,24 @@ Deno.serve(async (req) => {
   if (provider?.enabled !== true) return json(req, { error: "mpesa_provider_disabled" }, 503);
 
   const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-  const { data: existing, error: existingError } = await admin.from("movie_shop_orders")
+  const { data: recentExisting, error: existingError } = await admin.from("movie_shop_orders")
     .select("id,payment_reference").eq("user_id", actor.id).eq("product_id", product.id)
     .eq("customer_email", email).eq("customer_whatsapp", phoneE164).eq("status", "pending")
     .gte("created_at", since).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (existingError) return json(req, { error: "could_not_check_existing_order" }, 500);
+  let existing = recentExisting;
+  if (!existing) {
+    const { data: awaitingOrders, error: awaitingError } = await admin.from("movie_shop_orders")
+      .select("id,payment_reference").eq("user_id", actor.id).eq("product_id", product.id)
+      .eq("customer_email", email).eq("customer_whatsapp", phoneE164).eq("status", "pending")
+      .order("created_at", { ascending: false }).limit(5);
+    if (awaitingError) return json(req, { error: "could_not_check_existing_order" }, 500);
+    for (const order of awaitingOrders ?? []) {
+      const { data: attempt } = await admin.from("movie_shop_payment_attempts")
+        .select("status").eq("order_id", order.id).eq("reference", order.payment_reference).maybeSingle();
+      if (attempt?.status === "awaiting_confirmation") { existing = order; break; }
+    }
+  }
   if (existing) {
     const { data: oldAttempt, error: oldAttemptError } = await admin.from("movie_shop_payment_attempts")
       .select("status,checkout_request_id,phone_last4,paid_at,receipt_number").eq("order_id", existing.id).eq("reference", existing.payment_reference).maybeSingle();
@@ -56,6 +69,11 @@ Deno.serve(async (req) => {
         message: "M-Pesa payment was already confirmed. Your order is queued for email delivery." });
     }
     if (oldAttempt.status === "review_required") return json(req, { error: "payment_review_required", message: "Your previous payment needs manual review. Contact Venus before trying again." }, 409);
+    if (oldAttempt.status === "awaiting_confirmation") {
+      return json(req, { status: "awaiting_confirmation", order_id: existing.id, reference: existing.payment_reference,
+        amount_kes: amountKes, phone_last4: oldAttempt.phone_last4,
+        message: "We've received your M-Pesa payment and are confirming it. No need to pay again." }, 202);
+    }
     if (oldAttempt.status === "pending" && oldAttempt.checkout_request_id) {
       return json(req, { status: "pending", order_id: existing.id, reference: existing.payment_reference,
         amount_kes: amountKes, phone_last4: oldAttempt.phone_last4,

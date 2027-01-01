@@ -3,6 +3,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { queryStkPush, timingSafeEqual } from "../_shared/mpesa.ts";
 import {
   applyMpesaCallback,
+  expireMpesaConfirmation,
   markMpesaAwaitingConfirmation,
   MPESA_CONFIRMATION_MAX_AGE_MS,
   nextReconcileDelayMs,
@@ -37,12 +38,12 @@ Deno.serve(async (req) => {
   for (const row of rows ?? []) {
     const createdAt = Date.parse(String(row.created_at ?? ""));
     if (Number.isFinite(createdAt) && now - createdAt > MPESA_CONFIRMATION_MAX_AGE_MS) {
-      await admin.from("mpesa_confirmation_queue").update({
-        status: "expired",
-        last_error: "Daraja confirmation was not received within 24 hours",
-        updated_at: new Date().toISOString(),
-      }).eq("checkout_request_id", row.checkout_request_id).eq("status", "awaiting_confirmation");
-      expired += 1;
+      try {
+        await expireMpesaConfirmation(admin, String(row.checkout_request_id));
+        expired += 1;
+      } catch (expireError) {
+        console.error("Could not expire M-Pesa confirmation", expireError instanceof Error ? expireError.message : "unknown");
+      }
       continue;
     }
 
@@ -84,7 +85,20 @@ Deno.serve(async (req) => {
       }
     }
 
-    await applyMpesaCallback(admin, cb);
+    try {
+      await applyMpesaCallback(admin, cb);
+    } catch (applyError) {
+      const attempt = Number(row.attempt_count ?? 0) + 1;
+      await admin.from("mpesa_confirmation_queue").update({
+        status: "awaiting_confirmation",
+        attempt_count: attempt,
+        last_error: applyError instanceof Error ? applyError.message.slice(0, 180) : "apply_failed",
+        next_attempt_at: new Date(now + nextReconcileDelayMs(attempt)).toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("checkout_request_id", row.checkout_request_id).eq("status", "awaiting_confirmation");
+      deferred += 1;
+      continue;
+    }
     await admin.from("mpesa_confirmation_queue").update({
       status: cb.ResultCode === 0 ? "applied" : "failed",
       updated_at: new Date().toISOString(),

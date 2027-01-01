@@ -96,7 +96,9 @@
         dialog.querySelector("#movie-buy-submit").hidden = true; dialog.querySelector("#movie-buy-check").hidden = true;
         return "review_required";
       }
-      message(data.message || "Waiting for Safaricom's callback. Do not start another payment while this one is pending.");
+      message(data.status === "awaiting_confirmation"
+        ? "We've received your M-Pesa payment and are confirming it. No need to pay again."
+        : (data.message || "Waiting for Safaricom's callback. Do not start another payment while this one is pending."));
       dialog.querySelector("#movie-buy-check").hidden = false; return "pending";
     } catch (e) {
       message(e?.message || "Could not check payment status. Try again shortly.", "error");
@@ -122,9 +124,11 @@
       });
       if (error) throw error;
       if (data?.error) throw new Error(data.message || data.error);
-      if (data.status !== "pending" || !data.reference) throw new Error("Safaricom did not return a valid STK request.");
+      if ((data.status !== "pending" && data.status !== "awaiting_confirmation") || !data.reference) throw new Error("Safaricom did not return a valid STK request.");
       pendingReference = data.reference; pendingEmail = email;
-      message(data.message || "M-Pesa prompt sent. Enter your PIN on your phone.");
+      message(data.status === "awaiting_confirmation"
+        ? "We've received your M-Pesa payment and are confirming it. No need to pay again."
+        : (data.message || "M-Pesa prompt sent. Enter your PIN on your phone."));
       dialog.querySelector("#movie-buy-check").hidden = false;
       for (let i = 0; i < 30; i++) {
         await new Promise(resolve => window.setTimeout(resolve, 3000));

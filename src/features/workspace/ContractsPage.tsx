@@ -37,19 +37,23 @@ const CONTRACT_TONES: Record<MyContract["status"], BadgeTone> = {
 const PAYMENT_LABELS: Record<ContractPayment["status"], string> = {
   initiated: "Started",
   pending: "Pending",
+  awaiting_confirmation: "Confirming M-Pesa",
   succeeded: "Received by Venus",
   failed: "Failed",
   cancelled: "Cancelled",
   timeout: "Timed out",
+  review_required: "Under review",
 };
 
 const PAYMENT_TONES: Record<ContractPayment["status"], BadgeTone> = {
   initiated: "neutral",
   pending: "warning",
+  awaiting_confirmation: "warning",
   succeeded: "success",
   failed: "danger",
   cancelled: "neutral",
   timeout: "neutral",
+  review_required: "danger",
 };
 
 async function loadContracts(): Promise<{ contracts: MyContract[]; payments: ContractPayment[] }> {
@@ -140,9 +144,14 @@ function Contracts() {
                             {payments.map((payment) => (
                               <li key={payment.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm">
                                 <span className="text-mut">{formatDateTime(payment.created_at)}</span>
-                                <span className="flex items-center gap-2">
-                                  <span className="font-semibold text-ink">{formatKES(payment.amount_kes)}</span>
-                                  <Badge tone={PAYMENT_TONES[payment.status] ?? "neutral"}>{PAYMENT_LABELS[payment.status] ?? payment.status}</Badge>
+                                <span className="flex flex-col items-end gap-1">
+                                  <span className="flex items-center gap-2">
+                                    <span className="font-semibold text-ink">{formatKES(payment.amount_kes)}</span>
+                                    <Badge tone={PAYMENT_TONES[payment.status] ?? "neutral"}>{PAYMENT_LABELS[payment.status] ?? payment.status}</Badge>
+                                  </span>
+                                  {payment.status === "awaiting_confirmation" ? (
+                                    <span className="text-xs text-mut">We've received your M-Pesa payment and are confirming it. No need to pay again.</span>
+                                  ) : null}
                                 </span>
                               </li>
                             ))}

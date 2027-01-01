@@ -169,7 +169,7 @@ async function unusedMeetingPayments(userId: string) {
     .select("id,plan,hours,amount_minor,status,reference,amount_kes,fx_rate,fx_date,expires_at,checkout_request_id,created_at")
     .eq("user_id", userId)
     .is("meeting_id", null)
-    .in("status", ["pending", "paid", "needs_review", "review_required"])
+    .in("status", ["pending", "awaiting_confirmation", "paid", "needs_review", "review_required"])
     .order("created_at", { ascending: false });
   if (error) throw error;
   const now = Date.now();
@@ -182,7 +182,7 @@ async function unpaidMeteredInvoice(userId: string) {
     .eq("user_id", userId)
     .eq("plan", "metered")
     .not("meeting_id", "is", null)
-    .in("status", ["unpaid", "failed", "pending", "needs_review", "review_required"])
+    .in("status", ["unpaid", "failed", "pending", "awaiting_confirmation", "needs_review", "review_required"])
     .gt("amount_minor", 0)
     .order("created_at", { ascending: false });
   if (error) throw error;
@@ -222,11 +222,19 @@ type MeetingEndResult = {
   amountKes?: number;
   fxRate?: number;
   fxDate?: string;
-  paymentStatus?: "pending" | "paid" | "failed" | "review_required" | "unpaid" | "needs_review";
+  paymentStatus?: "pending" | "awaiting_confirmation" | "paid" | "failed" | "review_required" | "unpaid" | "needs_review";
   paymentMessage?: string;
 };
 
 async function startMeteredPayment(invoice: any, amountMinor: number, phoneInput: unknown, isRetry = false): Promise<MeetingEndResult> {
+  if (invoice.status === "awaiting_confirmation") {
+    return {
+      paymentUrl: null, paymentProvider: "mpesa", paymentReference: invoice.reference,
+      amountKes: invoice.amount_kes ?? undefined, fxRate: invoice.fx_rate ? Number(invoice.fx_rate) : undefined,
+      fxDate: invoice.fx_date ?? undefined, paymentStatus: "awaiting_confirmation",
+      paymentMessage: "We've received your M-Pesa payment and are confirming it. No need to pay again.",
+    };
+  }
   if (!await providerIsEnabled("mpesa")) throw Object.assign(new Error("M-Pesa is disabled in Venus Admin."), { status: 503 });
   const issues = mpesaReadinessIssues();
   if (issues.length) throw Object.assign(new Error("M-Pesa production configuration is incomplete: " + issues.join("; ")), { status: 503, issues });
@@ -264,8 +272,8 @@ async function endMeeting(meeting: any, by: string, phoneInput?: unknown): Promi
     amountKes: existingInvoice.amount_kes ?? undefined,
     fxRate: existingInvoice.fx_rate ? Number(existingInvoice.fx_rate) : undefined,
     fxDate: existingInvoice.fx_date ?? undefined,
-    paymentStatus: ["paid", "consumed"].includes(existingInvoice.status) ? "paid" : existingInvoice.status === "review_required" || existingInvoice.status === "needs_review" ? "review_required" : existingInvoice.status === "unpaid" ? "unpaid" : ["failed", "expired"].includes(existingInvoice.status) ? "failed" : "pending",
-    paymentMessage: existingInvoice.provider === "mpesa" ? "M-Pesa payment request status is shown below." : undefined,
+    paymentStatus: ["paid", "consumed"].includes(existingInvoice.status) ? "paid" : existingInvoice.status === "review_required" || existingInvoice.status === "needs_review" ? "review_required" : existingInvoice.status === "unpaid" ? "unpaid" : ["failed", "expired"].includes(existingInvoice.status) ? "failed" : existingInvoice.status === "awaiting_confirmation" ? "awaiting_confirmation" : "pending",
+    paymentMessage: existingInvoice.status === "awaiting_confirmation" ? "We've received your M-Pesa payment and are confirming it. No need to pay again." : existingInvoice.provider === "mpesa" ? "M-Pesa payment request status is shown below." : undefined,
   } : { paymentUrl: null };
 
   if (meeting.status === "ended" || meeting.status === "expired") {
@@ -305,8 +313,8 @@ async function endMeeting(meeting: any, by: string, phoneInput?: unknown): Promi
       if (meetingAmountError) throw meetingAmountError;
     } else if (["paid", "consumed"].includes(existingInvoice.status)) {
       result = existingResult;
-    } else if (existingInvoice.provider === "mpesa" && existingInvoice.checkout_request_id && existingInvoice.status === "pending") {
-      // Never send a second STK prompt while a previous one is still pending.
+    } else if (existingInvoice.provider === "mpesa" && existingInvoice.checkout_request_id && (existingInvoice.status === "pending" || existingInvoice.status === "awaiting_confirmation")) {
+      // Never send a second STK prompt while a previous one is still pending or awaiting Daraja confirmation.
       result = existingResult;
     } else if (existingInvoice.provider !== "mpesa" && existingInvoice.checkout_url && existingInvoice.status === "pending") {
       result = {
@@ -397,7 +405,7 @@ Deno.serve(async (req) => {
           hours: intent.hours == null ? null : Number(intent.hours),
           minutes: intent.hours == null ? null : Math.round(Number(intent.hours) * 60),
           amountUsd: Number(intent.amount_minor ?? 0) / 100,
-          status: intent.status === "paid" ? "paid" : intent.status === "needs_review" || intent.status === "review_required" ? "review_required" : "pending",
+          status: intent.status === "paid" ? "paid" : intent.status === "needs_review" || intent.status === "review_required" ? "review_required" : intent.status === "awaiting_confirmation" ? "awaiting_confirmation" : "pending",
           reference: intent.reference,
           amountKes: intent.amount_kes ?? null,
           fxRate: intent.fx_rate ? Number(intent.fx_rate) : null,
@@ -441,6 +449,16 @@ Deno.serve(async (req) => {
       if (reusable) {
         if (reusable.status === "needs_review" || reusable.status === "review_required") {
           return response({ intentId: reusable.id, plan, hours, minutes, amountUsd: Number(reusable.amount_minor ?? 0) / 100, status: "review_required", provider, reference: reusable.reference, message: "This payment needs manual review. Please contact Venus support before paying again." }, 409);
+        }
+        if (reusable.status === "awaiting_confirmation") {
+          return response({
+            intentId: reusable.id, plan, hours: reusable.hours == null ? null : Number(reusable.hours),
+            minutes: reusable.hours == null ? null : Math.round(Number(reusable.hours) * 60),
+            amountUsd: Number(reusable.amount_minor ?? 0) / 100, amountKes: reusable.amount_kes ?? undefined,
+            fxRate: reusable.fx_rate ? Number(reusable.fx_rate) : undefined, fxDate: reusable.fx_date ?? undefined,
+            status: "awaiting_confirmation", provider, reference: reusable.reference,
+            message: "We've received your M-Pesa payment and are confirming it. No need to pay again.",
+          }, 202);
         }
         return response({
           intentId: reusable.id, plan, hours: reusable.hours == null ? null : Number(reusable.hours),
@@ -499,6 +517,7 @@ Deno.serve(async (req) => {
       if (intent.status === "paid" || intent.status === "consumed") return response({ intentId: intent.id, status: "paid", reference });
       if (intent.provider === "mpesa") {
         if (intent.status === "review_required" || intent.status === "needs_review") return response({ intentId: intent.id, status: "review_required", reference, amountKes: intent.amount_kes ?? null, message: "M-Pesa payment needs manual review. Please contact Venus support." });
+        if (intent.status === "awaiting_confirmation") return response({ intentId: intent.id, status: "awaiting_confirmation", reference, amountKes: intent.amount_kes ?? null, message: "We've received your M-Pesa payment and are confirming it. No need to pay again." }, 202);
         return response({ intentId: intent.id, status: ["failed", "cancelled", "timeout", "expired", "unpaid"].includes(intent.status) ? "failed" : "pending", reference, amountKes: intent.amount_kes ?? null });
       }
       if (["failed", "cancelled", "timeout", "expired"].includes(intent.status)) {

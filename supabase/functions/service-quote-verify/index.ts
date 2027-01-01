@@ -42,6 +42,9 @@ Deno.serve(async (req) => {
     if (attempt.status === "review_required" || installment.status === "review_required") {
       return json(req, { status: "review_required", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "M-Pesa payment details require manual review." }, 409);
     }
+    if (attempt.status === "awaiting_confirmation") {
+      return json(req, { status: "awaiting_confirmation", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "We've received your M-Pesa payment and are confirming it. No need to pay again." }, 202);
+    }
     if (attempt.status === "pending") {
       return json(req, { status: "pending", stage: installment.stage, amount_kes: attempt.amount_kes, percentage: installment.percentage, message: "Waiting for M-Pesa callback confirmation." }, 202);
     }

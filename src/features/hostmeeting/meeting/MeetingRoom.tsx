@@ -93,7 +93,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
   const [endMpesaIssues, setEndMpesaIssues] = useState<string[]>([]);
   const [endPhone, setEndPhone] = useState("");
   const [retryPhone, setRetryPhone] = useState("");
-  const [meteredPaymentStatus, setMeteredPaymentStatus] = useState<"checking" | "pending" | "paid" | "failed" | "review_required" | "unpaid">("checking");
+  const [meteredPaymentStatus, setMeteredPaymentStatus] = useState<"checking" | "pending" | "awaiting_confirmation" | "paid" | "failed" | "review_required" | "unpaid">("checking");
   const [fit, setFit] = useState(false);
   const [screenMenu, setScreenMenu] = useState(false);
   const [focus, setFocus] = useState(false);
@@ -136,7 +136,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
         const result = await api.verifyPayment(client.paymentReference!);
         if (!live) return;
         setMeteredPaymentStatus(result.status === "failed" ? "unpaid" : result.status);
-        if (result.status === "pending") timer = window.setTimeout(check, 3500);
+        if (result.status === "pending" || result.status === "awaiting_confirmation") timer = window.setTimeout(check, 3500);
       } catch {
         if (live) timer = window.setTimeout(check, 5000);
       }
@@ -304,7 +304,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
               <p className="text-sm font-medium">M-Pesa meeting invoice</p>
               {client.paymentAmountKes != null && <p className="mt-1 text-lg font-semibold tabular-nums">KSh {client.paymentAmountKes.toLocaleString("en-KE")}</p>}
               {client.paymentFxRate != null && <p className="mt-1 text-xs text-[var(--hq-mist)]">USD/KES {client.paymentFxRate.toFixed(4)} · rate date {client.paymentFxDate ?? "latest available"}</p>}
-              <p className="mt-2 text-sm" role="status">{meteredPaymentStatus === "paid" ? "Payment confirmed. Thank you." : meteredPaymentStatus === "failed" || meteredPaymentStatus === "unpaid" ? "This invoice is unpaid. You can pay it now or later with M-Pesa." : meteredPaymentStatus === "review_required" ? "Payment received a mismatched callback and needs manual review. Please contact Venus support; do not pay again." : meteredPaymentStatus === "checking" ? "Checking M-Pesa payment status…" : (client.paymentMessage || "STK prompt sent. Enter your PIN on your phone; confirmation will appear here.")}</p>
+              <p className="mt-2 text-sm" role="status">{meteredPaymentStatus === "paid" ? "Payment confirmed. Thank you." : meteredPaymentStatus === "failed" || meteredPaymentStatus === "unpaid" ? "This invoice is unpaid. You can pay it now or later with M-Pesa." : meteredPaymentStatus === "review_required" ? "Payment received a mismatched callback and needs manual review. Please contact Venus support; do not pay again." : meteredPaymentStatus === "awaiting_confirmation" ? "We've received your M-Pesa payment and are confirming it. No need to pay again." : meteredPaymentStatus === "checking" ? "Checking M-Pesa payment status…" : (client.paymentMessage || "STK prompt sent. Enter your PIN on your phone; confirmation will appear here.")}</p>
               {(meteredPaymentStatus === "failed" || meteredPaymentStatus === "unpaid") && (
                 <div className="mt-3 space-y-2">
                   <p className="text-xs font-medium">Pay with M-Pesa</p>

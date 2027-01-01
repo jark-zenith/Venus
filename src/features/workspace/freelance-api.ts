@@ -59,7 +59,7 @@ export interface ContractPayment {
   id: string;
   contract_id: string;
   amount_kes: number;
-  status: "initiated" | "pending" | "succeeded" | "failed" | "cancelled" | "timeout";
+  status: "initiated" | "pending" | "awaiting_confirmation" | "succeeded" | "failed" | "cancelled" | "timeout" | "review_required";
   provider: string;
   created_at: string;
 }

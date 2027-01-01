@@ -41,7 +41,7 @@ function matches(payment: PaymentRecord, filter: Filter): boolean {
     case "paid":
       return payment.status === "paid";
     case "pending":
-      return payment.status === "pending";
+      return payment.status === "pending" || payment.status === "awaiting_confirmation" || payment.status === "initiated";
     case "unsuccessful":
       return ["failed", "abandoned", "cancelled"].includes(payment.status);
     case "review":
@@ -132,6 +132,9 @@ export default function PaymentsPage() {
                       </div>
                       {payment.status === "paid" && payment.channel ? (
                         <p className="mt-1 text-xs text-mut">{label(CHANNEL_LABELS, payment.channel)}</p>
+                      ) : null}
+                      {payment.status === "awaiting_confirmation" ? (
+                        <p className="mt-1 text-xs text-mut">We've received your M-Pesa payment and are confirming it. No need to pay again.</p>
                       ) : null}
                     </TD>
                     <TD className="whitespace-nowrap text-right">

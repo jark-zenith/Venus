@@ -91,6 +91,11 @@ Deno.serve(async (req) => {
         if (paidError) return json(req, { error: "could_not_record_payment" }, 500);
         return json(req, { status: "paid", message: "This milestone has already been paid.", ...summary });
       }
+      if (attempt.status === "awaiting_confirmation") {
+        return json(req, { status: "awaiting_confirmation", provider: "mpesa", reference,
+          phone_last4: attempt.phone_last4, ...summary,
+          message: "We've received your M-Pesa payment and are confirming it. No need to pay again." }, 202);
+      }
       if (attempt.status === "pending" && attempt.checkout_request_id) {
         return json(req, { status: "pending", provider: "mpesa", reference,
           phone_last4: attempt.phone_last4, ...summary,

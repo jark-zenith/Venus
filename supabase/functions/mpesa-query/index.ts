@@ -52,11 +52,15 @@ Deno.serve(async (req) => {
       .select("payload,status").eq("checkout_request_id", pay.checkout_request_id).maybeSingle();
     const cb = (queued?.payload?.Body?.stkCallback ?? null) as StkCallback | null;
     if (cb?.CheckoutRequestID && cb.ResultCode === 0) {
-      await applyMpesaCallback(admin, cb);
-      await admin.from("mpesa_confirmation_queue").update({
-        status: "applied",
-        updated_at: new Date().toISOString(),
-      }).eq("checkout_request_id", pay.checkout_request_id);
+      try {
+        await applyMpesaCallback(admin, cb);
+        await admin.from("mpesa_confirmation_queue").update({
+          status: "applied",
+          updated_at: new Date().toISOString(),
+        }).eq("checkout_request_id", pay.checkout_request_id);
+      } catch (applyError) {
+        console.error("Could not apply confirmed M-Pesa callback", applyError instanceof Error ? applyError.message : "unknown");
+      }
     }
   }
 

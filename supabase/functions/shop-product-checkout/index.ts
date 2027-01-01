@@ -93,13 +93,26 @@ Deno.serve(async (req) => {
 
   const first = lines[0];
   const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-  const { data: existing, error: existingError } = await admin.from("shop_orders")
+  const { data: recentExisting, error: existingError } = await admin.from("shop_orders")
     .select("id,payment_reference,amount_kes,quantity,product_id,status").eq("user_id", actor.id)
     .eq("product_id", first.product_id).eq("customer_email", email).eq("customer_phone", phoneE164)
     .eq("status", "pending").gte("created_at", since).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (existingError) {
     console.error("[shop-product-checkout] pending order lookup failed", { code: existingError.code });
     return json(req, { error: "could_not_check_existing_order" }, 500);
+  }
+  let existing = recentExisting;
+  if (!existing) {
+    const { data: awaitingOrders, error: awaitingError } = await admin.from("shop_orders")
+      .select("id,payment_reference,amount_kes,quantity,product_id,status").eq("user_id", actor.id)
+      .eq("product_id", first.product_id).eq("customer_email", email).eq("customer_phone", phoneE164)
+      .eq("status", "pending").order("created_at", { ascending: false }).limit(5);
+    if (awaitingError) return json(req, { error: "could_not_check_existing_order" }, 500);
+    for (const order of awaitingOrders ?? []) {
+      const { data: attempt } = await admin.from("shop_payment_attempts")
+        .select("status").eq("order_id", order.id).eq("reference", order.payment_reference).maybeSingle();
+      if (attempt?.status === "awaiting_confirmation") { existing = order; break; }
+    }
   }
   if (existing) {
     const { data: oldAttempt, error: oldAttemptError } = await admin.from("shop_payment_attempts")
@@ -109,6 +122,10 @@ Deno.serve(async (req) => {
     const sameLines = Array.isArray(oldLines) && oldLines.length === lines.length && lines.every((line) => oldLines.some((old) => old.product_id === line.product_id && old.quantity === line.quantity));
     const legacySingleMatch = (!oldLines || oldLines.length === 0) && lines.length === 1 && Number(existing.quantity) === lines[0].quantity;
     if (!oldAttempt) return json(req, { error: "legacy_payment_requires_review", message: "Your previous order needs manual reconciliation before another payment can start." }, 409);
+    if (oldAttempt.status === "awaiting_confirmation") {
+      return json(req, { status: "awaiting_confirmation", order_id: existing.id, reference: existing.payment_reference, amount_kes: existing.amount_kes,
+        phone_last4: oldAttempt.phone_last4, message: "We've received your M-Pesa payment and are confirming it. No need to pay again." }, 202);
+    }
     if (oldAttempt.status === "pending" && oldAttempt.checkout_request_id) {
       if (Number(existing.amount_kes) !== amountKes || (!sameLines && !legacySingleMatch)) {
         return json(req, { error: "existing_checkout_pending", message: "A different device checkout is still pending. Complete it or check its status before starting another." }, 409);

@@ -99,7 +99,7 @@ export default function CreateMeetingPage() {
     api.openPayments().then((open) => {
       if (!live) return;
       if (open.unpaidInvoice) setUnpaidInvoice({ reference: open.unpaidInvoice.reference, amountUsd: open.unpaidInvoice.amountUsd });
-      const reusable = (open.payments ?? []).find((payment) => payment.status === "paid" || payment.status === "pending");
+      const reusable = (open.payments ?? []).find((payment) => payment.status === "paid" || payment.status === "pending" || payment.status === "awaiting_confirmation");
       if (reusable) applyOpenPayment(reusable);
     }).catch(() => { /* signed-out visitors still see the form */ });
     const params = new URLSearchParams(window.location.search);
@@ -124,7 +124,9 @@ export default function CreateMeetingPage() {
         void api.verifyPayment(reference).then((verified) => {
           if (!live) return;
           if (verified.status !== "paid") {
-            setErr(verified.status === "pending"
+            setErr(verified.status === "awaiting_confirmation"
+              ? "We've received your M-Pesa payment and are confirming it. No need to pay again."
+              : verified.status === "pending"
               ? "Payment has not been confirmed yet. Check your payment provider and then refresh this page."
               : "The payment could not be verified. Please contact Venus support before trying again.");
             return;
@@ -300,6 +302,7 @@ export default function CreateMeetingPage() {
       <h1 className="display mt-2 text-3xl">Set up a meeting</h1>
       <p className="mt-2 text-[var(--hq-mist)]">{room.name} in the Venus Tower. Set a password, then share the invitation.</p>
       {paidDraft && <p role="status" className="mt-3 rounded-xl border border-[var(--hq-brand)]/40 bg-[var(--hq-brand)]/5 px-3 py-2 text-sm">Payment verified. Re-enter your meeting password to complete setup. Venus keeps this unused payment so you do not have to pay again if setup is interrupted.</p>}
+      {resumePayment?.status === "awaiting_confirmation" && !paying && <p role="status" className="mt-3 rounded-xl border border-[var(--hq-line)] px-3 py-2 text-sm">We've received your M-Pesa payment and are confirming it. No need to pay again.</p>}
       {resumePayment?.status === "pending" && !paying && <p role="status" className="mt-3 rounded-xl border border-[var(--hq-line)] px-3 py-2 text-sm">An M-Pesa payment is already pending. Continue to check that payment instead of starting another.</p>}
       {unpaidInvoice && <p role="status" className="mt-3 rounded-xl border border-[var(--hq-danger)]/40 bg-[var(--hq-danger)]/10 px-3 py-2 text-sm">You have an unpaid metered meeting invoice ({formatUsd(unpaidInvoice.amountUsd)}). Pay it from the ended meeting before hosting another pay-as-you-go room.</p>}
       {paying && (

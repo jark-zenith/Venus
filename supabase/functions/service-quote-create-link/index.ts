@@ -40,6 +40,13 @@ Deno.serve(async (req) => {
       await admin.from("service_quote_installments").update({ status: "review_required" }).eq("id", installment.id);
       return json(req, { status: "review_required", message: "The current payment attempt needs manual review." });
     }
+    if (attempt.provider === "mpesa" && attempt.status === "awaiting_confirmation") {
+      return json(req, {
+        status: "awaiting_confirmation",
+        provider: "mpesa",
+        message: "We've received your M-Pesa payment and are confirming it. No need to pay again.",
+      }, 202);
+    }
     if (attempt.provider === "mpesa" && attempt.status === "pending") {
       return json(req, {
         status: "pending",

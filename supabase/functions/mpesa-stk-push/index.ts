@@ -19,8 +19,12 @@ Deno.serve(async (req) => {
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const { data: providerSetting } = await admin.from("payment_provider_settings").select("enabled").eq("provider", "mpesa").maybeSingle();
   if (providerSetting?.enabled !== true) return json(req, { error: "mpesa_provider_disabled" }, 503);
+  const { data: awaiting } = await admin.from("payments").select("id").eq("contract_id", contractId).eq("status", "awaiting_confirmation").limit(1);
+  if (awaiting?.length) return json(req, { status: "awaiting_confirmation", payment_id: awaiting[0].id, message: "We've received your M-Pesa payment and are confirming it. No need to pay again." }, 202);
+  const { data: review } = await admin.from("payments").select("id").eq("contract_id", contractId).eq("status", "review_required").limit(1);
+  if (review?.length) return json(req, { error: "payment_review_required", message: "This payment needs manual review. Contact Venus before trying again." }, 409);
   const since = new Date(Date.now() - 2 * 60 * 1000).toISOString();
-  const { data: inflight } = await admin.from("payments").select("id").eq("contract_id", contractId).in("status", ["initiated", "pending"]).gte("created_at", since).limit(1);
+  const { data: inflight } = await admin.from("payments").select("id").eq("contract_id", contractId).in("status", ["initiated", "pending", "awaiting_confirmation"]).gte("created_at", since).limit(1);
   if (inflight?.length) return json(req, { error: "payment_in_progress" }, 429);
   const { data: pay, error: insertError } = await admin.from("payments").insert({ contract_id: contractId, payer_id: user.id, amount_kes: contract.amount_kes, phone_last4: phone.slice(-4) }).select("id").single();
   if (insertError || !pay) return json(req, { error: "server_error" }, 500);

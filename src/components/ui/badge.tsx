@@ -40,6 +40,7 @@ const statusTones: Record<string, BadgeTone> = {
   due: "warning",
   link_issued: "warning",
   pending: "warning",
+  awaiting_confirmation: "warning",
   paid: "success",
   failed: "danger",
   abandoned: "neutral",
