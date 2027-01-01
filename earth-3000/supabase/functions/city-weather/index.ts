@@ -1,9 +1,8 @@
 // The weather in Nairobi right now, for everyone in the city. No keys and nothing about the visitor is sent on.
 // First choice: what Nairobi's main airport (HKJK) observed in the last 75 minutes, from aviationweather.gov, public domain.
 // Otherwise: the Norwegian Meteorological Institute's values for this hour, CC BY 4.0, credited on the page.
-const env = (k: string) => Deno.env.get(k) ?? ''
-const ORIGINS = ['https://venuswork.co.ke', 'https://www.venuswork.co.ke', 'http://localhost:3000', env('CITY_ORIGIN')].filter(Boolean)
-const cors = (req: Request) => { const o = req.headers.get('origin') ?? ''; return { ...(ORIGINS.includes(o) ? { 'access-control-allow-origin': o } : {}), 'access-control-allow-headers': 'authorization, x-client-info, apikey, content-type', vary: 'origin' } }
+// Public information, so any page may read it.
+const OPEN = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, x-client-info, apikey, content-type' }
 /** cloud, rain and mist run from 0 to 1; wind is in metres a second and "from" is where it comes from, in degrees. */
 export interface Weather { temp: number; cloud: number; rain: number; mist: number; thunder: boolean; wind: number; from: number; at: string; observed: boolean }
 const unit = (n: number) => Math.round(Math.max(0, Math.min(1, n)) * 100) / 100
@@ -31,8 +30,8 @@ async function look(now: number): Promise<Weather | null> {
   return fromForecast(await ask('https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=-1.29&lon=36.82').catch(say), now)
 }
 Deno.serve(async (req: Request) => {
-  const reply = (status: number, body: unknown, keep = 'no-store') => new Response(JSON.stringify(body), { status, headers: { ...cors(req), 'content-type': 'application/json', 'cache-control': keep } })
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors(req) })
+  const reply = (status: number, body: unknown, keep = 'no-store') => new Response(JSON.stringify(body), { status, headers: { ...OPEN, 'content-type': 'application/json', 'cache-control': keep } })
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: OPEN })
   if (req.method !== 'POST' && req.method !== 'GET') return reply(405, { error: 'Method not allowed' })
   const now = Date.now()
   if (!kept || now > kept.until) {
