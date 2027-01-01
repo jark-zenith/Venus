@@ -5,6 +5,8 @@ import type { Spot } from '../city/interior'
 import { clampPitch, type View } from '../city/camera'
 import { REST } from '../city/pad'
 import type { Flight } from '../city/balloon'
+import type { Weather } from '../city/weather'
+import { soundsOn } from './sound'
 import { spawn } from '../city/player'
 
 export interface Board { id: string; owned: boolean; mine: boolean; letting: boolean; rent: number; offices: { office: string; name: string; ends_at: string; mine: boolean }[] }
@@ -21,10 +23,10 @@ export interface State {
   /** What the lift is doing, in words. */ going: string; /** The owner's message to everyone. */ notice: string; /** Offices of the building the User is in. */ board: Board | null; view: View; /** The Cub stage within reach. */ stage: string | null
   /** Roads and landmarks the owner has closed. */
   closed: string[]; shut: string[]
-  pay: Pay | null; /** The subway entrance within reach. */ station: string | null; /** Beside the balloon's pad, and up in the balloon. */ pad: boolean; touring: boolean; ticket: { from: string; to: string } | null
+  pay: Pay | null; /** The subway entrance within reach. */ station: string | null; /** Beside the balloon's pad, and up in the balloon. */ pad: boolean; touring: boolean; /** City sounds on. */ sounds: boolean; /** Nairobi's weather now. */ weather: Weather | null; ticket: { from: string; to: string } | null
   /** Below ground: the station, and what the board says. */ under: null | { id: string; name: string; say: string; spot: 'exit' | 'tickets' | null; riding: boolean }
 }
-let state: State = { phase: 'loading', progress: 0, error: '', city: null, deeds: {}, near: null, selected: null, panel: null, me: null, toast: '', riding: null, district: false, talk: 'guide', inside: null, spot: null, room: '', going: '', notice: '', board: null, view: 'back', stage: null, door: null, closed: [], shut: [], pay: null, station: null, pad: false, touring: false, ticket: null, under: null }
+let state: State = { phase: 'loading', progress: 0, error: '', city: null, deeds: {}, near: null, selected: null, panel: null, me: null, toast: '', riding: null, district: false, talk: 'guide', inside: null, spot: null, room: '', going: '', notice: '', board: null, view: 'back', stage: null, door: null, closed: [], shut: [], pay: null, station: null, pad: false, touring: false, sounds: soundsOn(), weather: null, ticket: null, under: null }
 const subs = new Set<() => void>()
 export const get = () => state
 export function set(p: Partial<State>) { state = { ...state, ...('panel' in p && !('pay' in p) ? { pay: null } : null), ...p }; subs.forEach((f) => f()) }

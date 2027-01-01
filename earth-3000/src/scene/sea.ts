@@ -27,14 +27,14 @@ const phase = (x: number, z: number, l: number) => `(dot(vec2(${F(x)},${F(z)}), 
 export function buildSea(coast: Pt[], [rings, sides]: [number, number]) {
   const map = new THREE.DataTexture(shoreMap(coast), CELLS, CELLS, THREE.RedFormat); map.minFilter = map.magFilter = THREE.LinearFilter; map.unpackAlignment = 1; map.needsUpdate = true
   const m = new THREE.ShaderMaterial({
-    uniforms: { ...SUNLIT, t: light.t, haze: light.haze, shore: { value: map } },
+    uniforms: { ...SUNLIT, t: light.t, haze: light.haze, veil: light.veil, shore: { value: map } },
     vertexShader: `uniform float t; uniform sampler2D shore; varying vec3 w; varying vec2 b; varying float calm;
       void main(){ vec3 p = (modelMatrix * vec4(position, 1.)).xyz; b = p.xz; float land = (texture2D(shore, b / ${F(2 * SPAN)} + .5).r - .5) * ${F(2 * REACH)};
         calm = mix(.22, 1., smoothstep(0., 170., -land)) / (1. + distance(p, cameraPosition) * .0009);
         ${each((x, z, h, l) => `{ float a = ${phase(x, z, l)}; p.xz += vec2(${F(x)},${F(z)}) * cos(a) * ${F(STEEP * h)} * calm; p.y += sin(a) * ${F(h)} * calm; }`)}
         if (land > 70.) p.y -= 40.; // tucked under the island
         w = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-    fragmentShader: `uniform vec3 sun, haze; uniform float day, dusk, t; uniform sampler2D shore, grain; varying vec3 w; varying vec2 b; varying float calm;\n${SKY}\n${HAZE}
+    fragmentShader: `uniform vec3 sun, haze; uniform float day, dusk, t, veil; uniform sampler2D shore, grain; varying vec3 w; varying vec2 b; varying float calm;\n${SKY}\n${HAZE}
       void main(){ vec3 way = w - cameraPosition; float d = length(way); vec3 v = -way / d; float foot = d * .0016 / max(v.y, .03);
         float out_ = -(texture2D(shore, b / ${F(2 * SPAN)} + .5).r - .5) * ${F(2 * REACH)}, crest = 0.; vec2 s = vec2(0.);
         ${each((x, z, h, l) => `{ float a = ${phase(x, z, l)}, k = clamp(1.4 - foot * ${F(5 / l)}, 0., 1.) * calm; s += vec2(${F(x)},${F(z)}) * cos(a) * ${F(h * K(l))} * k; crest += sin(a) * ${F(STEEP * h * K(l))} * k; }`)}
@@ -47,7 +47,7 @@ export function buildSea(coast: Pt[], [rings, sides]: [number, number]) {
         // Lines of foam roll up the beach; the steepest crests break into white.
         float swash = sin(out_ * .13 + t * .8 + g1.b * 5.), foam = smoothstep(.35, .95, swash) * (1. - smoothstep(18., 95., out_)) * smoothstep(.3, .62, g2.b) + (1. - smoothstep(0., 9., out_)) * .7 + smoothstep(.05, .08, crest) * smoothstep(.45, .7, g2.b) * .6;
         c = mix(c, vec3(.92,.95,.96) * mix(.09, 1., max(day, dusk * .7)), clamp(foam, 0., 1.) * .85 * (1. - smoothstep(900., 3200., d)));
-        float a = atan(sun.x, -sun.z); gl_FragColor = vec4(mix(c, hazeTone(way, haze, a, dusk), hazeAmount(way, cameraPosition.y, dusk)), 1.);
+        float a = atan(sun.x, -sun.z); gl_FragColor = vec4(mix(c, hazeTone(way, haze, a, veil), hazeAmount(way, cameraPosition.y, veil)), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

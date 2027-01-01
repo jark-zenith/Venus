@@ -14,3 +14,5 @@ verify_jwt = false
 verify_jwt = false
 [functions.atir-pay-callback]
 verify_jwt = false
+[functions.city-weather]
+verify_jwt = false

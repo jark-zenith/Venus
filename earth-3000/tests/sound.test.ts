@@ -1,0 +1,10 @@
+import { describe, expect, it } from 'vitest'
+import { chances, levels, type Scene, stride } from '../src/city/sound'
+const at = (p: Partial<Scene> = {}): Scene => ({ inside: false, under: false, train: false, cub: false, sky: null, burn: false, day: 1, cloud: 0.3, rain: 0, wind: 3, party: false, thunder: false, talk: false, step: 0, ...p })
+describe('the sounds of the city', () => {
+  it('follow the place: streets, rooms, the subway and the balloon', () => { const street = levels(at()); expect(street.city).toBeGreaterThan(0.05); expect(street.train).toBe(0); expect(levels(at({ inside: true })).city).toBeLessThan(street.city / 4); const train = levels(at({ under: true, train: true })); expect(train.train).toBeGreaterThan(0.1); expect(train.city + train.wind + train.rain).toBe(0); const up = levels(at({ sky: 155, burn: true })); expect(up.wind).toBeGreaterThan(street.wind); expect(up.city).toBeLessThan(street.city / 2); expect(up.burner).toBeGreaterThan(0) })
+  it('follow the weather and the hour', () => { expect(levels(at({ rain: 1 })).rain).toBeGreaterThan(levels(at({ rain: 1, inside: true })).rain * 3); expect(levels(at({ day: 0 })).crickets).toBeGreaterThan(0); expect(levels(at()).crickets).toBe(0); expect(chances(at()).bird).toBeGreaterThan(5); expect(chances(at({ rain: 0.8 })).bird).toBe(0); expect(chances(at({ day: 0 })).bird).toBe(0) })
+  it('make room for voices and never get loud', () => { const loud = at({ rain: 1, wind: 40, sky: 155, burn: true, cub: true, train: true }); expect(levels({ ...loud, talk: true }).rain).toBeCloseTo(levels(loud).rain / 4, 5); for (const v of Object.values(levels(loud))) expect(v).toBeLessThanOrEqual(0.2) })
+  it('play fireworks only during the celebrations', () => { expect(chances(at()).firework).toBe(0); expect(chances(at({ party: true })).firework).toBeGreaterThan(0); expect(chances(at({ party: true, inside: true })).firework).toBe(0) })
+  it('take longer steps when running', () => expect(stride(6)).toBeGreaterThan(stride(1.5)))
+})

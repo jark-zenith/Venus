@@ -15,13 +15,16 @@ export function pickVoice<T extends Sound>(all: T[], host: string): T | null {
 }
 /** Long answers are read a sentence at a time, because some browsers stop a long one halfway. */
 export const sentences = (t: string) => (t.match(/[^.!?\n]+[.!?]*["')\]]*\s*/g) ?? []).map((s) => s.trim()).filter(Boolean)
+let busy = false
+/** True while a host is reading aloud, so the city can be quieter. */
+export const speaking = () => busy
 let turn = 0, stopNow = () => {}
-export function hush() { turn++; stopNow(); stopNow = () => {}; synth()?.cancel() }
+export function hush() { turn++; busy = false; stopNow(); stopNow = () => {}; synth()?.cancel() }
 /** The device's voices. Browsers fill the list a moment after the page opens; some devices have none. */
 const voices = (s: SpeechSynthesis) => new Promise<SpeechSynthesisVoice[]>((ok) => { const now = s.getVoices(); if (now.length) { ok(now); return } const end = () => { clearTimeout(id); s.removeEventListener?.('voiceschanged', end); ok(s.getVoices()) }, id = setTimeout(end, 1500); s.addEventListener?.('voiceschanged', end) })
 /** Reads text aloud and resolves when it ends, is stopped, or cannot start. */
 export async function speak(text: string, host = '') {
-  const s = synth(); hush(); if (!s || muted) return; const mine = turn, all = await voices(s); if (!all.length) return
+  const s = synth(); hush(); if (!s || muted) return; const mine = turn, all = await voices(s); if (!all.length || mine !== turn) return; busy = true
   for (const line of sentences(text)) {
     if (mine !== turn) return
     await new Promise<void>((done) => {
@@ -29,6 +32,7 @@ export async function speak(text: string, host = '') {
       const guard = setTimeout(() => { s.cancel(); done() }, 4000 + line.length * 130), end = () => { clearTimeout(guard); done() }; u.onend = u.onerror = end; stopNow = end; s.speak(u)
     })
   }
+  if (mine === turn) busy = false
 }
 
 const Ear = () => (typeof window === 'undefined' ? undefined : (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition)

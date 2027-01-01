@@ -1,3 +1,4 @@
+import { valid } from '../city/weather'
 import type { Launch } from '../city/launch'
 import type { Deed } from '../city/types'
 import { type Board, get, live, set } from './store'
@@ -224,3 +225,5 @@ export const sendWish = (topic: Topic, body: string) => run('send_upgrade_reques
 export const myWishes = async () => (await rpc('my_upgrade_requests', {})) as Wish[]
 export const adminWishes = async () => (await rpc('admin_upgrade_requests', {})) as Wish[]
 export const adminAnswerWish = (id: number, status: Wish['status'], answer: string) => run('admin_answer_request', { p_id: id, p_status: status, p_answer: answer })
+/** Nairobi's weather now. If it can't be read, the city keeps the last weather it had. */
+export const loadWeather = async () => { const r = await supabase.functions.invoke('city-weather'); if (!r.error && valid(r.data)) set({ weather: r.data }) }

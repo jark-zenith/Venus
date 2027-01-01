@@ -41,6 +41,10 @@ import { light, paint, setLight, sky } from './materials'
 import { lightNow } from '../city/clock'
 import { buildSpace } from './space'
 import { buildParty } from './party'
+import { buildRain } from './rain'
+import { soundState, startSounds, tickSounds } from '../lib/sound'
+import { speaking } from '../lib/voice'
+import { drift, FAIR } from '../city/weather'
 import { celebrating } from '../city/launch'
 
 interface World { tour: Tour; air: ReturnType<typeof balloons>; ads: ReturnType<typeof buildAds>; stages: Stage[]; city: City; solids: SolidGrid; meshes: CityMeshes; landmarks: THREE.Group; space: ReturnType<typeof buildSpace>; traffic: ReturnType<typeof buildTraffic>; doors: Doors; sea: ReturnType<typeof buildSea> }
@@ -130,14 +134,16 @@ function Director({ world }: { world: World }) {
   const cityRoot = useRef<THREE.Group>(null), skyRef = useRef<THREE.Mesh>(null), sun = useRef<THREE.DirectionalLight>(null), fill = useRef<THREE.HemisphereLight>(null)
   const look = use((s) => s.me?.appearance), avatar = useMemo(() => { const a = buildCharacter(toLook(look)); a.root.userData.stay = true; return a }, [look])
   useEffect(() => () => avatar.dispose(), [avatar])
-  const v = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), clock: 0, slow: 0, frames: 0, sum: 0, ratio: Math.min(window.devicePixelRatio, TOP), detail: LOW ? 0.45 : QUALITY === 'medium' ? 0.7 : 1, land: 0, sun: 0, now: lightNow(Date.now()) }), [])
+  const v = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), clock: 0, slow: 0, frames: 0, sum: 0, ratio: Math.min(window.devicePixelRatio, TOP), detail: LOW ? 0.45 : QUALITY === 'medium' ? 0.7 : 1, land: 0, sun: 0, sky: FAIR, fresh: true, was: null as unknown, now: lightNow(Date.now()) }), [])
   const party = useMemo(() => (celebrating(live.time ?? Date.now()) ? buildParty(matchMedia('(prefers-reduced-motion: reduce)').matches, LOW) : null), []); useEffect(() => () => party?.dispose(), [party])
+  const steps = useRef(0); useEffect(() => startSounds(), [])
+  const rain = useMemo(() => buildRain(LOW ? 1400 : 3600), []); useEffect(() => () => rain.dispose(), [rain])
   const rooms = useMemo(() => indoors(world.city, world.solids, world.doors, world.landmarks), [world])
   useEffect(() => { Object.assign(live, { enter: rooms.enter, leave: rooms.leave, floor: rooms.go, lift: rooms.ride, repaint: rooms.repaint, act: rooms.act }); return () => { rooms.dispose(); Object.assign(live, { enter: () => {}, leave: () => {}, floor: () => {}, lift: () => {}, repaint: () => {}, act: () => {} }) } }, [rooms])
   // Below ground the city is put away, so nothing shows through and nothing is drawn for no reason.
   const sub = useMemo(() => { let kept: THREE.Object3D[] = []; const s = subway((on) => { const g = cityRoot.current; if (!g) return; if (on) { kept = g.children.filter((o) => o.visible && o !== s.root && !o.userData.stay); for (const o of kept) o.visible = false } else { for (const o of kept) o.visible = true; kept = [] } }); return s }, [world])
   useEffect(() => { Object.assign(live, { down: sub.enter, up: sub.leave, below: sub.act, skip: sub.skip, adverts: world.ads.play }); return () => { sub.dispose(); world.ads.dispose(); Object.assign(live, { down: () => {}, up: () => {}, below: () => {}, skip: () => {}, adverts: () => {} }) } }, [sub, world])
-  useEffect(() => { const w = window as any; if (w.earth) Object.assign(w.earth, { rooms, sub, ads: world.ads, stages: world.stages, scene, ray: (from: number[], to: number[]) => { const a = new THREE.Vector3(...(from as [number, number, number])), r = new THREE.Raycaster(a, new THREE.Vector3(...(to as [number, number, number])).sub(a).normalize()); r.camera = camera; return r.intersectObjects(scene.children, true).slice(0, 8).map((h) => ({ d: h.distance, y: h.point.y, order: h.object.renderOrder, name: h.object.parent?.name, n: (h.object as THREE.Mesh).geometry?.attributes.position.count })) } }) }, [scene, camera, rooms, sub, world]) // ?debug only
+  useEffect(() => { const w = window as any; if (w.earth) Object.assign(w.earth, { sound: soundState, rooms, sub, ads: world.ads, stages: world.stages, scene, ray: (from: number[], to: number[]) => { const a = new THREE.Vector3(...(from as [number, number, number])), r = new THREE.Raycaster(a, new THREE.Vector3(...(to as [number, number, number])).sub(a).normalize()); r.camera = camera; return r.intersectObjects(scene.children, true).slice(0, 8).map((h) => ({ d: h.distance, y: h.point.y, order: h.object.renderOrder, name: h.object.parent?.name, n: (h.object as THREE.Mesh).geometry?.attributes.position.count })) } }) }, [scene, camera, rooms, sub, world]) // ?debug only
   // Rides: plan the way along the streets, then let the frame loop drive it.
   const cub = useMemo(() => { const o = deonCub(); o.visible = false; return o }, [])
   const island = useMemo(() => world.meshes.root.getObjectByName('island'), [world])
@@ -179,9 +185,10 @@ function Director({ world }: { world: World }) {
     const inSpace = stage === 'orbit' || stage === 'dive' || (stage === 'clouds' && k < 0.5)
     world.space.root.visible = inSpace; cityRoot.current!.visible = !inSpace; skyRef.current!.visible = !inSpace
     shot.current = null; scene.fog = inSpace ? null : fog; scene.background = inSpace ? SPACE : light.haze.value
-    v.sun -= raw; if (v.sun <= 0 || live.time !== null) { v.sun = 5; v.now = lightNow(live.time ?? Date.now()); setLight(v.now); fog.color.copy(light.haze.value); fog.near = Math.atan2(light.sun.value.x, -light.sun.value.z); fog.far = v.now.dusk; if (!inSpace) mirror?.update() }
+    if (v.fresh && s.weather) { v.fresh = false; for (let i = 0; i < 20; i++) v.sky = drift(v.sky, s.weather, 5) } v.sky = drift(v.sky, s.weather, dt); light.moved.value.x += v.sky.x * dt * 0.00013; light.moved.value.y += v.sky.z * dt * 0.00013
+    v.sun -= raw; if (v.sun <= 0 || live.time !== null || v.was !== s.weather) { v.sun = v.was === s.weather ? 1 : 0.05; v.was = s.weather; v.now = lightNow(live.time ?? Date.now()); setLight(v.now, v.sky); fog.color.copy(light.haze.value); fog.near = Math.atan2(light.sun.value.x, -light.sun.value.z); fog.far = light.veil.value; if (!inSpace) mirror?.update() }
     const { day, dusk } = v.now, moon = day < 0.12
-    if (sun.current) { if (inSpace) { sun.current.target.position.set(0, 0, 0); sun.current.target.updateMatrixWorld(); sun.current.position.set(-0.75, 0.35, 0.8); sun.current.color.set('#ffe2bd'); sun.current.intensity = 2.7 } else { const [x, y, z] = v.now.sun; sun.current.userData.way = moon ? WAY.set(0.35, 0.5, -0.6) : WAY.set(x, Math.max(0.12, y), z); sun.current.color.set(moon ? '#9db7e8' : '#ffe2bd').lerp(WARM, moon ? 0 : dusk * 0.8); sun.current.intensity = moon ? 0.4 : 0.4 + 2.3 * day } }
+    if (sun.current) { if (inSpace) { sun.current.target.position.set(0, 0, 0); sun.current.target.updateMatrixWorld(); sun.current.position.set(-0.75, 0.35, 0.8); sun.current.color.set('#ffe2bd'); sun.current.intensity = 2.7 } else { const [x, y, z] = v.now.sun; sun.current.userData.way = moon ? WAY.set(0.35, 0.5, -0.6) : WAY.set(x, Math.max(0.12, y), z); sun.current.color.set(moon ? '#9db7e8' : '#ffe2bd').lerp(WARM, moon ? 0 : dusk * 0.8); sun.current.intensity = (moon ? 0.4 : 0.4 + 2.3 * day) * (1 - 0.75 * Math.max(0, v.sky.cloud - 0.35) / 0.65) } }
     if (fill.current && inSpace) fill.current.intensity = 1.55
 
     if (inSpace) {
@@ -192,7 +199,7 @@ function Director({ world }: { world: World }) {
     }
 
     if (fill.current) { fill.current.intensity = rooms.on || sub.on ? 2.7 : 0.7 + 0.85 * day; fill.current.color.set('#7f9bd6').lerp(DAYSKY, rooms.on || sub.on ? 1 : day); fill.current.groundColor.set(rooms.on || sub.on ? '#c9bfae' : '#8a7a62') }
-    light.t.value = v.clock; if (!sub.on) world.traffic.tick(dt); party?.tick(dt, live.player, live.yaw, rooms.on || sub.on); world.ads.near(live.player.x, live.player.z, raw, sub.on); if (!live.sky) world.air.tick(dt, CALM, null)
+    light.t.value = v.clock; if (!sub.on) world.traffic.tick(dt); party?.tick(dt, live.player, live.yaw, rooms.on || sub.on || !celebrating(live.time ?? Date.now())); rain.tick(cam.position, v.sky, rooms.on || sub.on); world.ads.near(live.player.x, live.player.z, raw, sub.on); if (!live.sky) world.air.tick(dt, CALM, null)
     const p = live.player
     const ride = live.ride; cub.visible = !!ride?.route
     if (stage === 'done' && ride) {
@@ -219,6 +226,7 @@ function Director({ world }: { world: World }) {
       const st = free ? { x: live.stick.x + live.pad.x, y: live.stick.y + live.pad.y } : { x: 0, y: 0 }, input = { forward: +key('KeyW', 'ArrowUp') - +key('KeyS', 'ArrowDown') + st.y, right: +key('KeyD', 'ArrowRight') - +key('KeyA', 'ArrowLeft') + st.x, run: key('ShiftLeft', 'ShiftRight') || live.run || live.pad.run, jump: key('Space') || (free && live.jump) }; live.jump = false
       const at = rooms.on ? rooms.tick(raw, input, cam) : sub.on ? sub.tick(raw, input, cam) : null
       if (island) island.visible = !(rooms.on && at && at.y < 3)
+      steps.current = at && !at.air ? at.speed : 0
       if (at) { setLens(cam, 0.1, 16000, 62); v.land = 0; avatar.root.visible = at.seen; avatar.root.position.set(at.x, at.y, at.z); avatar.root.rotation.y = at.heading; avatar.animate(at.speed, at.air, dt) } else {
       // Slow frames are split into short steps, so walking speed is the same on every computer.
       let next = p; for (let left = Math.min(raw, 0.5); left > 1e-4; left -= 0.05) next = stepPlayer(next, input, live.yaw, Math.min(left, 0.05), world.solids, world.city.areas)
@@ -239,6 +247,8 @@ function Director({ world }: { world: World }) {
     if (stage === 'done' && LEVEL.lens === 'always' && !rooms.on && !sub.on) shot.current = { focus: 0, at: 100, blur: 0, rays: 0.42 * Math.max(day * 0.45, dusk) }
     if (sun.current && kit.current) { const from = live.view && stage === 'done' ? cam.position : stage === 'done' ? q : v.b; v.a.copy(sun.current.userData.way ?? light.sun.value); kit.current.shadows.on ? kit.current.shadows.follow(from.x, 0, from.z, v.a) : sun.current.position.copy(v.a) }
     world.sea.follow(cam.position.x, cam.position.z); if (stage === 'done' && !rooms.on && !sub.on) world.meshes.grass.follow(live.view ? cam.position.x : q.x, live.view ? cam.position.z : q.z)
+    const sky = live.sky, still = !!live.ride || !!sky || stage !== 'done', inner = rooms.on ? steps.current : Math.hypot(q.vx, q.vz)
+    tickSounds(Math.min(raw, 0.2), { inside: rooms.on, under: sub.on, train: !!s.under?.riding, cub: !!live.ride, sky: sky ? sky.f.y : null, burn: !!sky && (sky.f.phase === 'up' || Math.sin(v.clock * 0.9) > 0.55), day, cloud: v.sky.cloud, rain: v.sky.rain, wind: Math.hypot(v.sky.x, v.sky.z), party: celebrating(live.time ?? Date.now()), thunder: !!s.weather?.thunder, talk: speaking() || s.panel === 'talk' || s.panel === 'cinema', step: still || (!rooms.on && q.y > 0.05) ? 0 : sub.on ? steps.current : inner })
     skyRef.current!.position.copy(cam.position); tickLights(performance.now() / 1000)
 
     // A few times a second: show nearby detail only, find the nearest building, and adapt to slow computers.
@@ -265,7 +275,7 @@ function Director({ world }: { world: World }) {
       <primitive object={world.space.root} />
       <group ref={cityRoot} visible={false}>
         <primitive object={world.sea.mesh} />
-        <primitive object={world.meshes.root} /><primitive object={world.landmarks} /><primitive object={world.traffic.root} /><primitive object={world.ads.root} /><primitive object={world.air.root} /><primitive object={sub.root} /><primitive object={avatar.root} /><primitive object={cub} /><primitive object={rooms.root} />{party && <primitive object={party.root} />}
+        <primitive object={world.meshes.root} /><primitive object={world.landmarks} /><primitive object={world.traffic.root} /><primitive object={world.ads.root} /><primitive object={world.air.root} /><primitive object={sub.root} /><primitive object={avatar.root} /><primitive object={cub} /><primitive object={rooms.root} /><primitive object={rain.root} />{party && <primitive object={party.root} />}
         <Signs world={world} /><Marker world={world} />
       </group>
       <mesh ref={skyRef} visible={false} renderOrder={-40} material={sky} frustumCulled={false}><sphereGeometry args={[15000, 24, 16]} /></mesh>
@@ -317,6 +327,7 @@ export default function Game() {
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
       if (e.code === 'KeyE' || e.code === 'KeyQ') act(e.code === 'KeyQ')
       else if (e.code === 'KeyM') set({ panel: 'map' })
+      else if (e.code === 'KeyN') set({ sounds: !s.sounds })
       else if (e.code === 'KeyV') setView(nextView(s.view))
       else { live.keys.add(e.code); if (e.code === 'Space' && !e.repeat) live.jump = true } // a quick tap counts, even between two slow frames
     }

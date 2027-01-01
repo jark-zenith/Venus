@@ -5,7 +5,7 @@ import { nextView, VIEW_NAMES } from '../city/camera'
 import { officeId } from '../city/interior'
 import { stationOf } from '../city/subway'
 import { rideProgress, rideSpeed } from '../city/routes'
-import { loadAds, loadDeeds, loadMe, loadNotice } from '../lib/api'
+import { loadAds, loadDeeds, loadMe, loadNotice, loadWeather } from '../lib/api'
 import { get, live, set, setView, toast, use, type Panel } from '../lib/store'
 import { supabase } from '../lib/supabase'
 import Game from '../scene/Game'
@@ -17,6 +17,8 @@ import { cityTime, partOfDay } from '../city/clock'
 import { celebrating } from '../city/launch'
 import { GEMMA } from '../city/tower'
 import { ALTITUDE } from '../city/balloon'
+import { words } from '../city/weather'
+import { setSounds } from '../lib/sound'
 import { canSpeak, hush, isQuiet, setQuiet, speak } from '../lib/voice'
 
 /** `auto` starts the descent by itself once the city is ready. */
@@ -29,8 +31,9 @@ export default function App({ auto = false }: { auto?: boolean }) {
     const { data } = supabase.auth.onAuthStateChange((e) => { if (e === 'SIGNED_OUT') set({ me: null }); if (e === 'SIGNED_IN' && !get().me) setTimeout(() => { records(); loadMe().catch(() => {}) }, 0) })
     return () => data.subscription.unsubscribe()
   }, [])
+  useEffect(() => { const f = () => { loadWeather().catch(() => {}) }; f(); const id = setInterval(f, 600000); return () => clearInterval(id) }, [])
   useEffect(() => { const c = new URLSearchParams(location.search).get('topup'); if (c) { toast('Thank you. Coins appear once the payment is confirmed.'); history.replaceState(null, '', location.pathname) } }, [])
-  return <main><Game />{phase === 'error' ? <Failed /> : phase === 'loading' || phase === 'ready' ? <Start auto={auto} /> : phase === 'intro' ? <Intro /> : <Hud />}<Clouds /><Toast /></main>
+  return <main><Game />{phase === 'error' ? <Failed /> : phase === 'loading' || phase === 'ready' ? <Start auto={auto} /> : phase === 'intro' ? <Intro /> : <><Hud /><SoundButton /></>}<Clouds /><Toast /></main>
 }
 const Failed = () => <div className="start"><h1>Venus City</h1><p role="alert">The city could not load: {use((s) => s.error)}</p><button onClick={() => location.reload()}>Try again</button></div>
 function Start({ auto }: { auto: boolean }) {
@@ -41,7 +44,7 @@ function Start({ auto }: { auto: boolean }) {
       : <div className="bar" role="progressbar" aria-label="Loading the city" aria-valuenow={Math.round(k * 100)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${k * 100}%` }} /></div>}
     <p className="dim">{ready ? 'Ready' : `Building the city, ${Math.round(k * 100)}%`}</p><Credit /></div>
 }
-const Credit = () => <p className="credit">Street data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></p>
+const Credit = () => <p className="credit">Street data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>{use((s) => s.weather) && <> · Weather <a href="https://www.met.no/en" target="_blank" rel="noopener noreferrer">MET Norway</a></>}</p>
 const CAPTIONS: Record<string, string> = { orbit: 'Low Earth orbit, year 3000', dive: 'Descending to the East African coast', clouds: '', approach: 'Venus City' }
 function Intro() {
   const text = use(() => '')
@@ -67,11 +70,14 @@ function Clouds() {
 }
 /** Goes round the four camera views. */
 function ViewButton() { const v = use((s) => s.view); return <button className="view" title="Change the camera (V)" onClick={() => setView(nextView(v))} aria-label={`Camera: ${VIEW_NAMES[v]}. Change to ${VIEW_NAMES[nextView(v)]}`}>{VIEW_NAMES[v]}</button> }
+/** Turns the sounds of the city on and off. */
+function SoundButton() { const on = use((s) => s.sounds); useEffect(() => setSounds(on), [on]); return <button className="sounds" aria-pressed={on} aria-label="City sounds" title={`City sounds: ${on ? 'on' : 'off'} (N)`} onClick={() => set({ sounds: !on })}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.500L12 18.500v-13L7.500 9.500z" />{on ? <path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11" /> : <path d="M16 9.500l5 5M21 9.500l-5 5" />}</svg></button> }
 const Toast = () => <div className="toast" role="status">{use((s) => s.toast)}</div>
 /** Real time in Kenya, which also moves the sun. */
 function Clock() {
   const [now, setNow] = useState(Date.now()); useEffect(() => { const id = setInterval(() => setNow(live.time ?? Date.now()), 1000); return () => clearInterval(id) }, [])
-  return <time className="clock" title="Nairobi time"><b>{cityTime(now)}</b> {partOfDay(now)}</time>
+  const w = use((s) => s.weather), part = partOfDay(now)
+  return <div className="clock" title={w ? `Nairobi time. ${w.observed ? 'Weather seen at Nairobi airport' : 'Nairobi weather for this hour'}, ${cityTime(Date.parse(w.at))}. Wind ${Math.round(w.wind * 3.6)} km/h` : 'Nairobi time'}><time><b>{cityTime(now)}</b> {part}</time>{w && <small>{w.temp}°C {words(w, part !== 'Night')}</small>}</div>
 }
 /** True once the device has shown it is used by touch. */
 function useTouch() { const [on, setOn] = useState(() => matchMedia('(pointer: coarse)').matches); useEffect(() => { const f = (e: PointerEvent) => e.pointerType === 'touch' && setOn(true); addEventListener('pointerdown', f); return () => removeEventListener('pointerdown', f) }, []); return on }
