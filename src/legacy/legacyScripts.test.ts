@@ -19,6 +19,7 @@ describe("legacy route script loading", () => {
     const scripts = dom.window.document.querySelectorAll("script[src]");
     assert.equal(scripts.length, 2);
     const secondScript = scripts[1];
+    assert.ok(secondScript);
     secondScript.dispatchEvent(new dom.window.Event("load"));
     await second;
     dom.window.close();
