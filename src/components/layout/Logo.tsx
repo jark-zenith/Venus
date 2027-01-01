@@ -6,7 +6,6 @@ export function Logo({ className, href = "/" }: { className?: string; href?: str
   return (
     <Link
       to={href}
-      aria-label="Venus home"
       className={cn("inline-flex flex-none items-center text-[25px] font-extrabold leading-none tracking-[-0.04em] text-[#3d7bff]", className)}
     >
       <span className="relative inline-block">
@@ -19,6 +18,7 @@ export function Logo({ className, href = "/" }: { className?: string; href?: str
         </i>
       </span>
       enus
+      <span className="sr-only"> home</span>
     </Link>
   );
 }

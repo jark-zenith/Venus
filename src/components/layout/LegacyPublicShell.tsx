@@ -23,9 +23,9 @@ export default function LegacyPublicShell({ children }: { children: ReactNode })
             Skip to content
           </a>
           <SiteHeader />
-          <div id="main" tabIndex={-1} className="flex-1 outline-none venus-legacy-content">
+          <main id="main" tabIndex={-1} className="flex-1 outline-none venus-legacy-content">
             {children}
-          </div>
+          </main>
           <SiteFooter />
           <IvyWidgetLoader />
         </div>

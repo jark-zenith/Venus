@@ -22,7 +22,7 @@
 .movie-shop-badge.test { border-color:#e6b75c; color:#946200; background:#fff8e8; }
 .movie-shop-price-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-top:4px; }
 .movie-shop-price { font-size:20px; font-weight:800; }
-.movie-shop-button { display:inline-flex; align-items:center; justify-content:center; min-height:42px; padding:0 15px; border:1px solid var(--acc); border-radius:999px; background:var(--acc); color:#fff; font-weight:700; text-decoration:none; }
+.movie-shop-button { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 15px; border:1px solid #2f63d9; border-radius:999px; background:#2f63d9; color:#fff; font-weight:700; text-decoration:none; }
 .movie-shop-button:disabled { border-color:var(--line); background:var(--card); color:var(--mut); cursor:not-allowed; }
 .movie-shop-trailer { color:var(--acc); font-size:13px; font-weight:650; text-decoration:none; }
 .movie-shop-notice { margin:0 0 22px; padding:14px 16px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); }

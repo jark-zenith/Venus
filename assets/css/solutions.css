@@ -4,7 +4,7 @@
 .svc .ic{font-size:26px}.svc h3{margin:0;font-size:18px}.svc p{margin:0;color:var(--mut);font-size:15px}
 .svc button{margin-top:auto;align-self:flex-start;background:none;border:0;color:var(--acc);font-weight:650;padding:8px 0}
 .steps{display:grid;gap:16px;margin:20px 0;padding:0;list-style:none;counter-reset:s}
-.steps li{counter-increment:s;display:flex;gap:14px}.steps li::before{content:counter(s);flex:none;width:34px;height:34px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:700}
+.steps li{counter-increment:s;display:flex;gap:14px}.steps li::before{content:counter(s);flex:none;width:34px;height:34px;border-radius:50%;background:#2f63d9;color:#fff;display:grid;place-items:center;font-weight:700}
 .quote-card{border:1px solid var(--line);border-radius:22px;background:var(--card);padding:clamp(20px,4vw,34px)}.quote-card form{display:grid;gap:14px}
 .row2{display:grid;gap:14px}@media(min-width:640px){.row2{grid-template-columns:1fr 1fr}}
 .quote-card label{display:grid;gap:6px;font-weight:600;font-size:14px}
