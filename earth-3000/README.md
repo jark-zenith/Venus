@@ -113,7 +113,7 @@ insert into public.city_admins (user_id) values ('YOUR-USER-ID');
 
 **One login.** People sign in with Venus Work. The `city-login` function checks that sign-in and opens a city session; there is no separate city password. The owner's link is a row in `identity_links` added by SQL with the Venus Work user ID. Every other link is made on first sign-in, for allowed people only.
 
-**Welcome coins.** New players claim 2,000 Venus Coins only after Venus Work confirms a Kenyan mobile number. Apply `0013_welcome_phone.sql` on the Earth 3000 project, deploy `city-login` and `city-welcome`, and enable Phone Auth with an SMS provider on the **Venus Work** project (`xfaiafiftivdekhuqwnz`). Each normalised number can receive the gift once. Coins already granted are left in place.
+**Welcome coins.** New players claim 20,000 Venus Coins only after Venus Work confirms a Kenyan mobile number. Apply `0013_welcome_phone.sql` on the Earth 3000 project, deploy `city-login` and `city-welcome`, and enable Phone Auth with an SMS provider on the **Venus Work** project (`xfaiafiftivdekhuqwnz`). Each normalised number can receive the gift once. Coins already granted are left in place.
 
 **Payments are closed.** Only M-Pesa (Daraja) is supported. Add the `MPESA_*` function secrets, then fill in `city_settings` (`provider = 'mpesa'`, seller country, charge currency, `payment_mode`, `payments_enabled`). `MPESA_ENV` must match `payment_mode`, so a test setup can never take real money.
 
@@ -123,8 +123,8 @@ Street and building data © [OpenStreetMap contributors](https://www.openstreetm
 
 ## Early access and VenusWork
 
-- The city opens from the VenusWork site at `/venus-city/world`, linked from the public countdown at `/venus-city`. The full source is kept in this repository and copied to `earth-3000/` in the VenusWork repository, which builds it into the site.
-- `/venus-city/world` shows the countdown until the server says the city is open (`city_launch()`, migration 0011). It uses the server's clock, never the visitor's. After opening, guests can look around; buying, riding and profiles need a Venus Work account.
+- The city opens from the VenusWork site at `/venus-city/world`, linked from `/venus-city`. The full source is kept in this repository and copied to `earth-3000/` in the VenusWork repository, which builds it into the site.
+- `/venus-city/world` is open to everyone. The server decides (`city_launch()`, migration 0011), and the owner can close the city from the control room. Guests can look around; buying, riding and profiles need a Venus Work account.
 - Until the owner opens the city, the database admits only admins (`city_admins`, added by user ID) and confirmed addresses in `city_access`. Both are filled in by SQL and never stored in the code. Public opening also waits for `city_settings.opens_at` (midnight, 1 January 2027, East Africa Time) and is switched on in the control room.
 - The migrations in `supabase/migrations` belong to the Earth 3000 project only. Never move them into VenusWork's own `supabase` folder.
 - To look around locally without signing in, build with `VITE_LOCAL_PREVIEW=1`. This only skips the screen; the database still refuses anyone without access.
@@ -132,3 +132,15 @@ Street and building data © [OpenStreetMap contributors](https://www.openstreetm
 ## Blueprint models
 
 Deon Cub, Deon Industries headquarters and mobility hub, ten Pruden satellites with their ground station, and the Venus Citizens are built in code from the owner's blueprints (`src/scene/cub.ts`, `deon.ts`, `satellite.ts`, `character.ts`). Cub rides follow the real streets (`src/city/routes.ts`).
+
+## Demo path
+
+- **Controls:** a hand at the bottom left walks when dragged and uses what is near when tapped. PlayStation controllers work in Chrome and Edge (`src/city/pad.ts`, `src/lib/act.ts`).
+- **Venus Cinema** (`src/city/cinema.ts`) uses building `vc-ab1ea361`. Our own art is on the billboard, Virgo is at the desk, and films play in YouTube's no-cookie player after the visitor presses play. Pick only films for all ages, from their maker's own channel. The player's address must be in `frame-src` in `vercel.json`, `render.yaml` and `scripts/prerender.mjs`.
+- **Privacy:** the city does not know anyone's age, so every new profile starts hidden, and each part is switched on separately (migration 0018). Other Users can only read `profile_card()`.
+- **Reports** go to the Reports tab in the control room, with child safety first.
+- **Checks:** `scripts/demo.mjs` walks the demo path as a guest and as a pretend User. `scripts/tour.mjs` records the one-minute tour through the "Venus City tour video" workflow.
+- **Paying with coins:** every charge goes through `ask()` in `src/ui/Panels.tsx`: the price, a yes, then the coins deducted and the new balance. The server checks the price again each time.
+- **ATIR Network** (migration 0020) sells data, minutes and SMS in shillings through its own till. To send M-Pesa prompts, add `ATIR_MPESA_ENV` (`production`), `ATIR_MPESA_CONSUMER_KEY`, `ATIR_MPESA_CONSUMER_SECRET`, `ATIR_MPESA_SHORTCODE`, `ATIR_MPESA_PASSKEY` and `ATIR_MPESA_CALLBACK_TOKEN` (at least 24 random characters) to the Earth 3000 function secrets. Without them, buyers see the till and the amount, and the owner confirms each payment in the control room.
+- **Subway:** stations are in `src/city/subway.ts` and in migration 0019. A test keeps them the same.
+- **Adverts:** the owner uploads and approves videos in the control room. They live in the public `ads` bucket, so the site's `media-src` header must allow the Earth 3000 project.

@@ -8,4 +8,5 @@ export const formatCredits = (n: number) => `${Math.round(n).toLocaleString('en-
 /** The owner's pass covers every price. */
 export const canPay = (me: { unlimited: boolean; balance: number } | null, price: number) => !!me && (me.unlimited || me.balance >= price)
 export const purse = (me: { unlimited: boolean; balance: number }) => (me.unlimited ? 'Unlimited' : formatCredits(me.balance))
-export const deonCubFare = (a: { x: number; z: number }, b: { x: number; z: number }) => 50 + 10 * Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) / 100)
+/** The owner sets both numbers in the control room. */
+export const deonCubFare = (a: { x: number; z: number }, b: { x: number; z: number }, base = 50, per100 = 10) => base + per100 * Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) / 100)

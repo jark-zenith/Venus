@@ -10,3 +10,7 @@ verify_jwt = false
 verify_jwt = false
 [functions.city-welcome]
 verify_jwt = false
+[functions.atir-pay]
+verify_jwt = false
+[functions.atir-pay-callback]
+verify_jwt = false

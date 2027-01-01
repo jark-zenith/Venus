@@ -121,7 +121,7 @@ function PhoneCard() {
       <CardHeader>
         <CardTitle>Phone number</CardTitle>
         <CardDescription>
-          Verify a Kenyan mobile number to claim 2,000 Venus City coins. Each number can claim the gift once, even if the account is later deleted.
+          Verify a Kenyan mobile number to claim 20,000 Venus City coins. Each number can claim the gift once, even if the account is later deleted.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">

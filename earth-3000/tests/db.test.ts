@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
 import { beforeAll, beforeEach, afterEach, describe, expect, it } from 'vitest'
 
+import { CINEMA, CINEMA_HOST } from '../src/city/cinema'
 import { SolidGrid } from '../src/city/collision'
 import { parseCity } from '../src/city/data'
 import { findStages } from '../src/city/stages'
+import { STATIONS } from '../src/city/subway'
 
 const db = new PGlite()
 const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b', O = '00000000-0000-4000-8000-00000000000f'
@@ -28,7 +30,7 @@ beforeAll(async () => {
     create schema auth; create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now(), created_at timestamptz default now());
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
     grant usage on schema auth, public to anon, authenticated, service_role; grant execute on function auth.uid() to anon, authenticated, service_role;`)
-  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles', '0011_launch_clock', '0012_welcome_coins', '0013_welcome_phone', '0014_offices_and_stages', '0015_admin_tools']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
+  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles', '0011_launch_clock', '0012_welcome_coins', '0013_welcome_phone', '0014_offices_and_stages', '0015_admin_tools', '0016_welcome_20000', '0017_cinema', '0018_privacy_and_reports', '0019_demo_day', '0020_atir_network', '0021_upgrade_requests']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
   await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values ('${A}','a@x.test','{"display_name":"Amani"}'),('${B}','b@x.test','{"is_admin":true,"role":"admin"}'),('${O}','owner@x.test','{}')`)
   await db.exec(`insert into city_admins(user_id) values ('${O}'); update city_admins set unlimited=true; update city_settings set public_open=true, opens_at='2020-01-01'`)
   ;[b1, b2] = await q(`select id, price_credits from buildings where status='available' order by price_credits, id limit 2`)
@@ -161,16 +163,21 @@ describe('welcome coins', () => {
   const V = (n: number) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`, join = (n: number, u: string) => q('insert into identity_links(venus_user_id,user_id) values ($1,$2)', [V(n), u])
   const has = async (u: string) => { await root(); return Number((await q('select balance from wallets where user_id=$1', [u]))[0].balance) }
   const claim = async (u: string, phone: string, venus = V(1)) => (await q('select claim_welcome_coins($1,$2,$3) r', [u, phone, venus]))[0].r
+  it('tops up players who had the old gift by 18,000, once, however often it runs', async () => {
+    const sql = readFileSync('supabase/migrations/0016_welcome_20000.sql', 'utf8'), top = sql.slice(sql.indexOf('insert into public.wallet_ledger (user_id, amount, kind, reference, idempotency_key, note)\nselect')); await root()
+    await q(`insert into wallet_ledger(user_id,amount,kind,reference,idempotency_key,note) values ($1::uuid,2000,'grant','welcome','welcome:'||$1::text,'Welcome gift')`, [A]); await as('service_role'); await claim(B, '0712345999', V(3)); await root()
+    for (let i = 0; i < 3; i++) await db.exec(top); expect(await has(A)).toBe(20000); expect(await has(B)).toBe(20000)
+  })
   it('does not grant coins when a Venus Work account is linked', async () => {
     await as('service_role'); await join(1, A); expect(await has(A)).toBe(0)
     await as('authenticated', A); expect((await q('select my_welcome() w'))[0].w).toMatchObject({ claimed: false, owner: false })
   })
-  it('gives 2,000 coins once a verified Kenyan number claims them, and never again for that number', async () => {
+  it('gives 20,000 coins once a verified Kenyan number claims them, and never again for that number', async () => {
     await as('service_role'); await join(1, A)
     expect(await claim(A, '0712 345 678')).toEqual({ status: 'granted' })
     expect(await claim(A, '+254712345678')).toEqual({ status: 'already' })
-    expect(await has(A)).toBe(2000)
-    await as('authenticated', A); expect(await q('select kind, note, amount::int from wallet_ledger')).toEqual([{ kind: 'grant', note: 'Welcome gift', amount: 2000 }]); expect((await q('select my_wallet() w'))[0].w).toMatchObject({ balance: 2000, granted: 2000, topped_up: 0 }); expect((await q('select my_welcome() w'))[0].w.claimed).toBe(true)
+    expect(await has(A)).toBe(20000)
+    await as('authenticated', A); expect(await q('select kind, note, amount::int from wallet_ledger')).toEqual([{ kind: 'grant', note: 'Welcome gift', amount: 20000 }]); expect((await q('select my_wallet() w'))[0].w).toMatchObject({ balance: 20000, granted: 20000, topped_up: 0 }); expect((await q('select my_welcome() w'))[0].w.claimed).toBe(true)
     await as('service_role'); await join(2, B)
     expect(await claim(B, '254712345678', V(2))).toEqual({ status: 'phone_used' }); expect(await has(B)).toBe(0)
   })
@@ -249,14 +256,14 @@ describe('services and Deon Cubs', () => {
 
 describe('city AI', () => {
   it('shows hosts to visitors but never their prompts or voice IDs', async () => {
-    await as('authenticated', A); expect(await q('select id,name,role,greeting,voice_ready from city_agents')).toHaveLength(8)
+    await as('authenticated', A); expect(await q('select id,name,role,greeting,voice_ready from city_agents')).toHaveLength(9)
     for (const c of ['persona', 'elevenlabs_agent_id', 'voice_id']) await fails(`select ${c} from city_agents`, [], /permission denied/)
     await fails(`update city_agents set name='x'`, [], /permission denied/)
     await fails('select * from city_ai_usage', [], /permission denied/); await fails('select take_ai_turn($1,$2)', [A, 'chat'], /permission denied/); await fails('select city_facts()', [], /permission denied/)
   })
   it('has a host for every landmark', async () => {
     await root(); const { LANDMARK_NAMES } = await import('../src/scene/landmarks')
-    expect((await q('select id from city_agents')).map((r) => r.id).sort()).toEqual(['guide', ...Object.keys(LANDMARK_NAMES)].sort())
+    expect((await q('select id from city_agents')).map((r) => r.id).sort()).toEqual(['guide', ...Object.keys(LANDMARK_NAMES).map((k) => (k === CINEMA ? CINEMA_HOST : k))].sort())
   })
   it('stops at the personal and the city-wide daily limit', async () => {
     await root(); await db.exec('update city_settings set ai_chats_per_day=2, ai_city_chats_per_day=3, ai_calls_per_day=1'); await as('service_role')
@@ -268,7 +275,7 @@ describe('city AI', () => {
   })
   it('gives the hosts current facts and no player details', async () => {
     await as('service_role'); const [{ f }] = await q('select city_facts() f')
-    expect(f.hosts).toHaveLength(8); expect(f.topups_open).toBe(false); expect(f.cub_stops.length).toBeGreaterThan(3); expect(JSON.stringify(f)).not.toMatch(/Amani|x\.test/)
+    expect(f.hosts).toHaveLength(9); expect(f.topups_open).toBe(false); expect(f.cub_stops.length).toBeGreaterThan(3); expect(JSON.stringify(f)).not.toMatch(/Amani|x\.test/)
   })
 })
 
@@ -417,5 +424,91 @@ describe('the control room tools', () => {
     await as('authenticated', O); const [{ d }] = await q('select admin_user_detail($1) d', [A]); expect(d.offices).toMatchObject([{ office: '2-2' }]); expect(d.ledger[0]).toMatchObject({ kind: 'rent', amount: -50 }); expect((await q('select admin_user_detail($1) d', [B]))[0].d.buildings[0].id).toBe(b1.id)
     expect((await q('select admin_today() t'))[0].t).toMatchObject({ offices_let: 1, new_today: 3 }); expect(await q('select * from admin_offices()')).toMatchObject([{ office: '2-2', tenant: 'Amani', name: 'Amani Studio' }])
     await fails('select admin_end_let($1,$2,$3)', [b1.id, '2-2', ''], /reason/); await q('select admin_end_let($1,$2,$3)', [b1.id, '2-2', 'Name breaks the rules']); expect(await q('select * from admin_offices()')).toEqual([]); expect((await q('select action from admin_recent_actions() limit 1'))[0].action).toBe('end_let')
+  })
+})
+
+describe('the cinema, privacy and reports', () => {
+  it('keeps the cinema out of the sale', async () => {
+    await topUp(A, 100, 'cin'); await as('authenticated', A); expect((await q('select status, display_name from city_buildings where id=$1', [CINEMA]))[0]).toEqual({ status: 'reserved', display_name: 'Venus Cinema' }); await fails('select buy_building($1,77500,$2)', [CINEMA, key(980)], /./)
+  })
+  it('hides everything until a User shows it, part by part', async () => {
+    const card = async () => (await q('select profile_card($1) c', [A]))[0].c; await as('authenticated', A); await q(`select save_profile('Amani','amani','Designer','ke',false,'{}')`); await as('authenticated', B); expect(await card()).toBeNull()
+    await as('authenticated', A); await q(`select set_profile_shown(true, '{country}')`); await fails(`select set_profile_shown(true, '{email}')`, [], /Unknown/); expect((await q('select my_profile() p'))[0].p).toMatchObject({ public_profile: true, shown: ['country'] })
+    await as('authenticated', B); expect(await card()).toEqual({ id: A, display_name: 'Amani', username: 'amani', public: true, country: 'KE' }); expect(await q('select bio from profiles where id=$1', [A])).toHaveLength(0)
+    await root(); await db.exec(`update profiles set avatar_path='${A}/me.jpg' where id='${A}'`); await as('authenticated', B); expect((await q('select private.picture_shown($1) p', [A]))[0].p).toBe(false)
+  })
+  it('takes one report per User and thing, and only the admin reads them', async () => {
+    await as('authenticated', A); await q(`select send_report('host','venus-tower','name','')`); await fails(`select send_report('host','venus-tower','harm','')`, [], /already/); await fails(`select send_report('host','nobody','harm','')`, [], /not be found/); await fails(`select send_report('host','guide','boring','')`, [], /reason/)
+    await fails('select * from reports', [], /permission denied/); await fails('select * from admin_reports()', [], /owner access/); await as('authenticated', B); await q(`select send_report('profile',$1,'child_safety','Please look')`, [A])
+    await as('authenticated', O); const r = await q('select * from admin_reports()'); expect(r).toMatchObject([{ reason: 'child_safety', label: 'Amani', details: 'Please look' }, { kind: 'host', label: 'Gemma', reporter: 'Amani' }]); await q('select admin_close_report($1,$2)', [r[0].id, 'Spoke to the User']); expect(await q('select * from admin_reports()')).toHaveLength(1)
+    await as('anon'); await fails(`select send_report('host','guide','name','')`, [], /permission denied/)
+  })
+})
+
+describe('the demo day tools', () => {
+  const coins = async (u: string) => { await root(); return Number((await q('select balance from wallets where user_id=$1', [u]))[0]?.balance ?? 0) }
+  const admin: [string, unknown[]][] = [['select admin_revenue()', []], ['select admin_set_transport(true,1,1,true,1)', []], ['select * from admin_agents()', []], ["select admin_set_agent('guide',false,0)", []], ["select admin_record_job($1,'Logo','Client')", [B]], ['select * from admin_ads()', []], ["select admin_add_ad('Ad','Shop','Mine','abcdefgh.mp4')", []], ["select admin_set_ad($1,'approved')", [key(1)]], ["select admin_set_content('jasvo','Something else entirely',null)", []],
+    ['select * from admin_atir_orders()', []], ["select admin_atir_deliver($1,'TAB1C2D3E4')", [key(1)]], ["select admin_atir_cancel($1,'because')", [key(1)]], ["select admin_atir_save(null,'hot','9GB','1 hour',1,false,true)", []]]
+  it('refuse every normal User and guest', async () => { await as('authenticated', B); for (const [s, p] of admin) await fails(s, p, /owner access/); await as('anon'); for (const [s, p] of admin) await fails(s, p, /permission denied/) })
+  it('book every Cub fare as Deon Industries income, once, at the price shown', async () => {
+    await topUp(A, 1, 'f1'); await as('authenticated', A); const fare = Number((await q("select deon_cub_fare('deon-industries','venus-tower') f"))[0].f), go = (k: number, p: number | null) => q("select ride_deon_cub('deon-industries','venus-tower',$1,$2)", [key(k), p])
+    await fails("select ride_deon_cub('deon-industries','venus-tower',$1,$2)", [key(1), fare + 1], /fare has changed/); await go(1, fare); await go(1, fare); expect(await coins(A)).toBe(1000 - fare)
+    await as('authenticated', O); await go(2, fare); const r = (await q('select admin_revenue() r'))[0].r; expect(r.totals).toMatchObject([{ company: 'deon-industries', trips: 2, credits: fare, today: fare, covered: 1 }]); expect(r.fares).toHaveLength(2)
+    await q('select admin_set_transport(false,70,5,true,30)'); await as('authenticated', A); await fails("select ride_deon_cub('deon-industries','venus-tower',$1,null)", [key(3)], /not running/); await fails('select * from company_revenue', [], /permission denied/)
+  })
+  it('sell subway tickets between two real stations', async () => {
+    await topUp(A, 1, 's1'); await as('authenticated', A); const t = (to: string, p: number, k: number): [string, unknown[]] => ["select buy_subway_ticket('venus-tower',$1,$2,$3)", [to, p, key(k)]]
+    await fails(...t('venus-tower', 30, 1), /two different/); await fails(...t('moon', 30, 1), /two different/); await fails(...t('tech-house', 29, 1), /fare has changed/); await q(...t('tech-house', 30, 1)); await q(...t('tech-house', 30, 1)); expect(await coins(A)).toBe(970)
+    await as('authenticated', B); await fails(...t('tech-house', 30, 2), /Not enough/); await as('authenticated', O); expect((await q('select admin_revenue() r'))[0].r.totals).toMatchObject([{ company: 'venus-subway', credits: 30 }])
+  })
+  it('keep the same stations as the scene', async () => { expect((await q('select id, name, x, z from subway_stations order by sort')).map((r) => ({ ...r, x: Number(r.x), z: Number(r.z) }))).toEqual(STATIONS) })
+  it('take requests for upgrades and give the owner\'s answer back', async () => {
+    await as('authenticated', A); await q("select send_upgrade_request('transport','Please add a boat')"); await fails("select send_upgrade_request('boats','Please add a boat')", [], /about/); await fails("select send_upgrade_request('city','  hi ')", [], /between 5/); await fails('select * from upgrade_requests', [], /permission denied/); await fails('select * from admin_upgrade_requests()', [], /owner access/); await fails("select admin_answer_request(1,'done','')", [], /owner access/)
+    for (let i = 0; i < 4; i++) await q("select send_upgrade_request('city','One more idea')"); await fails("select send_upgrade_request('city','One more idea')", [], /5 requests a day/); await as('authenticated', B); expect(await q('select * from my_upgrade_requests()')).toEqual([])
+    await as('authenticated', O); const r = (await q('select * from admin_upgrade_requests()')).find((x) => x.topic === 'transport'); expect(r).toMatchObject({ asker: 'Amani', status: 'new' }); await q("select admin_answer_request($1,'planned','Good idea')", [r.id]); await as('authenticated', A); expect((await q('select * from my_upgrade_requests()')).find((x) => x.topic === 'transport')).toMatchObject({ status: 'planned', answer: 'Good idea' }); await as('anon'); await fails("select send_upgrade_request('city','A guest idea')", [], /permission denied/)
+  })
+  it('charge for chat only from the server', async () => {
+    await topUp(A, 1, 'c1'); await as('service_role'); expect((await q("select chat_price($1,'guide') p", [A]))[0].p).toEqual({ price: 2, can_pay: true }); expect((await q("select chat_price($1,'guide') p", [B]))[0].p.can_pay).toBe(false)
+    expect((await q("select charge_chat($1,'guide',2,$2) c", [A, key(1)]))[0].c).toEqual({ spent: 2, balance: 998 }); expect((await q("select charge_chat($1,'guide',2,$2) c", [O, key(2)]))[0].c.spent).toBe(0)
+    await as('authenticated', A); await fails("select charge_chat($1,'guide',0,$2)", [A, key(3)], /permission denied/); await as('authenticated', O); await q("select admin_set_agent('guide',true,5)"); expect((await q("select * from admin_agents()")).find((a) => a.id === 'guide').price_credits).toBe(5)
+  })
+  it('raise a Wealth Card only through confirmed jobs', async () => {
+    await topUp(A, 50, 'w1'); await as('authenticated', A); expect((await q('select my_wealth_card() c'))[0].c).toEqual({ colour: 'navy', jobs: 0, recent: [] }); await q("select set_card_colour('gold')"); await fails("select set_card_colour('pink')", [], /check/); await fails("insert into delivered_jobs(user_id,title,client) values ($1,'Fake','Me')", [A], /permission denied/)
+    await as('authenticated', O); await q("select admin_record_job($1,'Shop website','Wanjiku')", [A]); await as('authenticated', A); expect((await q('select my_wealth_card() c'))[0].c).toMatchObject({ colour: 'gold', jobs: 1, recent: [{ client: 'Wanjiku' }] })
+  })
+  it('show an advert only after the owner approves it, and edited words to everyone', async () => {
+    await as('authenticated', O); const [{ id }] = await q("select admin_add_ad('Launch film','Venus Work','My own business','abcdefgh-1.mp4') id"); await fails("select admin_add_ad('x1','Shop','','abcdefgh-2.mp4')", [], /check/); await fails("select admin_add_ad('x1','Shop','Mine','../x.mp4')", [], /check/)
+    await as('anon'); expect(await q('select id from city_ads')).toEqual([]); await fails('select permission from city_ads', [], /permission denied/); await as('authenticated', O); await q("select admin_set_ad($1,'approved')", [id]); await as('anon'); expect(await q('select path from city_ads')).toEqual([{ path: 'abcdefgh-1.mp4' }])
+    await as('authenticated', O); await q("select admin_set_ad($1,'off')", [id]); await q("select admin_set_content('jasvo','Jasvo AI is our first release.','https://venuswork.co.ke')"); await fails("select admin_set_content('jasvo','Jasvo AI is our first release.','javascript:alert(1)')", [], /check/); await as('anon'); expect(await q('select id from city_ads')).toEqual([]); expect((await q('select body from city_content'))[0].body).toMatch(/first release/)
+  })
+})
+
+describe('ATIR Network orders', () => {
+  const pack = async (t: string, v: string) => (await q('select * from atir_packages where title=$1 and validity=$2 order by category limit 1', [t, v]))[0]
+  const order = async (user: string, p: any, phone = '0712345678', method = 'prompt') => { await as('service_role'); return (await q('select * from atir_create_order($1,$2,$3,$4,$5)', [user, p.id, phone, p.price_kes, method]))[0] }
+  const finish = async (o: any, amount = o.price_kes, receipt = 'TAB1C2D3E4', paid = true) => (await q('select atir_finish($1,$2,$3,$4,$5) s', [o.reference, 'ws' + o.reference, paid, receipt, amount]))[0].s
+  it('lists every offer at the right price, in shillings', async () => {
+    await as('anon'); const r = await q('select category, title, validity, price_kes, once_a_day from atir_packages order by category, sort'); expect(r).toHaveLength(19)
+    const of = (c: string) => r.filter((x) => x.category === c).map((x) => x.price_kes); expect([of('hot'), of('unlimited'), of('minutes'), of('sms')]).toEqual([[19, 20, 49, 50, 55, 99], [23, 52, 110], [22, 22, 51, 54, 220], [5, 10, 21, 30, 105]]); expect(r.every((x) => x.once_a_day === (x.category === 'hot'))).toBe(true)
+  })
+  it('marks a prompt paid only from the callback, never touches coins, and queues it', async () => {
+    const o = await order(A, await pack('1GB', '1 hour')); await as('authenticated', A); await fails('select atir_finish($1,$2,true,$3,19)', [o.reference, 'x', 'TAB1C2D3E4'], /permission denied/); await fails('select * from atir_orders', [], /permission denied/)
+    await as('authenticated', O); await fails('select admin_atir_deliver($1,null)', [o.id], /not been paid/); await as('service_role'); expect(await finish(o)).toBe('paid'); expect(await finish(o)).toBe('paid'); await as('authenticated', O); expect((await q('select * from admin_atir_orders()'))[0]).toMatchObject({ status: 'paid', buyer: 'Amani', phone: '+254712345678', receipt: 'TAB1C2D3E4' })
+    await q('select admin_atir_deliver($1,null)', [o.id]); await as('authenticated', A); expect((await q('select my_atir_orders() o'))[0].o).toMatchObject([{ status: 'delivered' }]); await as('authenticated', B); expect((await q('select my_atir_orders() o'))[0].o).toEqual([]); await root(); expect(await q("select * from wallet_ledger where user_id=$1", [A])).toEqual([])
+  })
+  it('gives a hot offer once a day to each number, and other offers any time', async () => {
+    const hot = await pack('250MB', '24 hours'), sms = await pack('20 SMS', 'daily'), o = await order(A, hot); expect(await finish(o)).toBe('paid'); const again = (phone: string, p: any): [string, unknown[]] => ['select * from atir_create_order($1,$2,$3,$4,$5)', [B, p.id, phone, p.price_kes, 'till']]
+    await fails(...again('+254 712 345 678', hot), /already had this offer today/); await q(...again('0711000000', hot)); await q(...again('0712345678', sms)); await root(); await db.exec("update atir_orders set paid_at = now() - interval '25 hours'"); await as('service_role'); await q(...again('0712345678', hot))
+  })
+  it('sends a wrong amount or a repeated receipt to the owner, and can fail', async () => {
+    const p = await pack('1,000 SMS', 'weekly'); const a = await order(A, p); expect(await finish(a, 1)).toBe('review'); const b = await order(A, p, '0711111111'); expect(await finish(b, 30)).toBe('review'); const c = await order(A, p, '0722222222'); expect(await finish(c, 30, '', false)).toBe('failed'); expect((await q('select atir_finish($1,$2,true,$3,30) s', ['ATIR-none', 'x', 'TAB1C2D3E9']))[0].s).toBe('unknown')
+  })
+  it('needs the owner\'s own till code for an order paid by hand', async () => {
+    const p = await pack('250 minutes', '7 days'), o = await order(A, p, '0712345678', 'till'); expect((await order(A, p, '0712345678', 'till')).id).toBe(o.id); expect(await finish(o)).toBe('unknown'); await as('authenticated', B); await fails('select atir_send_code($1,$2)', [o.id, 'TAB1C2D3E4'], /not waiting/); await as('authenticated', A); await q('select atir_send_code($1,$2)', [o.id, 'tab1c2d3e4'])
+    await as('authenticated', O); await fails('select admin_atir_deliver($1,null)', [o.id], /M-Pesa code/); await q('select admin_atir_deliver($1,$2)', [o.id, 'TAB1C2D3E4']); const o2 = await order(B, p, '0733333333', 'till'); await as('authenticated', O); await fails('select admin_atir_deliver($1,$2)', [o2.id, 'TAB1C2D3E4'], /already used/); await q("select admin_atir_cancel($1,'Never paid')", [o2.id])
+  })
+  it('refuses a bad number, a changed price and a hidden offer, and lets the owner edit', async () => {
+    const p = await pack('45 minutes', '3 hours'); await as('service_role'); const t = (phone: string, price: number): [string, unknown[]] => ['select * from atir_create_order($1,$2,$3,$4,$5)', [A, p.id, phone, price, 'till']]; await fails(...t('12345', 22), /Safaricom number/); await fails(...t('0712345678', 1), /price has changed/)
+    await as('authenticated', O); await q("select admin_atir_save($1,'minutes','45 minutes','3 hours',25,false,false)", [p.id]); await as('service_role'); await fails(...t('0712345678', 25), /not available/); await as('anon'); expect(await q('select * from atir_packages where id=$1', [p.id])).toEqual([])
   })
 })
