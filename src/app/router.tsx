@@ -71,7 +71,17 @@ export function RouterProvider({
     if (options?.replace) window.history.replaceState(null, "", next);
     else window.history.pushState(null, "", next);
     setState(readLocation());
-    if (!url.hash) window.scrollTo({ top: 0 });
+    if (url.hash) {
+      const id = decodeURIComponent(url.hash.slice(1));
+      const scrollToHash = (attempt = 0) => {
+        const target = document.getElementById(id);
+        if (target) target.scrollIntoView();
+        else if (attempt < 20) window.setTimeout(() => scrollToHash(attempt + 1), 50);
+      };
+      window.requestAnimationFrame(() => scrollToHash());
+    } else {
+      window.scrollTo({ top: 0 });
+    }
   }, [fullPageNavigation]);
 
   const value = useMemo<RouterValue>(

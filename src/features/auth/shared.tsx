@@ -48,7 +48,7 @@ export function useRedirectWhenSignedIn(next: string): void {
   const { status } = useAuth();
   const { navigate } = useRouter();
   useEffect(() => {
-    if (status === "signed_in") navigate(next, { replace: true });
+    if (status === "signed_in" && next) navigate(next, { replace: true });
   }, [status, next, navigate]);
 }
 

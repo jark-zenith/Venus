@@ -10,6 +10,7 @@ import {
   GOOGLE_ROLE_KEY,
   GoogleMark,
   OrDivider,
+  PASSWORD_MIN,
   PasswordInput,
   rememberNextPath,
   siteHomeUrl,
@@ -17,19 +18,23 @@ import {
   useRedirectWhenSignedIn,
 } from "./shared";
 
-type Mode = "signin" | "reset";
-type Busy = "password" | "google" | "reset" | null;
+type Mode = "signin" | "reset" | "update";
+type Busy = "password" | "google" | "reset" | "update" | null;
 
 export default function LoginPage() {
   const { params } = useRouter();
   const { status, refresh } = useAuth();
   const next = useNextPath();
-  useRedirectWhenSignedIn(next);
+  const [mode, setMode] = useState<Mode>(() => {
+    const requested = params.get("mode");
+    return requested === "reset" || requested === "update" ? requested : "signin";
+  });
+  useRedirectWhenSignedIn(mode === "update" ? "" : next);
 
-  const [mode, setMode] = useState<Mode>(() => (params.get("mode") === "reset" ? "reset" : "signin"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const [confirm, setConfirm] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string; confirm?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(() =>
     params.get("reason") === "idle" ? "For your security you were signed out after 30 minutes without activity. Enter your password to continue." : null,
@@ -111,6 +116,38 @@ export default function LoginPage() {
     }
   };
 
+  const onUpdatePassword = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    setError(null);
+    setNotice(null);
+    if (password.length < PASSWORD_MIN) {
+      setFieldErrors({ password: `Use at least ${PASSWORD_MIN} characters.` });
+      passwordRef.current?.focus();
+      return;
+    }
+    if (confirm !== password) {
+      setFieldErrors({ confirm: "The passwords do not match." });
+      return;
+    }
+    setFieldErrors({});
+    setBusy("update");
+    try {
+      const client = await getSupabase();
+      const { error: updateError } = await client.auth.updateUser({ password });
+      if (updateError) throw updateError;
+      await client.auth.signOut();
+      setPassword("");
+      setConfirm("");
+      setMode("signin");
+      setNotice("Password updated. Log in with your new password.");
+    } catch (failure) {
+      setError(authErrorMessage(failure, "Your password could not be updated. Please try again."));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const onReset = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
@@ -134,7 +171,7 @@ export default function LoginPage() {
     }
   };
 
-  if (status !== "signed_out") {
+  if (status !== "signed_out" && mode !== "update") {
     return (
       <AuthLayout title="Log in to Venus">
         <div className="grid place-items-center py-6">
@@ -170,11 +207,13 @@ export default function LoginPage() {
 
   return (
     <AuthLayout
-      title={mode === "reset" ? "Reset your password" : "Log in to Venus"}
+      title={mode === "reset" ? "Reset your password" : mode === "update" ? "Choose a new password" : "Log in to Venus"}
       description={
         mode === "reset"
           ? "Enter your account email and Venus will send you a link to choose a new password."
-          : "Follow your orders, quotations, payments and projects. Venus keeps your session on this device so you can return without signing in each time."
+          : mode === "update"
+            ? "Enter a new password for your Venus account."
+            : "Follow your orders, quotations, payments and projects. Venus keeps your session on this device so you can return without signing in each time."
       }
       footer={
         <>
@@ -234,6 +273,39 @@ export default function LoginPage() {
           </Button>
           <p className="mt-3 text-center text-xs leading-relaxed text-mut">Google sign-in returns you to the Venus homepage.</p>
         </>
+      ) : mode === "update" ? (
+        <form onSubmit={onUpdatePassword} noValidate className="grid gap-4">
+          <Field label="New password" hint={`At least ${PASSWORD_MIN} characters.`} error={fieldErrors.password}>
+            {({ id, describedBy, invalid }) => (
+              <PasswordInput
+                ref={passwordRef}
+                id={id}
+                autoComplete="new-password"
+                aria-describedby={describedBy}
+                aria-invalid={invalid}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+            )}
+          </Field>
+          <Field label="Confirm new password" error={fieldErrors.confirm}>
+            {({ id, describedBy, invalid }) => (
+              <PasswordInput
+                id={id}
+                autoComplete="new-password"
+                aria-describedby={describedBy}
+                aria-invalid={invalid}
+                value={confirm}
+                onChange={(event) => setConfirm(event.target.value)}
+                required
+              />
+            )}
+          </Field>
+          <Button type="submit" size="lg" loading={busy === "update"} disabled={busy !== null}>
+            Update password
+          </Button>
+        </form>
       ) : (
         <form onSubmit={onReset} noValidate className="grid gap-4">
           {emailField}
