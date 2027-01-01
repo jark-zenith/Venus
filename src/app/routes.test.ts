@@ -78,4 +78,15 @@ describe("safeNextPath", () => {
   it("uses the supplied fallback", () => {
     assert.equal(safeNextPath("https://evil.example", "/services"), "/services");
   });
+  it("preserves the legacy account and verification pages as safe destinations", () => {
+    assert.equal(safeNextPath("/account?tab=profile"), "/account?tab=profile");
+    assert.equal(safeNextPath("/verify?token=example"), "/verify?token=example");
+  });
+
+  it("rejects unapproved legacy paths while retaining the same-site boundary", () => {
+    assert.equal(safeNextPath("/account/other"), "/workspace");
+    assert.equal(safeNextPath("/admin"), "/workspace");
+    assert.equal(safeNextPath("https://example.com/account"), "/workspace");
+  });
+
 });
