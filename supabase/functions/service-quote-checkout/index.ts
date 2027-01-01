@@ -17,6 +17,17 @@ Deno.serve(async (req) => {
     .eq("token_hash", tokenHash).maybeSingle();
   if (error || !installment) return json(req, { error: "invalid_or_expired_payment_link" }, 404);
   if (!installment.token_expires_at || new Date(installment.token_expires_at).getTime() <= Date.now()) {
+    if (installment.status === "pending" && installment.paystack_reference) {
+      const { data: awaitingAttempt } = await admin.from("service_quote_payment_attempts")
+        .select("reference,status,phone_last4").eq("installment_id", installment.id)
+        .eq("reference", installment.paystack_reference).maybeSingle();
+      if (awaitingAttempt?.status === "awaiting_confirmation") {
+        return json(req, { status: "awaiting_confirmation", provider: "mpesa", reference: awaitingAttempt.reference,
+          amount_kes: installment.amount_kes, percentage: installment.percentage, stage: installment.stage,
+          phone_last4: awaitingAttempt.phone_last4,
+          message: "We've received your M-Pesa payment and are confirming it. No need to pay again." }, 202);
+      }
+    }
     return json(req, { error: "payment_link_expired" }, 410);
   }
   if (installment.status === "paid") return json(req, { status: "paid", message: "This installment has already been paid." });

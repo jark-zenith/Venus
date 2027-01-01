@@ -173,7 +173,16 @@ async function unusedMeetingPayments(userId: string) {
     .order("created_at", { ascending: false });
   if (error) throw error;
   const now = Date.now();
-  return (data ?? []).filter((intent) => intent.status === "paid" || new Date(intent.expires_at).getTime() > now);
+  // Intent rows expire after one hour, but Daraja confirmation can still be
+  // retried for 24 hours. Keep awaiting_confirmation (and review) in flight
+  // until reconcile marks the payment paid, failed, or review_required.
+  return (data ?? []).filter((intent) =>
+    intent.status === "paid"
+    || intent.status === "awaiting_confirmation"
+    || intent.status === "needs_review"
+    || intent.status === "review_required"
+    || new Date(intent.expires_at).getTime() > now
+  );
 }
 
 async function unpaidMeteredInvoice(userId: string) {

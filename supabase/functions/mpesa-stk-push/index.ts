@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
   const { data: review } = await admin.from("payments").select("id").eq("contract_id", contractId).eq("status", "review_required").limit(1);
   if (review?.length) return json(req, { error: "payment_review_required", message: "This payment needs manual review. Contact Venus before trying again." }, 409);
   const since = new Date(Date.now() - 2 * 60 * 1000).toISOString();
-  const { data: inflight } = await admin.from("payments").select("id").eq("contract_id", contractId).in("status", ["initiated", "pending", "awaiting_confirmation"]).gte("created_at", since).limit(1);
+  const { data: inflight } = await admin.from("payments").select("id").eq("contract_id", contractId).in("status", ["initiated", "pending"]).gte("created_at", since).limit(1);
   if (inflight?.length) return json(req, { error: "payment_in_progress" }, 429);
   const { data: pay, error: insertError } = await admin.from("payments").insert({ contract_id: contractId, payer_id: user.id, amount_kes: contract.amount_kes, phone_last4: phone.slice(-4) }).select("id").single();
   if (insertError || !pay) return json(req, { error: "server_error" }, 500);

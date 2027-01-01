@@ -13,6 +13,8 @@ describe("Host Meeting Edge Function and UI safeguards", () => {
   it("lets a signed-in host resume unused or pending payments", () => {
     assert.match(hostMeeting, /action === "open-payments"/);
     assert.match(hostMeeting, /unusedMeetingPayments/);
+    assert.match(hostMeeting, /intent\.status === "awaiting_confirmation"/);
+    assert.doesNotMatch(hostMeeting, /intent\.status === "paid" \|\| new Date\(intent\.expires_at\)/);
     assert.match(createPage, /api\.openPayments/);
     assert.match(createPage, /resumePayment/);
   });

@@ -42,10 +42,12 @@ Deno.serve(async (req) => {
   if (existingError) return json(req, { error: "could_not_check_existing_order" }, 500);
   let existing = recentExisting;
   if (!existing) {
+    // awaiting_confirmation can last for the full 24-hour reconcile window, so
+    // this lookup is not limited to the 10-minute pending-order reuse window.
     const { data: awaitingOrders, error: awaitingError } = await admin.from("movie_shop_orders")
       .select("id,payment_reference").eq("user_id", actor.id).eq("product_id", product.id)
       .eq("customer_email", email).eq("customer_whatsapp", phoneE164).eq("status", "pending")
-      .order("created_at", { ascending: false }).limit(5);
+      .order("created_at", { ascending: false });
     if (awaitingError) return json(req, { error: "could_not_check_existing_order" }, 500);
     for (const order of awaitingOrders ?? []) {
       const { data: attempt } = await admin.from("movie_shop_payment_attempts")

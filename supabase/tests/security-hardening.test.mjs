@@ -126,7 +126,13 @@ describe("payment verification and CSP", () => {
       assert.match(source, new RegExp(AWAITING_MESSAGE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     }
     assert.match(stkPush, /awaiting_confirmation/);
+    assert.match(stkPush, /\.eq\("status", "awaiting_confirmation"\)/);
+    assert.doesNotMatch(stkPush, /in\("status", \["initiated", "pending", "awaiting_confirmation"\]\)\.gte\("created_at"/);
     assert.match(hostMeeting, /"pending", "awaiting_confirmation"/);
+    assert.match(hostMeeting, /intent\.status === "awaiting_confirmation"/);
+    assert.match(shopCheckout, /full 24-hour reconcile window/);
+    assert.match(movieCheckout, /full 24-hour reconcile window/);
+    assert.match(quoteCheckout, /awaitingAttempt\?\.status === "awaiting_confirmation"/);
   });
 
   it("reads the reconcile token from Vault and keeps the old settings fallback out of SQL", () => {
