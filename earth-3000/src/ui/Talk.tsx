@@ -66,7 +66,7 @@ export function Talk() {
     } catch (e) { setState('off'); throw e }
   })
   return <Frame title={`${host.name}, ${host.role}`}>
-    <div className="talk" aria-live="polite"><p>{host.greeting}</p>{[...lines, ...heard].map((l, i) => <p key={i} className={l.role === 'user' ? 'me' : ''}>{l.content}</p>)}{hint && <p className="me">{hint}…</p>}{a.busy && state === 'off' && (voice === 'off' || voice === 'thinking') && <p className="dim">Thinking…</p>}<div ref={end} /></div>
+    <div className="talk" aria-live="polite"><p>{host.greeting}</p>{[...lines, ...heard].map((l, i) => <p key={i} className={l.role === 'user' ? 'mine' : ''}>{l.content}</p>)}{hint && <p className="mine">{hint}…</p>}{a.busy && state === 'off' && (voice === 'off' || voice === 'thinking') && <p className="dim">Thinking…</p>}<div ref={end} /></div>
     {bill && <p className="dim" role="status">{bill}</p>}
     {!yes ? <div className="sheet"><h3>{formatCredits(price)} for each reply</h3><p>You pay only when {host.name} answers. Your balance: {purse(me)}.</p>{canPay(me, price) ? <button onClick={() => { agreed.add(deal); again((n) => n + 1) }}>Agree and start</button> : <button onClick={() => set({ panel: 'wallet' })}>Open your wallet</button>}</div> : <>
       {state === 'on' ? <p className="row"><span className="live" role="status">On a call with {host.name}</span><button className="quiet" onClick={() => call.current?.endSession()}>End call</button></p>

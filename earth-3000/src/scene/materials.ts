@@ -78,7 +78,8 @@ function ground(m: THREE.MeshLambertMaterial, sheen: number, patch: number) {
 /** Flat ground layers (grass, pavement, road, lines) are drawn in order without fighting over depth. */
 export const layer = (n: number) => ground(new THREE.MeshLambertMaterial({ vertexColors: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n * 6 }), [0, 0, 0.12, 0.42, 0.2][n], [0, 0.5, 0.3, 0.22, 0][n])
 export const LAYERS = [1, 2, 3, 4].map(layer)
-export const landMaterial = ground(new THREE.MeshLambertMaterial({ vertexColors: true }), 0, 0.55)
+/** The island is one sheet with triangles kilometres wide, so its depth is rough close up. It is pushed back a little to keep it under every floor. */
+export const landMaterial = ground(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 16 }), 0, 0.55)
 
 /** Leaves sway and let low sunlight through. Trunks hardly move because the sway grows with height. */
 export const leaf = extend(new THREE.MeshLambertMaterial({ vertexColors: true }), 'leaf', (s) => {

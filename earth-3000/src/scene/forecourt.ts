@@ -4,7 +4,7 @@ import { BAY, BAYS, BOARD_SIZE, GATE, GATE_BOARD, LOTS, PAVED } from '../city/fo
 import { FIRM } from '../city/tower'
 import { cubFleet } from './cub'
 import { Mesher, textTexture } from './geometry'
-import { paint } from './materials'
+import { lampGlow, paint } from './materials'
 
 const C = (s: string) => new THREE.Color(s), FONT = '"Trebuchet MS", system-ui, sans-serif'
 function poster() {
@@ -33,6 +33,10 @@ export function forecourt() {
   // Blue P signs where the lanes reach each car park
   const P = textTexture('P', { w: 128, h: 128, bg: '#1d5fd1' }), words = textTexture('VISITOR PARKING · FREE', { w: 512, h: 72, bg: '#0b2347' })
   for (const [x, z] of [[-659, 661.6], [-613.4, 670.6]]) { m.box(x, 0, z, 0.16, 4.4, 0.16, dark); m.box(x, 2.5, z, 2.5, 1.95, 0.12, navy); for (const s of [1, -1]) { face(P, 1.3, 1.3, x, 3.7, z + s * 0.08, s > 0 ? 0 : Math.PI); face(words, 2.4, 0.34, x, 2.72, z + s * 0.08, s > 0 ? 0 : Math.PI) } }
+  // Lamps along the car parks and the drive. Their pools of light come on with the street lamps.
+  const lamps: [number, number][] = [[-690, 657], [-676, 657], [-664, 657], [-690, 675], [-676, 675], [-608, 675], [-598, 675], [-651, 690], [-640, 690], [-651, 661], [-729, 648]], pool = new THREE.CircleGeometry(7.5, 20).rotateX(-Math.PI / 2), tint = new Float32Array(pool.attributes.position.count * 3); tint.fill(1, 0, 3); pool.setAttribute('color', new THREE.BufferAttribute(tint, 3))
+  const pools = new THREE.InstancedMesh(pool, lampGlow, lamps.length), heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 0.14, 0.34), new THREE.MeshBasicMaterial({ color: '#fff0c8' }), lamps.length), T = new THREE.Matrix4()
+  lamps.forEach(([x, z], i) => { m.box(x, 0, z, 0.14, 5.2, 0.14, dark); pools.setMatrixAt(i, T.makeTranslation(x, 0.1, z)); heads.setMatrixAt(i, T.makeTranslation(x, 5.2, z)) }); pools.computeBoundingSphere(); heads.computeBoundingSphere(); pools.renderOrder = 2; root.add(pools, heads)
   // The gate: two pillars, a beam with the name on both sides, and a gold line
   for (const s of [-1, 1]) { const x = GATE.x + s * GATE.half; m.box(x, 0, GATE.z, 1.4, 7.4, 1.4, white); m.box(x, 0, GATE.z, 1.7, 0.5, 1.7, navy); m.box(x, 7.4, GATE.z, 1.8, 0.3, 1.8, gold); m.box(x + s * 1.5, 0, GATE.z, 1.2, 0.8, 1.2, kerb); m.box(x + s * 1.5, 0.8, GATE.z, 0.9, 0.7, 0.9, C('#4f7f3a')) }
   m.box(GATE.x, 5.6, GATE.z, GATE.half * 2, 1.7, 0.7, navy); m.box(GATE.x, 5.45, GATE.z, GATE.half * 2, 0.15, 0.8, gold)
