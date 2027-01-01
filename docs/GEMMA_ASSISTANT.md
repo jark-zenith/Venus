@@ -7,7 +7,7 @@ Gemma is the owner-only AI operations assistant in the React admin workspace at
 ## Access and approval model
 
 - The React page is visible to the Venus owner only.
-- Every Edge Function request authenticates the Supabase user, requires a verified authenticated session, and checks the user's ID against `public.admin_users`.
+- Every Edge Function request authenticates the Supabase user with `auth.getUser()` and checks the user's ID against `public.admin_users`. Gemma does not require staff AAL2; the owner password session used by the admin workspace is accepted.
 - Read operations use allow-listed queries and existing admin RPCs. Gemma has no
   arbitrary SQL execution tool.
 - Every Venus record write is prepared as a ten-minute approval request in the existing
@@ -40,20 +40,24 @@ projects, project members and updates, Host Meetings and attendance/file metadat
 
 ## Voice
 
-Voice mode is a turn-based record-and-send conversation:
+Gemma supports two voice paths:
 
-1. The browser records a short audio clip with `MediaRecorder`.
-2. The authenticated Edge Function forwards the clip to ElevenLabs Scribe
-   (`scribe_v2`) for transcription.
-3. The transcript is sent through the same Anthropic chat/tool workflow as text.
-4. The reply can be converted to MP3 with ElevenLabs Text-to-Speech.
+1. Turn-based record-and-send: the browser records a short clip with
+   `MediaRecorder`, `gemma-assistant` forwards it to ElevenLabs Scribe
+   (`scribe_v3`), the transcript goes through the same Anthropic chat/tool
+   workflow as text, and the reply can be converted to MP3 with ElevenLabs
+   Text-to-Speech.
+2. Live call: the owner starts **Live call** on the Gemma page.
+   `gemma-voice-session` checks that the caller is the Venus owner, then
+   returns an ElevenLabs Conversational AI signed URL. The live agent calls
+   `ask_venus_gemma`, which uses the same `gemma-assistant` chat workflow.
 
 Audio is not written to a Venus database table by this feature. It is sent to
-ElevenLabs for transcription; review the provider's account and data-retention
-settings separately. The browser never receives either provider API key.
+ElevenLabs for transcription or the live conversation; review the provider's
+account and data-retention settings separately. The browser never receives
+either provider API key.
 
-The default voice is Jesse
-(`GWbdtRVAGfxByHrmRcdM`). Override it with
+The default TTS voice ID is `6fLd3vCll0LutxnciLI8`. Override it with
 `GEMMA_ELEVENLABS_VOICE_ID`. The default TTS model is
 `eleven_flash_v2_5`.
 
@@ -98,12 +102,10 @@ Supabase Edge Function secrets for production voice mode.
    `GROK_BOT_WEBHOOK_SECRET`, and deploy `grok-handoff` as well as
    `gemma-assistant`. See `docs/GROK_BOT.md`.
 4. Deploy the `gemma-assistant` Edge Function.
-5. Deploy the React application.
-6. Sign in as the owner with a verified authenticated owner session and test chat, read tools,
-   proposal/approval/rejection, Grok Bot handoff, microphone permission, transcription and TTS.
-
-The current implementation uses turn-based recording rather than a continuous
-real-time Conversational AI session.
+5. Deploy `gemma-voice-session` if the owner will use **Live call**.
+6. Deploy the React application.
+7. Sign in as the owner and test chat, read tools, proposal/approval/rejection,
+   Grok Bot handoff, microphone permission, transcription, TTS and Live call.
 
 
 The owner-only `status` request reports whether the server-side `ANTHROPIC_API_KEY` and `ELEVENLABS_API_KEY` environment variables are present. It returns boolean readiness only; secret values never leave Supabase. Provider connectivity is verified by a successful chat, transcription or speech request.

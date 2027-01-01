@@ -98,7 +98,16 @@ export default function QuotePaymentsPage() {
     try {
       const client = await getSupabase();
       const { data, error } = await client.functions.invoke("service-quote-create-link", { body: { installment_id: installment.id } });
-      if (error) throw error;
+      if (error) {
+        const context = error && typeof error === "object" && "context" in error ? (error as { context?: unknown }).context : null;
+        if (context instanceof Response) {
+          const payload = await context.clone().json().catch(() => null) as { error?: unknown; message?: unknown } | null;
+          if (payload?.error === "mfa_required") throw new Error("Issuing a payment link needs a multi-factor admin session. Sign in again with your authenticator, then retry.");
+          if (typeof payload?.message === "string" && payload.message.trim()) throw new Error(payload.message);
+          if (typeof payload?.error === "string" && payload.error.trim()) throw new Error(payload.error);
+        }
+        throw error;
+      }
       if (data?.status === "paid") { toast("M-Pesa payment was verified and recorded.", "success"); await state.reload(); return; }
       if (data?.status === "pending" || data?.status === "review_required") { toast(data.message || "This payment needs attention.", "error"); await state.reload(); return; }
       if (!data?.checkout_url) throw new Error(data?.error || "The secure payment link could not be created.");
@@ -169,6 +178,7 @@ export default function QuotePaymentsPage() {
                                 <Badge>{statusLabels[installment.status] ?? installment.status}</Badge>
                               </div>
                               <p className="mt-1 text-sm text-mut">{formatKES(installment.amount_kes)} · {installment.percentage}%</p>
+                              {installment.amount_kes > 250000 ? <p className="mt-1 text-xs text-er">This milestone exceeds the KES 250,000 M-Pesa limit. Venus does not split it automatically. Arrange split payment links before sending this amount to the customer.</p> : null}
                               {installment.paid_at ? <p className="mt-1 text-xs text-mut">Paid {formatDateTime(installment.paid_at)}</p> : null}
                               {installment.paystack_reference ? <p className="mt-1 break-all text-xs text-mut">M-Pesa reference: {installment.paystack_reference}</p> : null}
                               {installment.token_expires_at ? <p className="mt-1 text-xs text-mut">Link {new Date(installment.token_expires_at).getTime() <= Date.now() ? "expired" : "expires"} {formatDateTime(installment.token_expires_at)}</p> : null}

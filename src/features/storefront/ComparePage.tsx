@@ -313,8 +313,8 @@ export default function ComparePage() {
       </div>
 
       <p className="mt-10 max-w-3xl text-sm leading-relaxed text-mut">
-        All prices are indicative. Venus reviews your requirements and sends an approved quotation before any payment. Approved quotations
-        are paid in milestones: a 40% deposit, 40% on completion and 20% at handover.
+        All prices are indicative. Venus reviews your requirements and sends an approved quotation before any payment. After you accept
+        the written quote, pay through the M-Pesa payment link Venus sends with your quote (40/40/20).
       </p>
     </Container>
   );
