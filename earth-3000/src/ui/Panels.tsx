@@ -47,7 +47,7 @@ export function Report({ kind, target, what }: { kind: api.ReportKind; target: s
 /** Venus Cinema. Nothing is loaded from YouTube until the visitor presses play. */
 function Cinema() {
   const room = use((s) => s.room), inside = use((s) => s.inside), [on, setOn] = useState<string | null>(null), film = FILMS.find((f) => f.video === on)
-  return <Frame title="Venus Cinema" wide>{film ? <><h3>{film.title}</h3><div className="film"><iframe src={player(film.video)} title={film.title} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div><p className="row"><button className="quiet" onClick={() => setOn(null)}>Back to the films</button></p></>
+  return <Frame title="Venus Cinema" wide>{film ? <><h3>{film.title}</h3><div className="film"><iframe src={player(film.video)} title={film.title} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div><p className="row"><button className="quiet" onClick={() => setOn(null)}>Back to the films</button><a href={`https://www.youtube.com/watch?v=${film.video}`} target="_blank" rel="noopener noreferrer">Not playing? Open it on YouTube</a></p></>
     : <><p>Free, and suitable for all ages.</p>{[...FILMS].sort((p, q) => +(q.screen === room) - +(p.screen === room)).map((f) => <div className="item" key={f.video}><div><b>{f.title}</b><p className="dim">{f.screen} · {f.by}. {f.about}</p></div><button onClick={() => setOn(f.video)}>Play</button></div>)}
       <p className="dim">Films play from the makers' own YouTube channel. YouTube receives your visit once you press play.</p>{!inside && <GoInside id={CINEMA} />}<TalkButton id={CINEMA_HOST} /></>}</Frame>
 }
