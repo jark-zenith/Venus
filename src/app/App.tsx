@@ -6,6 +6,7 @@ import { RequireAuth } from "@/components/layout/RequireAuth";
 import { Alert, Button, Spinner, ToastProvider } from "@/components/ui";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { getSupabase } from "@/lib/supabase";
+import { isExpiredRecoveryRedirect } from "@/features/auth/passwordUpdate";
 import { GOOGLE_ROLE_KEY, POST_AUTH_NEXT_KEY } from "@/features/auth/shared";
 import "@/styles/tailwind.css";
 import "@/styles/app.css";
@@ -111,6 +112,9 @@ function usePasswordRecoveryRedirect() {
     let unsubscribe = () => {};
     let active = true;
     const openUpdateForm = () => navigate("/login?mode=update", { replace: true });
+    if (isExpiredRecoveryRedirect(window.location.hash, window.location.search)) {
+      navigate("/login?mode=reset&reason=expired", { replace: true });
+    }
     void getSupabase()
       .then((client) => {
         if (!active) return;

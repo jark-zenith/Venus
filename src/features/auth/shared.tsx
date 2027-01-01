@@ -179,5 +179,11 @@ export function authErrorMessage(error: unknown, fallback: string): string {
   if (/failed to fetch|networkerror|network request failed|load failed/i.test(message)) {
     return "Venus could not be reached. Check your connection and try again.";
   }
+  if (/aal2|authenticator assurance/i.test(message)) {
+    return "Enter the six-digit code from your authenticator app, then update your password.";
+  }
+  if (/invalid totp|mfa.*code|challenge/i.test(message)) {
+    return "That authenticator code was not accepted. Enter the current six-digit code and try again.";
+  }
   return toUserError(error, fallback).message || fallback;
 }

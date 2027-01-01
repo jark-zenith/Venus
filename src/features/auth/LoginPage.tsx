@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useRouter } from "@/app/router";
 import { Alert, Button, Field, Input, Spinner } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
@@ -17,6 +17,7 @@ import {
   useNextPath,
   useRedirectWhenSignedIn,
 } from "./shared";
+import { EXPIRED_RECOVERY_MESSAGE, recoveryPasswordNeedsAuthenticator, updateRecoveryPassword } from "./passwordUpdate";
 
 type Mode = "signin" | "reset" | "update";
 type Busy = "password" | "google" | "reset" | "update" | null;
@@ -34,8 +35,10 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string; confirm?: string }>({});
-  const [error, setError] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaRequired, setMfaRequired] = useState<boolean | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string; confirm?: string; mfa?: string }>({});
+  const [error, setError] = useState<string | null>(() => (params.get("reason") === "expired" ? EXPIRED_RECOVERY_MESSAGE : null));
   const [notice, setNotice] = useState<string | null>(() =>
     params.get("reason") === "idle" ? "For your security you were signed out after 30 minutes without activity. Enter your password to continue." : null,
   );
@@ -44,6 +47,26 @@ export default function LoginPage() {
   const passwordRef = useRef<HTMLInputElement>(null);
 
   const signupHref = next === "/workspace" ? "/signup" : `/signup?next=${encodeURIComponent(next)}`;
+  const recoveryUnavailable = mode === "update" && status === "signed_out";
+
+  useEffect(() => {
+    if (mode !== "update" || status !== "signed_in") {
+      setMfaRequired(null);
+      return;
+    }
+    let active = true;
+    void getSupabase()
+      .then((client) => recoveryPasswordNeedsAuthenticator(client))
+      .then((needed) => {
+        if (active) setMfaRequired(needed);
+      })
+      .catch(() => {
+        if (active) setMfaRequired(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mode, status]);
 
   const switchMode = (value: Mode) => {
     setMode(value);
@@ -130,15 +153,19 @@ export default function LoginPage() {
       setFieldErrors({ confirm: "The passwords do not match." });
       return;
     }
+    if (mfaRequired && !/^\d{6}$/.test(mfaCode.trim())) {
+      setFieldErrors({ mfa: "Enter the six-digit code from your authenticator app." });
+      return;
+    }
     setFieldErrors({});
     setBusy("update");
     try {
       const client = await getSupabase();
-      const { error: updateError } = await client.auth.updateUser({ password });
-      if (updateError) throw updateError;
+      await updateRecoveryPassword(client, password, mfaCode);
       await client.auth.signOut();
       setPassword("");
       setConfirm("");
+      setMfaCode("");
       setMode("signin");
       setNotice("Password updated. Log in with your new password.");
     } catch (failure) {
@@ -171,7 +198,7 @@ export default function LoginPage() {
     }
   };
 
-  if (status !== "signed_out" && mode !== "update") {
+  if (status === "loading" || (mode === "update" && status === "signed_in" && mfaRequired === null) || (status !== "signed_out" && mode !== "update")) {
     return (
       <AuthLayout title="Log in to Venus">
         <div className="grid place-items-center py-6">
@@ -212,7 +239,9 @@ export default function LoginPage() {
         mode === "reset"
           ? "Enter your account email and Venus will send you a link to choose a new password."
           : mode === "update"
-            ? "Enter a new password for your Venus account."
+            ? recoveryUnavailable
+              ? "Request a new password reset link to continue."
+              : "Enter a new password for your Venus account."
             : "Follow your orders, quotations, payments and projects. Venus keeps your session on this device so you can return without signing in each time."
       }
       footer={
@@ -273,6 +302,13 @@ export default function LoginPage() {
           </Button>
           <p className="mt-3 text-center text-xs leading-relaxed text-mut">Google sign-in returns you to the Venus homepage.</p>
         </>
+      ) : mode === "update" && recoveryUnavailable ? (
+        <div className="grid gap-4">
+          <Alert tone="danger">{EXPIRED_RECOVERY_MESSAGE}</Alert>
+          <Button size="lg" onClick={() => switchMode("reset")}>
+            Request a new reset link
+          </Button>
+        </div>
       ) : mode === "update" ? (
         <form onSubmit={onUpdatePassword} noValidate className="grid gap-4">
           <Field label="New password" hint={`At least ${PASSWORD_MIN} characters.`} error={fieldErrors.password}>
@@ -302,6 +338,25 @@ export default function LoginPage() {
               />
             )}
           </Field>
+          {mfaRequired ? (
+            <Field label="Authenticator code" hint="Your account uses an authenticator app. Enter the current six-digit code before saving the new password." error={fieldErrors.mfa}>
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  pattern="[0-9]{6}"
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  value={mfaCode}
+                  onChange={(event) => setMfaCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                  required
+                />
+              )}
+            </Field>
+          ) : null}
           <Button type="submit" size="lg" loading={busy === "update"} disabled={busy !== null}>
             Update password
           </Button>
