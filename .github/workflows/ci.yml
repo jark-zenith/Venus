@@ -150,7 +150,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [guest, account]
+        job: [guest, account, owner]
     defaults:
       run:
         working-directory: earth-3000
@@ -167,7 +167,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - name: Build the city alone
-        if: matrix.job == 'account'
+        if: matrix.job != 'guest'
         run: npm run build
         env:
           VITE_LOCAL_PREVIEW: '1'
