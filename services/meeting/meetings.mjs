@@ -55,7 +55,7 @@ export function validateCreate(input) {
   const password = String(input?.password ?? "");
   if (password.length < 6 || password.length > 64) return { error: "The meeting password must be 6–64 characters." };
   const capacity = Math.round(Number(input?.capacity ?? 8));
-  if (!Number.isFinite(capacity) || capacity < 2 || capacity > 200) return { error: "Capacity must be between 2 and 200." };
+  if (!Number.isFinite(capacity) || capacity < 2 || capacity > 8) return { error: "Capacity must be between 2 and 8." };
   const atmosphere = ATMOSPHERES.includes(input?.atmosphere) ? input.atmosphere : "golden";
   const entry = input?.entry === "together" ? "together" : "individual";
   return {

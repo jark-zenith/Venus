@@ -77,8 +77,18 @@ describe("Host Meeting Supabase schema and access controls", () => {
     // The registered-account RESTRICTIVE policy is ANDed with meeting membership.
     const strangerParticipants = await rpc(db, stranger, "select id from public.host_meeting_participants where meeting_id = $1", [meetingId]);
     assert.equal(strangerParticipants.length, 0, "registered non-participants cannot enumerate another meeting's participants");
-    const participants = await rpc(db, guest, "select display_name from public.host_meeting_participants where meeting_id = $1 order by role", [meetingId]);
-    assert.deepEqual(participants.map((p) => p.display_name), ["Guest", "Host"]);
+    const waitingGuestParticipants = await rpc(db, guest, "select display_name from public.host_meeting_participants where meeting_id = $1 order by role", [meetingId]);
+    assert.deepEqual(waitingGuestParticipants.map((p) => p.display_name), ["Guest"]);
+    const hostParticipants = await rpc(db, host, "select display_name from public.host_meeting_participants where meeting_id = $1 order by role", [meetingId]);
+    assert.deepEqual(hostParticipants.map((p) => p.display_name), ["Guest", "Host"]);
+  });
+
+  it("hides password and host-key hash columns from signed-in clients", async () => {
+    await rejects(rpc(db, host, "select password_hash from public.host_meetings where id = $1", [meetingId]), /permission denied/);
+    await rejects(rpc(db, host, "select host_key_hash from public.host_meetings where id = $1", [meetingId]), /permission denied/);
+    await rejects(rpc(db, host, "select password_salt, host_key_salt from public.host_meetings where id = $1", [meetingId]), /permission denied/);
+    const visible = await rpc(db, host, "select id, code, title, capacity from public.host_meetings where id = $1", [meetingId]);
+    assert.equal(visible.length, 1);
   });
 
   it("does not allow clients to forge server-owned meeting or participant records", async () => {
@@ -92,26 +102,56 @@ describe("Host Meeting Supabase schema and access controls", () => {
     );
   });
 
-  it("authorizes private Realtime events only for meeting members", async () => {
+  it("authorizes private Realtime events only for admitted members", async () => {
     const topic = `meeting:${meetingId}:events`;
-    await rpc(db, guest, "select set_config('realtime.topic', $1, false)", [topic]);
-    const allowed = await rpc(db, guest, "select id from realtime.messages");
+    await rpc(db, host, "select set_config('realtime.topic', $1, false)", [topic]);
+    const allowed = await rpc(db, host, "select id from realtime.messages");
     assert.equal(allowed.length, 1);
+    await rpc(db, guest, "select set_config('realtime.topic', $1, false)", [topic]);
+    const waiting = await rpc(db, guest, "select id from realtime.messages");
+    assert.equal(waiting.length, 0);
     await rpc(db, stranger, "select set_config('realtime.topic', $1, false)", [topic]);
     const blocked = await rpc(db, stranger, "select id from realtime.messages");
     assert.equal(blocked.length, 0);
   });
 
-  it("allows waiting guests to listen for admission but not join active media channels", async () => {
+  it("allows waiting guests to listen for admission on their lobby topic but not join active media channels", async () => {
+    await rpc(db, guest, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:lobby:${guestParticipantId}`]);
+    const lobby = await rpc(db, guest, "select id from realtime.messages");
     await rpc(db, guest, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:events`]);
     const events = await rpc(db, guest, "select id from realtime.messages");
     await rpc(db, guest, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:signals:${hostParticipantId}`]);
     const signals = await rpc(db, guest, "select id from realtime.messages");
     await rpc(db, guest, "select set_config('realtime.topic', $1, false)", [`meeting:${meetingId}:presence:${hostParticipantId}`]);
     const presence = await rpc(db, guest, "select id from realtime.messages where extension = 'presence'");
-    assert.equal(events.length, 1);
+    assert.equal(lobby.length, 1);
+    assert.equal(events.length, 0);
     assert.equal(signals.length, 0);
     assert.equal(presence.length, 0);
+  });
+
+  it("blocks waiting guests from chat, files and other participant user IDs", async () => {
+    await db.query(
+      `insert into public.host_meeting_messages (meeting_id, participant_id, kind, payload)
+       values ($1, $2, 'chat', '{"text":"secret"}')`,
+      [meetingId, hostParticipantId],
+    );
+    await db.query(
+      `insert into public.host_meeting_files (meeting_id, participant_id, storage_path, file_name, mime_type, size_bytes)
+       values ($1, $2, $3, 'agenda.pdf', 'application/pdf', 1200)`,
+      [meetingId, hostParticipantId, meetingId + "/agenda.pdf"],
+    );
+    await db.query(
+      `insert into storage.objects (bucket_id, name) values ('host-meeting-files', $1)`,
+      [meetingId + "/agenda.pdf"],
+    );
+    await db.exec("grant select on storage.objects to authenticated");
+    assert.equal((await rpc(db, guest, "select id from public.host_meeting_messages where meeting_id = $1", [meetingId])).length, 0);
+    assert.equal((await rpc(db, guest, "select id from public.host_meeting_files where meeting_id = $1", [meetingId])).length, 0);
+    assert.equal((await rpc(db, guest, "select user_id from public.host_meeting_participants where meeting_id = $1 and user_id <> $2", [meetingId, guest])).length, 0);
+    assert.equal((await rpc(db, guest, "select name from storage.objects where bucket_id = 'host-meeting-files'")).length, 0);
+    assert.equal((await rpc(db, host, "select id from public.host_meeting_messages where meeting_id = $1", [meetingId])).length, 1);
+    assert.equal((await rpc(db, host, "select name from storage.objects where bucket_id = 'host-meeting-files'")).length, 1);
   });
 
   it("lets a participant publish only to their own signal topic", async () => {
@@ -229,5 +269,103 @@ describe("Host Meeting Supabase schema and access controls", () => {
        values ($1, $2, $3, 'too-large.mp4', 'video/mp4', 52428801)`,
       [meetingId, hostParticipantId, meetingId + "/too-large.mp4"],
     ), /violates check constraint/);
+  });
+
+  it("blocks removed participants from rejoining until the host re-admits them", async () => {
+    await db.query("update public.host_meeting_participants set state = 'removed', left_at = now() where id = $1", [guestParticipantId]);
+    await rejects(
+      db.query("update public.host_meeting_participants set state = 'waiting', left_at = null where id = $1", [guestParticipantId]),
+      /cannot rejoin/,
+    );
+    const readmitted = (await db.query(
+      "select public.readmit_host_meeting_participant($1::uuid, $2::uuid) as person",
+      [meetingId, guestParticipantId],
+    )).rows[0].person;
+    assert.equal(readmitted.state, "waiting");
+  });
+
+  it("rejects meeting capacity above 8", async () => {
+    await rejects(db.query(
+      `insert into public.host_meetings
+        (code, host_user_id, title, room_id, password_salt, password_hash, host_key_salt, host_key_hash, capacity)
+       values ('cap-over-max', $1, 'Too big', 'executive-boardroom', decode('00','hex'), decode('00','hex'), decode('01','hex'), decode('01','hex'), 14)`,
+      [host],
+    ), /capacity/);
+  });
+
+  it("keeps unused paid intents available and blocks a new metered meeting while an invoice is unpaid", async () => {
+    const paid = (await db.query(
+      `insert into public.host_meeting_payment_intents
+        (user_id, customer_email, plan, hours, amount_minor, currency, provider, reference, return_url, status)
+       values ($1, 'host@example.com', 'prepaid', 1, 500, 'USD', 'mpesa', 'VENUSHM-unused-paid-intent-0001',
+        'https://venuswork.co.ke/host-meeting/new', 'paid') returning id, meeting_id, status`,
+      [host],
+    )).rows[0];
+    assert.equal(paid.meeting_id, null);
+    assert.equal(paid.status, "paid");
+
+    const endedMeeting = (await db.query(
+      `insert into public.host_meetings
+        (code, host_user_id, title, room_id, password_salt, password_hash, host_key_salt, host_key_hash, capacity, billing_plan, status, started_at, ended_at)
+       values ('end-metd-inv', $1, 'Ended metered', 'executive-boardroom', decode('00','hex'), decode('00','hex'), decode('01','hex'), decode('01','hex'), 8, 'metered', 'ended', now() - interval '20 minutes', now())
+       returning id`,
+      [host],
+    )).rows[0].id;
+    await db.query(
+      `insert into public.host_meeting_payment_intents
+        (user_id, customer_email, meeting_id, plan, hours, amount_minor, currency, provider, reference, return_url, status)
+       values ($1, 'host@example.com', $2, 'metered', null, 250, 'USD', 'mpesa', 'VENUSHM-unpaid-metered-invoice-01',
+        'https://venuswork.co.ke/host-meeting', 'unpaid')`,
+      [host, endedMeeting],
+    );
+    const nextIntent = (await db.query(
+      `insert into public.host_meeting_payment_intents
+        (user_id, customer_email, plan, hours, amount_minor, currency, provider, reference, return_url, status)
+       values ($1, 'host@example.com', 'metered', null, 0, 'USD', 'mpesa', 'VENUSHM-next-metered-intent-0001',
+        'https://venuswork.co.ke/host-meeting', 'pending') returning id`,
+      [host],
+    )).rows[0].id;
+    await rejects(db.query(
+      `select public.create_host_meeting(
+        $1::uuid, $2::uuid, 'nxt-metd-rm', 'Blocked metered', 'executive-boardroom',
+        decode('00','hex'), decode('01','hex'), decode('02','hex'), decode('03','hex'),
+        8, 'golden', 'venus', '', true, 'individual', false, 'metered', null
+      )`,
+      [nextIntent, host],
+    ), /unpaid metered/);
+  });
+
+  it("reconciles stored M-Pesa callbacks and never drops a late success", async () => {
+    const intentId = (await db.query(
+      `insert into public.host_meeting_payment_intents
+        (user_id, customer_email, plan, hours, amount_minor, currency, provider, reference, return_url, status, amount_kes, checkout_request_id)
+       values ($1, 'host@example.com', 'prepaid', 1, 500, 'USD', 'mpesa', 'VENUSHM-callback-match-intent-001',
+        'https://venuswork.co.ke/host-meeting/new', 'pending', 650, 'ws_CO_EARLYCALLBACK') returning id`,
+      [host],
+    )).rows[0].id;
+    await db.query(
+      `insert into public.mpesa_callbacks (checkout_request_id, payload) values ($1, $2::jsonb)`,
+      ["ws_CO_EARLYCALLBACK", JSON.stringify({
+        Body: { stkCallback: { CheckoutRequestID: "ws_CO_EARLYCALLBACK", ResultCode: 0, ResultDesc: "ok",
+          CallbackMetadata: { Item: [{ Name: "Amount", Value: 650 }, { Name: "MpesaReceiptNumber", Value: "RCP123" }] } } },
+      })],
+    );
+    const matched = (await db.query("select public.reconcile_stored_host_meeting_mpesa_callbacks($1) as result", ["ws_CO_EARLYCALLBACK"])).rows[0].result;
+    assert.equal(matched.status, "paid");
+    const paid = await db.query("select status, mpesa_receipt from public.host_meeting_payment_intents where id = $1", [intentId]);
+    assert.equal(paid.rows[0].status, "paid");
+    const audits = await db.query("select action from public.audit_log where entity_id = $1 and action = 'PAYMENT_SUCCEEDED'", [intentId]);
+    assert.equal(audits.rows.length, 1);
+
+    await db.query("update public.host_meeting_payment_intents set status = 'failed' where id = $1", [intentId]);
+    const late = (await db.query(
+      "select public.reconcile_host_meeting_mpesa_callback($1, 0, 650, 'RCP999', 'late success') as result",
+      ["ws_CO_EARLYCALLBACK"],
+    )).rows[0].result;
+    assert.equal(late.status, "needs_review");
+    const reviewed = await db.query("select status from public.host_meeting_payment_intents where id = $1", [intentId]);
+    assert.equal(reviewed.rows[0].status, "needs_review");
+    const successAfterFail = await db.query("select action from public.audit_log where entity_id = $1 and action = 'PAYMENT_SUCCEEDED'", [intentId]);
+    assert.equal(successAfterFail.rows.length, 1, "late success must not write another PAYMENT_SUCCEEDED row");
   });
 });

@@ -26,8 +26,11 @@ export interface RoomDef {
 /** The one room in this build: the Venus meeting room that hosts every meeting. */
 export const MEETING_ROOM_ID = "executive-boardroom";
 
+/** Keep the catalogue cap aligned with the Host Meeting server limit. */
+export const MEETING_ROOM_CAPACITY = 8;
+
 export const ROOMS: RoomDef[] = [
-  { id: "executive-boardroom", name: "Executive Boardroom", floor: 48, template: "oval", style: "wood", capacity: 14, size: [14, 10, 3.6], tagline: "Walnut, brass and a skyline view for decisions that matter.", features: ["Oval walnut table", "Twin 4K displays", "City-view glazing"] },
+  { id: "executive-boardroom", name: "Executive Boardroom", floor: 48, template: "oval", style: "wood", capacity: MEETING_ROOM_CAPACITY, size: [14, 10, 3.6], tagline: "Walnut, brass and a skyline view for decisions that matter.", features: ["Oval walnut table", "Twin 4K displays", "City-view glazing"] },
 ];
 
 /** Department offices are not part of the meeting experience. */

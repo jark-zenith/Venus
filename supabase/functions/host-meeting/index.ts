@@ -9,6 +9,9 @@ const APP_URL = (Deno.env.get("VENUS_PUBLIC_URL") ?? "https://venus-work.onrende
 const USD_PER_HOUR = 5;
 const MAX_PREPAID_HOURS = 8;
 const MAX_PREPAID_MINUTES = MAX_PREPAID_HOURS * 60;
+const MAX_MEETING_CAPACITY = 8;
+const MAX_METERED_MINUTES = 8 * 60;
+const SIGNED_FILE_URL_SECONDS = 600;
 const MPESA_BUY_GOODS_TYPE = "CustomerBuyGoodsOnline";
 const CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz";
 const cors = {
@@ -146,7 +149,60 @@ async function startMeetingMpesa(intent: any, phoneInput: string) {
     gateway_response: "M-Pesa STK prompt sent",
   }).eq("id", intent.id);
   if (saveError) throw saveError;
+  const { error: reconcileError } = await admin.rpc("reconcile_stored_host_meeting_mpesa_callbacks", {
+    p_checkout_request_id: stk.checkoutRequestId,
+  });
+  if (reconcileError) console.error("[host-meeting] stored M-Pesa callback reconcile failed", reconcileError);
   return { amountKes, fxRate: fx.rate, fxDate: fx.date };
+}
+
+async function unusedMeetingPayments(userId: string) {
+  const { data, error } = await admin.from("host_meeting_payment_intents")
+    .select("id,plan,hours,amount_minor,status,reference,amount_kes,fx_rate,fx_date,expires_at,checkout_request_id,created_at")
+    .eq("user_id", userId)
+    .is("meeting_id", null)
+    .in("status", ["pending", "paid", "needs_review", "review_required"])
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  const now = Date.now();
+  return (data ?? []).filter((intent) => intent.status === "paid" || new Date(intent.expires_at).getTime() > now);
+}
+
+async function unpaidMeteredInvoice(userId: string) {
+  const { data, error } = await admin.from("host_meeting_payment_intents")
+    .select("id,reference,status,amount_minor,amount_kes,meeting_id")
+    .eq("user_id", userId)
+    .eq("plan", "metered")
+    .not("meeting_id", "is", null)
+    .in("status", ["unpaid", "failed", "pending", "needs_review", "review_required"])
+    .gt("amount_minor", 0)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  for (const invoice of data ?? []) {
+    const { data: meeting, error: meetingError } = await admin.from("host_meetings").select("status").eq("id", invoice.meeting_id).maybeSingle();
+    if (meetingError) throw meetingError;
+    if (meeting && ["ended", "expired"].includes(meeting.status)) return invoice;
+  }
+  return null;
+}
+
+async function broadcastLobby(meetingId: string, participantId: string, event: string, payload: Json) {
+  const channel = admin.channel("meeting:" + meetingId + ":lobby:" + participantId, { config: { private: true } });
+  try {
+    const status = await new Promise<string>((resolve) => channel.subscribe((next) => {
+      if (next === "SUBSCRIBED" || next === "CHANNEL_ERROR" || next === "TIMED_OUT" || next === "CLOSED") resolve(next);
+    }));
+    if (status !== "SUBSCRIBED") return;
+    await channel.send({ type: "broadcast", event, payload });
+  } finally {
+    await admin.removeChannel(channel);
+  }
+}
+
+async function notifyWaiting(meetingId: string, event: string, payload: Json) {
+  const { data: waiting, error } = await admin.from("host_meeting_participants").select("id").eq("meeting_id", meetingId).eq("state", "waiting");
+  if (error) throw error;
+  for (const person of waiting ?? []) await broadcastLobby(meetingId, person.id, event, payload);
 }
 
 // Close a meeting for everyone: settle metered billing, tell connected
@@ -158,7 +214,7 @@ type MeetingEndResult = {
   amountKes?: number;
   fxRate?: number;
   fxDate?: string;
-  paymentStatus?: "pending" | "paid" | "failed" | "review_required";
+  paymentStatus?: "pending" | "paid" | "failed" | "review_required" | "unpaid" | "needs_review";
   paymentMessage?: string;
 };
 
@@ -200,13 +256,31 @@ async function endMeeting(meeting: any, by: string, phoneInput?: unknown): Promi
     amountKes: existingInvoice.amount_kes ?? undefined,
     fxRate: existingInvoice.fx_rate ? Number(existingInvoice.fx_rate) : undefined,
     fxDate: existingInvoice.fx_date ?? undefined,
-    paymentStatus: ["paid", "consumed"].includes(existingInvoice.status) ? "paid" : existingInvoice.status === "review_required" ? "review_required" : ["failed", "expired"].includes(existingInvoice.status) ? "failed" : "pending",
+    paymentStatus: ["paid", "consumed"].includes(existingInvoice.status) ? "paid" : existingInvoice.status === "review_required" || existingInvoice.status === "needs_review" ? "review_required" : existingInvoice.status === "unpaid" ? "unpaid" : ["failed", "expired"].includes(existingInvoice.status) ? "failed" : "pending",
     paymentMessage: existingInvoice.provider === "mpesa" ? "M-Pesa payment request status is shown below." : undefined,
   } : { paymentUrl: null };
 
   if (meeting.status === "ended" || meeting.status === "expired") {
-    if (existingInvoice && ["failed", "expired"].includes(existingInvoice.status)) {
-      return await startMeteredPayment(existingInvoice, Number(existingInvoice.amount_minor), phoneInput, true);
+    if (existingInvoice && ["failed", "expired", "unpaid"].includes(existingInvoice.status) && Number(existingInvoice.amount_minor) > 0) {
+      if (!String(phoneInput ?? "").trim()) {
+        return {
+          ...existingResult,
+          paymentStatus: existingInvoice.status === "unpaid" ? "unpaid" : "failed",
+          paymentMessage: "This meeting has ended. Enter an M-Pesa number to pay the unpaid invoice.",
+        };
+      }
+      try {
+        return await startMeteredPayment(existingInvoice, Number(existingInvoice.amount_minor), phoneInput, true);
+      } catch (error) {
+        await admin.from("host_meeting_payment_intents").update({
+          status: "unpaid", gateway_response: clean((error as Error)?.message, 200) || "M-Pesa STK request failed.",
+        }).eq("id", existingInvoice.id).in("status", ["pending", "failed", "unpaid", "expired"]);
+        return {
+          paymentUrl: null, paymentProvider: "mpesa", paymentReference: existingInvoice.reference,
+          paymentStatus: "unpaid",
+          paymentMessage: "The meeting is closed. The invoice is unpaid and can be paid later.",
+        };
+      }
     }
     return existingResult;
   }
@@ -227,19 +301,45 @@ async function endMeeting(meeting: any, by: string, phoneInput?: unknown): Promi
       // Never send a second STK prompt while a previous one is still pending.
       result = existingResult;
     } else if (existingInvoice.provider !== "mpesa" && existingInvoice.checkout_url && existingInvoice.status === "pending") {
-      throw Object.assign(new Error("An older payment request is still pending. Contact Venus to reconcile it before starting a new M-Pesa request."), { status: 409 });
+      result = {
+        paymentUrl: null, paymentStatus: "unpaid", paymentReference: existingInvoice.reference,
+        paymentMessage: "An older payment request needs Venus reconciliation. The meeting is closed.",
+      };
+      await admin.from("host_meeting_payment_intents").update({ status: "unpaid" }).eq("id", existingInvoice.id);
     } else {
       const started = new Date(meeting.started_at).getTime();
-      const minutes = Math.max(1, Math.ceil((Date.now() - started) / 60000));
+      const elapsedMinutes = Math.max(1, Math.ceil((Date.now() - started) / 60000));
+      const minutes = Math.min(MAX_METERED_MINUTES, elapsedMinutes);
       const amountMinor = Math.ceil(minutes * USD_PER_HOUR * 100 / 60);
       const { error: meetingAmountError } = await admin.from("host_meetings").update({ billing_amount_minor: amountMinor }).eq("id", meeting.id);
       if (meetingAmountError) throw meetingAmountError;
-      result = await startMeteredPayment(existingInvoice, amountMinor, phoneInput);
+      const { error: invoiceAmountError } = await admin.from("host_meeting_payment_intents")
+        .update({ amount_minor: amountMinor, status: "unpaid" }).eq("id", existingInvoice.id);
+      if (invoiceAmountError) throw invoiceAmountError;
+      result = {
+        paymentUrl: null, paymentProvider: "mpesa", paymentReference: existingInvoice.reference,
+        paymentStatus: "unpaid",
+        paymentMessage: "The meeting has ended. Pay the invoice with M-Pesa when you are ready.",
+      };
+      if (String(phoneInput ?? "").trim()) {
+        try {
+          result = await startMeteredPayment({ ...existingInvoice, amount_minor: amountMinor, status: "unpaid" }, amountMinor, phoneInput);
+        } catch (error) {
+          const message = clean((error as Error)?.message, 200) || "M-Pesa STK request failed.";
+          await admin.from("host_meeting_payment_intents").update({ status: "unpaid", gateway_response: message }).eq("id", existingInvoice.id);
+          result = {
+            paymentUrl: null, paymentProvider: "mpesa", paymentReference: existingInvoice.reference,
+            paymentStatus: "unpaid",
+            paymentMessage: "The meeting has ended. The M-Pesa prompt could not be sent; pay the unpaid invoice later.",
+          };
+        }
+      }
     }
   }
 
-  // Send the final event while participants still have read access to
-  // the events topic, then close the room in Postgres.
+  // Notify attendees while they still have read access, then close the room
+  // even if payment could not start.
+  await notifyWaiting(meeting.id, "ended", { by, ...result });
   await broadcast(meeting.id, "ended", { by, ...result });
   const { error: endError } = await admin.from("host_meetings").update({ status: "ended", ended_at: endedAt, updated_at: endedAt }).eq("id", meeting.id);
   if (endError) throw endError;
@@ -279,6 +379,29 @@ Deno.serve(async (req) => {
         payments: { freeHostAccess, mode: await providerIsEnabled("mpesa") && mpesaProductionReady() ? "mpesa" : "disabled", usdPerHour: USD_PER_HOUR, maxPrepaidHours: MAX_PREPAID_HOURS, providers: { mpesa: await providerIsEnabled("mpesa") && mpesaProductionReady() }, providerIssues: { mpesa: mpesaReadinessIssues() } } });
     }
 
+    if (action === "open-payments") {
+      const payments = await unusedMeetingPayments(userId);
+      const unpaid = await unpaidMeteredInvoice(userId);
+      return response({
+        payments: payments.map((intent) => ({
+          intentId: intent.id,
+          plan: intent.plan,
+          hours: intent.hours == null ? null : Number(intent.hours),
+          minutes: intent.hours == null ? null : Math.round(Number(intent.hours) * 60),
+          amountUsd: Number(intent.amount_minor ?? 0) / 100,
+          status: intent.status === "paid" ? "paid" : intent.status === "needs_review" || intent.status === "review_required" ? "review_required" : "pending",
+          reference: intent.reference,
+          amountKes: intent.amount_kes ?? null,
+          fxRate: intent.fx_rate ? Number(intent.fx_rate) : null,
+          fxDate: intent.fx_date ?? null,
+        })),
+        unpaidInvoice: unpaid ? {
+          intentId: unpaid.id, reference: unpaid.reference, status: unpaid.status,
+          amountUsd: Number(unpaid.amount_minor ?? 0) / 100, amountKes: unpaid.amount_kes ?? null,
+        } : null,
+      });
+    }
+
     if (action === "get") {
       const code = clean(body.code, 16).toLowerCase();
       const { data: meeting, error } = await admin.from("host_meetings").select("*").eq("code", code).maybeSingle();
@@ -301,7 +424,25 @@ Deno.serve(async (req) => {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return response({ error: "Enter a valid billing email." }, 400);
       if (!plan || (plan === "prepaid" && (!Number.isInteger(minutes) || minutes! < 1 || minutes! > MAX_PREPAID_MINUTES))) return response({ error: "Choose a valid meeting duration between 1 and 480 minutes." }, 400);
       if (!await providerIsEnabled("mpesa")) return response({ error: "M-Pesa is disabled in Venus Admin.", providerIssues: mpesaReadinessIssues() }, 503);
-      if (plan === "prepaid" && !mpesaProductionReady()) return response({ error: "M-Pesa production configuration is not ready.", providerIssues: mpesaReadinessIssues() }, 503);
+      if (!mpesaProductionReady()) return response({ error: "M-Pesa production configuration is not ready.", providerIssues: mpesaReadinessIssues() }, 503);
+      if (plan === "metered") {
+        const unpaid = await unpaidMeteredInvoice(userId);
+        if (unpaid) return response({ error: "Pay the unpaid metered meeting invoice before hosting another metered meeting.", unpaidInvoice: unpaid }, 409);
+      }
+      const reusable = (await unusedMeetingPayments(userId)).find((intent) => intent.plan === plan && (intent.status === "paid" || plan !== "prepaid" || Number(intent.hours) === hours));
+      if (reusable) {
+        if (reusable.status === "needs_review" || reusable.status === "review_required") {
+          return response({ intentId: reusable.id, plan, hours, minutes, amountUsd: Number(reusable.amount_minor ?? 0) / 100, status: "review_required", provider, reference: reusable.reference, message: "This payment needs manual review. Please contact Venus support before paying again." }, 409);
+        }
+        return response({
+          intentId: reusable.id, plan, hours: reusable.hours == null ? null : Number(reusable.hours),
+          minutes: reusable.hours == null ? null : Math.round(Number(reusable.hours) * 60),
+          amountUsd: Number(reusable.amount_minor ?? 0) / 100, amountKes: reusable.amount_kes ?? undefined,
+          fxRate: reusable.fx_rate ? Number(reusable.fx_rate) : undefined, fxDate: reusable.fx_date ?? undefined,
+          status: reusable.status === "paid" ? "paid" : "requires_payment", provider, reference: reusable.reference,
+          message: reusable.status === "paid" ? "This payment is already confirmed. Continue without paying again." : "An M-Pesa payment is already pending. Check that payment instead of starting another.",
+        });
+      }
       const phone = plan === "prepaid" ? String(body.phone ?? "") : "";
       if (plan === "prepaid" && !normalizeMsisdn(phone)) return response({ error: "Enter a valid Kenyan M-Pesa number." }, 400);
       const amountMinor = plan === "prepaid" ? Math.ceil(minutes! * USD_PER_HOUR * 100 / 60) : 0;
@@ -320,7 +461,10 @@ Deno.serve(async (req) => {
         }
         return response({ error: "M-Pesa checkout could not be prepared." }, 503);
       } catch (e) {
-        await admin.from("host_meeting_payment_intents").update({ status: "failed", gateway_response: clean((e as Error).message, 200) }).eq("id", intent.id);
+        const { data: current } = await admin.from("host_meeting_payment_intents").select("checkout_request_id,status").eq("id", intent.id).maybeSingle();
+        if (!current?.checkout_request_id && current?.status === "pending") {
+          await admin.from("host_meeting_payment_intents").update({ status: "failed", gateway_response: clean((e as Error).message, 200) }).eq("id", intent.id).eq("status", "pending");
+        }
         throw e;
       }
     }
@@ -330,10 +474,16 @@ Deno.serve(async (req) => {
       const { data: intent, error } = await admin.from("host_meeting_payment_intents").select("*").eq("reference", reference).eq("user_id", userId).maybeSingle();
       if (error) throw error;
       if (!intent) return response({ error: "Payment reference not found." }, 404);
+      if (intent.checkout_request_id) {
+        const { error: reconcileError } = await admin.rpc("reconcile_stored_host_meeting_mpesa_callbacks", { p_checkout_request_id: intent.checkout_request_id });
+        if (reconcileError) console.error("[host-meeting] verify reconcile failed", reconcileError);
+        const refreshed = await admin.from("host_meeting_payment_intents").select("*").eq("id", intent.id).maybeSingle();
+        if (refreshed.data) Object.assign(intent, refreshed.data);
+      }
       if (intent.status === "paid" || intent.status === "consumed") return response({ intentId: intent.id, status: "paid", reference });
       if (intent.provider === "mpesa") {
-        if (intent.status === "review_required") return response({ intentId: intent.id, status: "review_required", reference, amountKes: intent.amount_kes ?? null, message: "M-Pesa payment needs manual review. Please contact Venus support." });
-        return response({ intentId: intent.id, status: ["failed", "cancelled", "timeout"].includes(intent.status) ? "failed" : "pending", reference, amountKes: intent.amount_kes ?? null });
+        if (intent.status === "review_required" || intent.status === "needs_review") return response({ intentId: intent.id, status: "review_required", reference, amountKes: intent.amount_kes ?? null, message: "M-Pesa payment needs manual review. Please contact Venus support." });
+        return response({ intentId: intent.id, status: ["failed", "cancelled", "timeout", "expired", "unpaid"].includes(intent.status) ? "failed" : "pending", reference, amountKes: intent.amount_kes ?? null });
       }
       if (["failed", "cancelled", "timeout", "expired"].includes(intent.status)) {
         return response({ intentId: intent.id, status: "failed", reference, message: "The previous payment attempt did not complete. Start a new M-Pesa attempt." }, 402);
@@ -360,7 +510,7 @@ Deno.serve(async (req) => {
           : Number.isInteger(legacyHours) ? legacyHours * 60 : null
         : null;
       const hours = minutes === null ? null : Number((minutes / 60).toFixed(6));
-      if (title.length < 2 || !/^[a-z0-9-]{2,48}$/.test(roomId) || password.length < 6 || password.length > 64 || !Number.isInteger(capacity) || capacity < 2 || capacity > 8) {
+      if (title.length < 2 || !/^[a-z0-9-]{2,48}$/.test(roomId) || password.length < 6 || password.length > 64 || !Number.isInteger(capacity) || capacity < 2 || capacity > MAX_MEETING_CAPACITY) {
         return response({ error: "Check the meeting title, room, password and capacity." }, 400);
       }
       const adminFreeMeeting = plan === "none" && await hasAdminFreeHostAccess(userId, authData.user.email);
@@ -388,8 +538,11 @@ Deno.serve(async (req) => {
         const { data, error } = await admin.rpc("create_host_meeting", { ...args, p_code: generateCode() });
         if (!error) { meeting = data; break; }
         if (error.code === "23505" && attempt < 7) continue;
+        if (String(error.message ?? "").includes("unpaid metered")) {
+          return response({ error: "Pay the unpaid metered meeting invoice before hosting another metered meeting." }, 409);
+        }
         if (String(error.message ?? "").includes("payment intent") || String(error.message ?? "").includes("Prepaid") || String(error.message ?? "").includes("Metered")) {
-          return response({ error: "The payment intent is invalid, expired or already used. Please start again." }, 409);
+          return response({ error: "The payment intent is invalid, expired or already used. Please resume the existing payment instead of paying again." }, 409);
         }
         throw error;
       }
@@ -418,6 +571,9 @@ Deno.serve(async (req) => {
       const { data: existingParticipant, error: existingError } = await admin.from("host_meeting_participants").select("id,state,seat")
         .eq("meeting_id", meeting.id).eq("user_id", userId).maybeSingle();
       if (existingError) throw existingError;
+      if (existingParticipant?.state === "removed") {
+        return response({ error: "The host removed you from this meeting. Ask the host to re-admit you before joining again." }, 403);
+      }
       let seat = existingParticipant?.seat ?? 0;
       if (!existingParticipant) {
         const { count, error: countError } = await admin.from("host_meeting_participants").select("id", { count: "exact", head: true })
@@ -462,7 +618,9 @@ Deno.serve(async (req) => {
         const startedAt = new Date().toISOString();
         const endsAt = target.billing_plan === "prepaid" && target.billing_hours
           ? new Date(Date.now() + target.billing_hours * 3600000).toISOString()
-          : null;
+          : target.billing_plan === "metered"
+            ? new Date(Date.now() + MAX_METERED_MINUTES * 60000).toISOString()
+            : null;
         const { error: startError } = await admin.from("host_meetings").update({
           status: "active", started_at: startedAt, ends_at: endsAt, updated_at: startedAt,
         }).eq("id", target.id).eq("status", "scheduled");
@@ -474,7 +632,10 @@ Deno.serve(async (req) => {
           const { error: admitError } = await admin.from("host_meeting_participants")
             .update({ state: "admitted", left_at: null }).eq("meeting_id", target.id).eq("state", "waiting");
           if (admitError) throw admitError;
-          for (const person of waiting ?? []) await broadcast(target.id, "admitted", { participantId: person.id });
+          for (const person of waiting ?? []) {
+            await broadcastLobby(target.id, person.id, "admitted", { participantId: person.id });
+            await broadcast(target.id, "admitted", { participantId: person.id });
+          }
         }
         await broadcast(target.id, "started", { startedAt, endsAt });
         await audit("ADMIN_START_MEETING", { code: target.code, started_at: startedAt, ends_at: endsAt });
@@ -484,7 +645,7 @@ Deno.serve(async (req) => {
       if (action === "admin-control") {
         if (target.status === "ended" || target.status === "expired") return response({ error: "This meeting has ended." }, 410);
         const kind = clean(body.kind, 32);
-        const supported = ["admit", "reject", "remove", "admitAll", "muteAll", "lowerHands", "inPerson"];
+        const supported = ["admit", "reject", "remove", "readmit", "admitAll", "muteAll", "lowerHands", "inPerson"];
         if (!supported.includes(kind)) return response({ error: "Unknown meeting control." }, 400);
         if ((kind === "muteAll" || kind === "lowerHands") && target.status !== "active") {
           return response({ error: "Live moderation controls are available only while the meeting is active." }, 409);
@@ -510,7 +671,10 @@ Deno.serve(async (req) => {
           const { error: admitError } = await admin.from("host_meeting_participants")
             .update({ state: "admitted", left_at: null }).eq("meeting_id", target.id).eq("state", "waiting");
           if (admitError) throw admitError;
-          for (const person of waiting ?? []) await broadcast(target.id, "admitted", { participantId: person.id });
+          for (const person of waiting ?? []) {
+            await broadcastLobby(target.id, person.id, "admitted", { participantId: person.id });
+            await broadcast(target.id, "admitted", { participantId: person.id });
+          }
           await audit("ADMIN_ADMIT_ALL_PARTICIPANTS", { code: target.code, count: waiting?.length ?? 0 });
           return response({ ok: true, admitted: waiting?.length ?? 0 });
         }
@@ -521,12 +685,25 @@ Deno.serve(async (req) => {
         if (personError) throw personError;
         if (!person) return response({ error: "Participant not found." }, 404);
         if (person.role === "host") return response({ error: "The host cannot be moderated from this control." }, 400);
+        if (kind === "readmit") {
+          const { data: readmitted, error: readmitError } = await admin.rpc("readmit_host_meeting_participant", {
+            p_meeting_id: target.id, p_participant_id: person.id,
+          });
+          if (readmitError) throw readmitError;
+          await broadcastLobby(target.id, person.id, readmitted?.state === "admitted" ? "admitted" : "readmitted", { participantId: person.id });
+          await audit("ADMIN_READMIT_MEETING_PARTICIPANT", { code: target.code, participant_id: person.id, display_name: person.display_name });
+          return response({ ok: true, state: readmitted?.state ?? "waiting" });
+        }
         if (person.state === "removed" || person.state === "left") return response({ ok: true, alreadyGone: true });
         if ((kind === "admit" || kind === "reject") && person.state !== "waiting") {
           return response({ error: "Only a participant waiting in the lobby can be admitted or rejected." }, 409);
         }
         const nextState = kind === "admit" ? "admitted" : "removed";
         if (nextState === "removed") {
+          await broadcastLobby(target.id, person.id, kind === "reject" ? "rejected" : "removed", {
+            participantId: person.id,
+            message: kind === "reject" ? "A Venus administrator declined your request." : "A Venus administrator removed you from this meeting.",
+          });
           await broadcast(target.id, kind === "reject" ? "rejected" : "removed", {
             participantId: person.id,
             message: kind === "reject" ? "A Venus administrator declined your request." : "A Venus administrator removed you from this meeting.",
@@ -536,7 +713,10 @@ Deno.serve(async (req) => {
           state: nextState, left_at: nextState === "removed" ? new Date().toISOString() : null,
         }).eq("id", person.id);
         if (updateError) throw updateError;
-        if (nextState === "admitted") await broadcast(target.id, "admitted", { participantId: person.id });
+        if (nextState === "admitted") {
+          await broadcastLobby(target.id, person.id, "admitted", { participantId: person.id });
+          await broadcast(target.id, "admitted", { participantId: person.id });
+        }
         const auditAction = kind === "admit" ? "ADMIN_ADMIT_MEETING_PARTICIPANT"
           : kind === "reject" ? "ADMIN_REJECT_MEETING_PARTICIPANT" : "ADMIN_REMOVE_MEETING_PARTICIPANT";
         await audit(auditAction, { code: target.code, participant_id: person.id, display_name: person.display_name });
@@ -579,13 +759,8 @@ Deno.serve(async (req) => {
     if (action === "expire") {
       if (meeting.status === "ended") return response({ ok: true, expired: true });
       if (!meeting.ends_at || new Date(meeting.ends_at).getTime() > Date.now()) return response({ ok: true, expired: false });
-      const endedAt = new Date().toISOString();
-      // Keep the read-only events channel authorized long enough for every
-      // connected attendee to receive the final expiry event.
-      await broadcast(meeting.id, "ended", { by: "the Venus meeting timer", paymentUrl: null });
-      const { error } = await admin.from("host_meetings").update({ status: "ended", ended_at: endedAt, updated_at: endedAt }).eq("id", meeting.id);
-      if (error) throw error;
-      return response({ ok: true, expired: true });
+      const result = await endMeeting(meeting, "the Venus meeting timer");
+      return response({ ok: true, expired: true, ...result });
     }
 
     const endedActionAllowed = action === "history" || action === "attendance" || action === "file-url" ||
@@ -605,6 +780,13 @@ Deno.serve(async (req) => {
     }
 
     if (action === "history") {
+      if (participant.state !== "admitted") {
+        return response({
+          participants: [publicParticipant(participant)],
+          messages: [],
+          meeting: publicMeeting(meeting),
+        });
+      }
       const [{ data: participants }, { data: messages }] = await Promise.all([
         admin.from("host_meeting_participants").select("*").eq("meeting_id", meeting.id).in("state", ["waiting", "admitted"]),
         admin.from("host_meeting_messages").select("*").eq("meeting_id", meeting.id).order("id").limit(300),
@@ -625,7 +807,7 @@ Deno.serve(async (req) => {
       const { data: rows, error } = await admin.from("host_meeting_participants").select("*").eq("meeting_id", meeting.id).order("joined_at");
       if (error) throw error;
       return response({ records: (rows ?? []).map((p: any) => ({
-        name: p.display_name, role: p.role, joinedAt: new Date(p.joined_at).getTime(),
+        id: p.id, name: p.display_name, role: p.role, state: p.state, joinedAt: new Date(p.joined_at).getTime(),
         leftAt: p.left_at ? new Date(p.left_at).getTime() : null,
       })) });
     }
@@ -648,14 +830,15 @@ Deno.serve(async (req) => {
     }
 
     if (action === "file-url") {
+      if (participant.state !== "admitted") return response({ error: "Wait until the host admits you." }, 403);
       const fileId = clean(body.fileId, 64);
       const { data: file, error } = await admin.from("host_meeting_files").select("storage_path,mime_type")
         .eq("id", fileId).eq("meeting_id", meeting.id).maybeSingle();
       if (error) throw error;
       if (!file) return response({ error: "File not available." }, 404);
-      const { data: signed, error: signedError } = await admin.storage.from("host-meeting-files").createSignedUrl(file.storage_path, 28800);
+      const { data: signed, error: signedError } = await admin.storage.from("host-meeting-files").createSignedUrl(file.storage_path, SIGNED_FILE_URL_SECONDS);
       if (signedError) throw signedError;
-      return response({ url: signed.signedUrl, mimeType: file.mime_type });
+      return response({ url: signed.signedUrl, mimeType: file.mime_type, expiresIn: SIGNED_FILE_URL_SECONDS });
     }
 
     if (action === "chat") {
@@ -676,7 +859,11 @@ Deno.serve(async (req) => {
       const kind = clean(body.kind, 32);
       if (kind === "start") {
         const startedAt = meeting.started_at ?? new Date().toISOString();
-        const endsAt = meeting.billing_plan === "prepaid" && meeting.billing_hours ? new Date(new Date(startedAt).getTime() + meeting.billing_hours * 3600000).toISOString() : null;
+        const endsAt = meeting.billing_plan === "prepaid" && meeting.billing_hours
+          ? new Date(new Date(startedAt).getTime() + meeting.billing_hours * 3600000).toISOString()
+          : meeting.billing_plan === "metered"
+            ? new Date(new Date(startedAt).getTime() + MAX_METERED_MINUTES * 60000).toISOString()
+            : null;
         const { error } = await admin.from("host_meetings").update({ status: "active", started_at: startedAt, ends_at: endsAt, updated_at: new Date().toISOString() }).eq("id", meeting.id);
         if (error) throw error;
         if (meeting.entry === "together") {
@@ -684,14 +871,18 @@ Deno.serve(async (req) => {
           if (waitingError) throw waitingError;
           const { error: admitError } = await admin.from("host_meeting_participants").update({ state: "admitted" }).eq("meeting_id", meeting.id).eq("state", "waiting");
           if (admitError) throw admitError;
-          for (const target of waiting ?? []) await broadcast(meeting.id, "admitted", { participantId: target.id });
+          for (const target of waiting ?? []) {
+            await broadcastLobby(meeting.id, target.id, "admitted", { participantId: target.id });
+            await broadcast(meeting.id, "admitted", { participantId: target.id });
+          }
         }
+        await notifyWaiting(meeting.id, "started", { startedAt, endsAt });
         await broadcast(meeting.id, "started", { startedAt, endsAt });
         return response({ ok: true });
       }
       if (kind === "end") return response({ ok: true, ...(await endMeeting(meeting, participant.display_name, body.phone)) });
       const targetId = clean(body.participantId, 64);
-      if (["admit", "reject", "remove", "muteAll", "lowerHands", "inPerson", "admitAll"].includes(kind)) {
+      if (["admit", "reject", "remove", "readmit", "muteAll", "lowerHands", "inPerson", "admitAll"].includes(kind)) {
         if (kind === "inPerson") {
           const on = Boolean(body.on);
           const { error } = await admin.from("host_meetings").update({ in_person: on, updated_at: new Date().toISOString() }).eq("id", meeting.id);
@@ -704,7 +895,10 @@ Deno.serve(async (req) => {
           if (lookupError) throw lookupError;
           const { error } = await admin.from("host_meeting_participants").update({ state: "admitted" }).eq("meeting_id", meeting.id).eq("state", "waiting");
           if (error) throw error;
-          for (const target of waiting ?? []) await broadcast(meeting.id, "admitted", { participantId: target.id });
+          for (const target of waiting ?? []) {
+            await broadcastLobby(meeting.id, target.id, "admitted", { participantId: target.id });
+            await broadcast(meeting.id, "admitted", { participantId: target.id });
+          }
           return response({ ok: true });
         }
         if (kind === "muteAll" || kind === "lowerHands") {
@@ -714,10 +908,24 @@ Deno.serve(async (req) => {
         const { data: target, error } = await admin.from("host_meeting_participants").select("*").eq("id", targetId).eq("meeting_id", meeting.id).maybeSingle();
         if (error) throw error;
         if (!target) return response({ error: "Participant not found." }, 404);
+        if (kind === "readmit") {
+          const { data: readmitted, error: readmitError } = await admin.rpc("readmit_host_meeting_participant", {
+            p_meeting_id: meeting.id, p_participant_id: target.id,
+          });
+          if (readmitError) return response({ error: clean(readmitError.message, 200) || "That participant could not be re-admitted." }, 409);
+          const nextState = readmitted?.state === "admitted" ? "admitted" : "waiting";
+          await broadcastLobby(meeting.id, target.id, nextState === "admitted" ? "admitted" : "readmitted", { participantId: target.id });
+          if (nextState === "admitted") await broadcast(meeting.id, "admitted", { participantId: target.id });
+          return response({ ok: true, state: nextState });
+        }
         const state = kind === "admit" ? "admitted" : kind === "reject" ? "removed" : "removed";
         if (state === "removed") {
           // Deliver the final removal event before RLS revokes the attendee's
           // read access to the events topic.
+          await broadcastLobby(meeting.id, target.id, kind === "reject" ? "rejected" : "removed", {
+            participantId: target.id,
+            message: kind === "reject" ? "The host declined your request." : "The host removed you from this meeting.",
+          });
           await broadcast(meeting.id, kind === "reject" ? "rejected" : "removed", {
             participantId: target.id,
             message: kind === "reject" ? "The host declined your request." : "The host removed you from this meeting.",
@@ -725,7 +933,10 @@ Deno.serve(async (req) => {
         }
         const { error: updateError } = await admin.from("host_meeting_participants").update({ state, left_at: state === "removed" ? new Date().toISOString() : null }).eq("id", target.id);
         if (updateError) throw updateError;
-        if (state === "admitted") await broadcast(meeting.id, "admitted", { participantId: target.id });
+        if (state === "admitted") {
+          await broadcastLobby(meeting.id, target.id, "admitted", { participantId: target.id });
+          await broadcast(meeting.id, "admitted", { participantId: target.id });
+        }
         return response({ ok: true });
       }
       return response({ error: "Unknown host action." }, 400);

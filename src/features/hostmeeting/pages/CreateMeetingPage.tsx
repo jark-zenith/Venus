@@ -3,13 +3,13 @@ import { Page, Breadcrumb } from "../components/Frame";
 import { navigate } from "../lib/router";
 import { roomById, ROOMS, floorLabel } from "../data/rooms";
 import { generatePassword } from "../lib/password";
-import { api, type MeetingPublic, type PaymentIntent, type PaymentsConfig } from "../lib/api";
+import { api, type MeetingPublic, type OpenMeetingPayment, type PaymentIntent, type PaymentsConfig } from "../lib/api";
 import { PaymentPrompt, PlanPicker, type PlanChoice } from "../billing/PaymentPanel";
 import { formatDurationMinutes, formatUsd, prepaidMinutesAmount, USD_PER_HOUR, MAX_PREPAID_MINUTES } from "../billing/pricing";
 import { addHistory, saveHostKey, saveHostPassword } from "../lib/prefs";
 import { InvitationCard, CopyButton } from "../components/Invitation";
 import { PRESETS, type Atmosphere } from "../three/atmosphere";
-import { MEETING_ROOM_ID } from "../lib/config";
+import { MAX_MEETING_CAPACITY, MEETING_ROOM_ID } from "../lib/config";
 
 function readSessionJson(key: string): any {
   try { return JSON.parse(sessionStorage.getItem(key) ?? "null"); } catch { return null; }
@@ -49,7 +49,8 @@ export default function CreateMeetingPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState(() => generatePassword());
   const [showPw, setShowPw] = useState(true);
-  const [capacity, setCapacity] = useState(Math.min(room.capacity, 8));
+  const maxCapacity = Math.min(room.capacity, MAX_MEETING_CAPACITY);
+  const [capacity, setCapacity] = useState(maxCapacity);
   const [atmosphere, setAtmosphere] = useState<Atmosphere>("golden");
   const [branding, setBranding] = useState("");
   const [lobby, setLobby] = useState(true);
@@ -62,10 +63,45 @@ export default function CreateMeetingPage() {
   const [paymentsConfig, setPaymentsConfig] = useState<PaymentsConfig | null>(null);
   const [paying, setPaying] = useState(false);
   const [paidDraft, setPaidDraft] = useState<{ draft: MeetingDraft; pending: PendingPayment } | null>(null);
+  const [resumePayment, setResumePayment] = useState<OpenMeetingPayment | null>(null);
+  const [unpaidInvoice, setUnpaidInvoice] = useState<{ reference: string; amountUsd: number } | null>(null);
+
+  const currentDraft = (): MeetingDraft => ({
+    title, email, roomId, capacity, atmosphere, appearance: room.style,
+    branding, lobby, entry: together ? "together" : "individual", inPerson,
+  });
+
+  const applyOpenPayment = (payment: OpenMeetingPayment) => {
+    setResumePayment(payment);
+    if (payment.plan === "prepaid" && payment.minutes) setPlan({ plan: "prepaid", minutes: payment.minutes });
+    if (payment.plan === "metered") setPlan({ plan: "metered", minutes: 60 });
+    if (payment.status === "paid" && payment.plan === "prepaid" && payment.minutes) {
+      setPaidDraft({
+        draft: currentDraft(),
+        pending: { reference: payment.reference, minutes: payment.minutes, intentId: payment.intentId },
+      });
+    }
+  };
 
   useEffect(() => {
     let live = true;
-    api.config().then((c) => { if (live) setPaymentsConfig(c.payments ?? null); }).catch(() => { if (live) setPaymentsConfig(null); });
+    api.config().then((c) => {
+      if (!live) return;
+      setPaymentsConfig(c.payments ?? null);
+      if (c.payments?.providers?.mpesa !== true) setPlan((current) => current.plan === "metered" ? { plan: "prepaid", minutes: current.minutes || 60 } : current);
+    }).catch(() => { if (live) setPaymentsConfig(null); });
+    const rawDraft = readSessionJson("venus-hm-draft");
+    if (rawDraft && typeof rawDraft === "object" && !Array.isArray(rawDraft)) {
+      if (typeof rawDraft.title === "string") setTitle(rawDraft.title);
+      if (typeof rawDraft.email === "string") setEmail(rawDraft.email);
+      if (Number.isInteger(Number(rawDraft.capacity))) setCapacity(Math.max(2, Math.min(maxCapacity, Number(rawDraft.capacity))));
+    }
+    api.openPayments().then((open) => {
+      if (!live) return;
+      if (open.unpaidInvoice) setUnpaidInvoice({ reference: open.unpaidInvoice.reference, amountUsd: open.unpaidInvoice.amountUsd });
+      const reusable = (open.payments ?? []).find((payment) => payment.status === "paid" || payment.status === "pending");
+      if (reusable) applyOpenPayment(reusable);
+    }).catch(() => { /* signed-out visitors still see the form */ });
     const params = new URLSearchParams(window.location.search);
     const reference = params.get("payment_reference");
     if (reference) {
@@ -104,7 +140,7 @@ export default function CreateMeetingPage() {
             title: typeof safeDraft.title === "string" ? safeDraft.title : "",
             email: typeof safeDraft.email === "string" ? safeDraft.email : "",
             roomId: typeof safeDraft.roomId === "string" ? safeDraft.roomId : roomId,
-            capacity: Math.max(2, Math.min(room.capacity, Number(safeDraft.capacity) || Math.min(room.capacity, 8))),
+            capacity: Math.max(2, Math.min(maxCapacity, Number(safeDraft.capacity) || maxCapacity)),
             atmosphere: typeof safeDraft.atmosphere === "string" ? safeDraft.atmosphere : "golden",
             appearance: typeof safeDraft.appearance === "string" ? safeDraft.appearance : room.style,
             branding: typeof safeDraft.branding === "string" ? safeDraft.branding : "",
@@ -138,14 +174,15 @@ export default function CreateMeetingPage() {
     setBusy(true);
     setErr(null);
     try {
+      const draft = currentDraft();
       const out = await api.create({
-        ...paidDraft.draft,
+        ...draft,
         password,
         billing: { plan: "prepaid", minutes: paidDraft.pending.minutes, intentId: paidDraft.pending.intentId },
       });
       saveHostKey(out.meeting.code, out.hostKey);
       saveHostPassword(out.meeting.code, password);
-      addHistory({ code: out.meeting.code, title: out.meeting.title, roomId: paidDraft.draft.roomId, role: "host", at: Date.now() });
+      addHistory({ code: out.meeting.code, title: out.meeting.title, roomId: draft.roomId, role: "host", at: Date.now() });
       sessionStorage.removeItem("venus-hm-draft");
       sessionStorage.removeItem("venus-hm-pending-payment");
       window.history.replaceState(null, "", window.location.pathname);
@@ -154,6 +191,7 @@ export default function CreateMeetingPage() {
       window.scrollTo(0, 0);
     } catch (error) {
       setErr((error as Error).message);
+      setPaidDraft(paidDraft);
     } finally {
       setBusy(false);
     }
@@ -170,10 +208,23 @@ export default function CreateMeetingPage() {
       void createFreeMeeting();
       return;
     }
-    sessionStorage.setItem("venus-hm-draft", JSON.stringify({
-      title, email, roomId, capacity, atmosphere, appearance: room.style,
-      branding, lobby, entry: together ? "together" : "individual", inPerson,
-    }));
+    if (!Number.isInteger(capacity) || capacity < 2 || capacity > maxCapacity) {
+      setErr(`Choose a participant capacity between 2 and ${maxCapacity}.`);
+      return;
+    }
+    if (plan.plan === "metered" && unpaidInvoice) {
+      setErr("Pay the unpaid metered meeting invoice before hosting another metered meeting.");
+      return;
+    }
+    if (plan.plan === "metered" && paymentsConfig?.providers?.mpesa !== true) {
+      setErr("Metered meetings need M-Pesa. Choose a prepaid duration after M-Pesa is available, or wait until Venus enables it.");
+      return;
+    }
+    sessionStorage.setItem("venus-hm-draft", JSON.stringify(currentDraft()));
+    if (resumePayment?.status === "paid" && resumePayment.plan === "prepaid" && resumePayment.minutes) {
+      setPaidDraft({ draft: currentDraft(), pending: { reference: resumePayment.reference, minutes: resumePayment.minutes, intentId: resumePayment.intentId } });
+      return;
+    }
     setPaying(true);
   };
 
@@ -206,7 +257,19 @@ export default function CreateMeetingPage() {
       addHistory({ code: out.meeting.code, title: out.meeting.title, roomId, role: "host", at: Date.now() });
       setCreated({ meeting: out.meeting, hostKey: out.hostKey, password });
       window.scrollTo(0, 0);
-    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    } catch (e) {
+      setErr((e as Error).message);
+      setResumePayment({
+        intentId: intent.intentId, plan: intent.plan, hours: intent.hours, minutes: intent.minutes,
+        amountUsd: intent.amountUsd, status: intent.plan === "prepaid" ? "paid" : "pending", reference: intent.reference ?? "",
+      });
+      if (intent.plan === "prepaid") {
+        setPaidDraft({
+          draft: currentDraft(),
+          pending: { reference: intent.reference ?? "", minutes: plan.minutes, intentId: intent.intentId },
+        });
+      }
+    } finally { setBusy(false); }
   };
 
   if (created) {
@@ -236,10 +299,13 @@ export default function CreateMeetingPage() {
       <p className="eyebrow">VenusHQ meetings</p>
       <h1 className="display mt-2 text-3xl">Set up a meeting</h1>
       <p className="mt-2 text-[var(--hq-mist)]">{room.name} in the Venus Tower. Set a password, then share the invitation.</p>
-      {paidDraft && <p role="status" className="mt-3 rounded-xl border border-[var(--hq-brand)]/40 bg-[var(--hq-brand)]/5 px-3 py-2 text-sm">Payment verified. Re-enter your meeting password to complete setup. Venus does not retain the password during the payment redirect.</p>}
+      {paidDraft && <p role="status" className="mt-3 rounded-xl border border-[var(--hq-brand)]/40 bg-[var(--hq-brand)]/5 px-3 py-2 text-sm">Payment verified. Re-enter your meeting password to complete setup. Venus keeps this unused payment so you do not have to pay again if setup is interrupted.</p>}
+      {resumePayment?.status === "pending" && !paying && <p role="status" className="mt-3 rounded-xl border border-[var(--hq-line)] px-3 py-2 text-sm">An M-Pesa payment is already pending. Continue to check that payment instead of starting another.</p>}
+      {unpaidInvoice && <p role="status" className="mt-3 rounded-xl border border-[var(--hq-danger)]/40 bg-[var(--hq-danger)]/10 px-3 py-2 text-sm">You have an unpaid metered meeting invoice ({formatUsd(unpaidInvoice.amountUsd)}). Pay it from the ended meeting before hosting another pay-as-you-go room.</p>}
       {paying && (
         <PaymentPrompt choice={plan} email={email} onEmailChange={setEmail} paymentsConfig={paymentsConfig}
-        onPaid={createAfterPayment} onCancel={() => { setPaying(false); sessionStorage.removeItem("venus-hm-draft"); sessionStorage.removeItem("venus-hm-pending-payment"); }} />
+        resumePayment={resumePayment}
+        onPaid={createAfterPayment} onCancel={() => { setPaying(false); }} />
       )}
       <form onSubmit={submit} className="mt-8 space-y-6">
         <div>
@@ -253,7 +319,7 @@ export default function CreateMeetingPage() {
         </div>}
         <div>
           <p className="label">Meeting room</p>
-          <p className="rounded-lg border border-[var(--hq-line)] px-3 py-2 text-sm">{room.name} · {floorLabel(room.floor)} — up to {room.capacity}</p>
+          <p className="rounded-lg border border-[var(--hq-line)] px-3 py-2 text-sm">{room.name} · {floorLabel(room.floor)} — up to {maxCapacity}</p>
           <p className="mt-1.5 text-xs text-[var(--hq-mist)]">{room.tagline}</p>
         </div>
         <div>
@@ -268,8 +334,8 @@ export default function CreateMeetingPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="cap">Participant capacity: {capacity}</label>
-            <input id="cap" type="range" min={2} max={room.capacity} value={capacity} onChange={(e) => setCapacity(Number(e.target.value))} className="w-full accent-[var(--vhq-blue)]" />
-            <p className="text-xs text-[var(--hq-mist)]">This room seats up to {room.capacity}.</p>
+            <input id="cap" type="range" min={2} max={maxCapacity} value={capacity} onChange={(e) => setCapacity(Number(e.target.value))} className="w-full accent-[var(--vhq-blue)]" />
+            <p className="text-xs text-[var(--hq-mist)]">This room seats up to {maxCapacity}.</p>
           </div>
           <div>
             <span className="label">Time of day</span>
@@ -285,7 +351,7 @@ export default function CreateMeetingPage() {
           <Toggle checked={together} onChange={setTogether} label="Everyone walks in together" hint="Guests wait until you start the meeting. Off: people take a seat as they arrive." />
           <Toggle checked={inPerson} onChange={setInPerson} label="We are all in one room" hint="In-person mode: speakers start off on every device to prevent echo. You can change it during the meeting." />
         </div>
-        {paidDraft ? <p className="rounded-xl border border-[var(--hq-line)] px-3 py-3 text-sm">Payment confirmed · {formatUsd(prepaidMinutesAmount(paidDraft.pending.minutes))} prepaid for {formatDurationMinutes(paidDraft.pending.minutes)}.</p> : paymentsConfig?.freeHostAccess ? <p className="rounded-xl border border-[var(--hq-brand)]/40 bg-[var(--hq-brand)]/5 px-3 py-3 text-sm">Administrator testing access · Hosting is free for this account. No payment or billing duration is required.</p> : <PlanPicker value={plan} onChange={setPlan} />}
+        {paidDraft ? <p className="rounded-xl border border-[var(--hq-line)] px-3 py-3 text-sm">Payment confirmed · {formatUsd(prepaidMinutesAmount(paidDraft.pending.minutes))} prepaid for {formatDurationMinutes(paidDraft.pending.minutes)}.</p> : paymentsConfig?.freeHostAccess ? <p className="rounded-xl border border-[var(--hq-brand)]/40 bg-[var(--hq-brand)]/5 px-3 py-3 text-sm">Administrator testing access · Hosting is free for this account. No payment or billing duration is required.</p> : <PlanPicker value={plan} onChange={setPlan} mpesaReady={paymentsConfig?.providers?.mpesa === true} meteredBlocked={Boolean(unpaidInvoice)} />}
         {err && <p role="alert" className="rounded-lg border border-[var(--hq-danger)]/50 bg-[var(--hq-danger)]/10 px-3 py-2 text-sm text-[var(--hq-danger)]">{err}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <button className="btn-primary w-full sm:w-auto" disabled={busy}>
