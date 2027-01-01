@@ -24,15 +24,18 @@ export function matchAppRoute(pathname: string): AppRoute | undefined {
 }
 
 /**
- * Accept only same-site React routes as post-login destinations, so a crafted
- * ?next= value can never send someone to another website.
+ * Accept same-site React routes and the two legacy account destinations used
+ * by existing account/verification flows. Never accept an external origin.
  */
 export function safeNextPath(value: string | null | undefined, fallback = "/workspace"): string {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return fallback;
   try {
     const url = new URL(value, "https://venus.invalid");
     if (url.origin !== "https://venus.invalid") return fallback;
-    return matchAppRoute(url.pathname) ? url.pathname + url.search : fallback;
+    const legacyAccountPath = /^\\/(?:account|verify)\\/?$/i.test(url.pathname);
+    return matchAppRoute(url.pathname) || legacyAccountPath
+      ? url.pathname + url.search + url.hash
+      : fallback;
   } catch {
     return fallback;
   }
