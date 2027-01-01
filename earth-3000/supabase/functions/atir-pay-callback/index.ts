@@ -6,7 +6,7 @@ const ack = () => new Response(JSON.stringify({ ResultCode: 0, ResultDesc: 'Acce
 
 Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 })
-  const url = new URL(req.url), secret = Deno.env.get('ATIR_MPESA_CALLBACK_TOKEN') ?? '', reference = url.searchParams.get('ref') ?? ''
+  const url = new URL(req.url), secret = Deno.env.get('MPESA_CALLBACK_TOKEN') ?? '', reference = url.searchParams.get('ref') ?? ''
   if (secret.length < 24 || !same(url.searchParams.get('token') ?? '', secret)) return new Response('Forbidden', { status: 403 })
   const cb = (await req.json().catch(() => null))?.Body?.stkCallback
   if (!cb?.CheckoutRequestID || !/^ATIR-[0-9a-f]{32}$/.test(reference)) return ack()

@@ -153,12 +153,12 @@ describe('city-welcome', () => {
 
 describe('atir-pay', () => {
   const ref = 'ATIR-' + 'b'.repeat(32), id = '00000000-0000-4000-8000-000000000001', token = 'atir-callback-token-long-enough', buy = { package: id, phone: '0712 345 678', price: 19 }
-  const ready = () => Object.assign(env, { ATIR_MPESA_ENV: 'production', ATIR_MPESA_CONSUMER_KEY: 'atirkey', ATIR_MPESA_CONSUMER_SECRET: 'atirsecret', ATIR_MPESA_SHORTCODE: '4000001', ATIR_MPESA_PASSKEY: 'pass', ATIR_MPESA_CALLBACK_TOKEN: token })
+  const ready = () => Object.assign(env, { MPESA_ENV: 'production', MPESA_CONSUMER_KEY: 'atirkey', MPESA_CONSUMER_SECRET: 'atirsecret', MPESA_SHORTCODE: '4000001', MPESA_TRANSACTION_TYPE: 'CustomerBuyGoodsOnline', MPESA_PARTYB: '1788861', MPESA_PASSKEY: 'pass', MPESA_CALLBACK_TOKEN: token })
   const world = (stk: unknown = { ResponseCode: '0', CheckoutRequestID: 'ws_9' }) => (h: Hit) => h.url.includes('atir_create_order') ? json({ id, reference: ref, method: h.body.p_method, price_kes: 19, phone: '+254712345678' }) : h.url.includes('city_settings') ? json({ atir_till: '1788861' }) : h.url.includes('/oauth/') ? json({ access_token: 'at' }) : h.url.includes('processrequest') ? json(stk) : undefined
-  it('shows the till and the amount when ATIR\'s own keys are missing, even if the city has keys', async () => {
-    Object.assign(env, { MPESA_ENV: 'production', MPESA_CONSUMER_KEY: 'city', MPESA_CONSUMER_SECRET: 'city', MPESA_SHORTCODE: '1', MPESA_PASSKEY: 'p', MPESA_CALLBACK_TOKEN: token }); answer = world()
+  it('shows the till and the amount when a key is missing or the keys are for practice', async () => {
+    for (const k of Object.keys(env)) if (k.startsWith('MPESA_')) delete env[k]; answer = world()
     expect(await (await (await load('atir-pay'))(post(buy))).json()).toEqual({ id, reference: ref, method: 'till', amount_kes: 19, till: '1788861' }); expect(to('safaricom')).toHaveLength(0)
-    ready(); env.ATIR_MPESA_ENV = 'sandbox'; expect((await (await (await load('atir-pay'))(post(buy))).json()).method).toBe('till'); expect(to('safaricom')).toHaveLength(0)
+    ready(); env.MPESA_ENV = 'sandbox'; expect((await (await (await load('atir-pay'))(post(buy))).json()).method).toBe('till'); expect(to('safaricom')).toHaveLength(0)
   })
   it('asks the phone for the exact amount, paid to ATIR\'s till', async () => {
     ready(); answer = world(); const r = await (await load('atir-pay'))(post({ ...buy, amount: 1 })), t = await r.text(); expect(JSON.parse(t)).toMatchObject({ method: 'prompt', amount_kes: 19 }); expect(t).not.toMatch(/atirsecret|long-enough/)
@@ -168,7 +168,7 @@ describe('atir-pay', () => {
     ready(); const f = await load('atir-pay'); answer = (h) => (h.url.includes('atir_create_order') ? json({ code: 'P0003', message: 'This number has already had this offer today' }, 400) : undefined); const r = await f(post(buy)); expect(r.status).toBe(409); expect((await r.json()).error).toMatch(/already had/)
     answer = world({ ResponseCode: '1', ResponseDescription: 'no' }); expect((await f(post(buy))).status).toBe(502); expect(to('atir_fail')).toHaveLength(1); expect((await f(post({ ...buy, price: 1.5 }))).status).toBe(400)
   })
-  it('tells only the owner which keys are missing', async () => { const f = await load('atir-pay'); answer = (h) => (h.url.includes('is_city_admin') ? json(true) : undefined); expect((await (await f(post({ action: 'status' }))).json()).missing).toHaveLength(6); answer = (h) => (h.url.includes('is_city_admin') ? json(false) : undefined); expect((await f(post({ action: 'status' }))).status).toBe(403) })
+  it('tells only the owner which keys are missing', async () => { for (const k of Object.keys(env)) if (k.startsWith('MPESA_')) delete env[k]; const f = await load('atir-pay'); answer = (h) => (h.url.includes('is_city_admin') ? json(true) : undefined); expect((await (await f(post({ action: 'status' }))).json()).missing).toHaveLength(8); answer = (h) => (h.url.includes('is_city_admin') ? json(false) : undefined); expect((await f(post({ action: 'status' }))).status).toBe(403) })
   it('believes only a callback with the secret', async () => {
     ready(); const f = await load('atir-pay-callback'), cb = (code: unknown) => ({ Body: { stkCallback: { CheckoutRequestID: 'ws_9', ResultCode: code, CallbackMetadata: { Item: [{ Name: 'Amount', Value: 19 }, { Name: 'MpesaReceiptNumber', Value: 'TAB1C2D3E4' }] } } } })
     expect((await f(post(cb(0), `?ref=${ref}&token=wrong`))).status).toBe(403); expect(to('atir_finish')).toHaveLength(0); expect((await f(post(cb(0), `?ref=${ref}&token=${token}`))).status).toBe(200); expect(to('atir_finish')[0].body).toEqual({ p_reference: ref, p_checkout: 'ws_9', p_paid: true, p_receipt: 'TAB1C2D3E4', p_amount_kes: 19 })

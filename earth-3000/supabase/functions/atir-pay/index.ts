@@ -1,15 +1,15 @@
 // Orders from ATIR Network, paid in Kenyan shillings to ATIR's own Buy Goods till. Venus Coins are never involved.
-// With ATIR's own Daraja keys the phone gets an M-Pesa prompt. Without them the visitor is shown the till and the amount.
-// Secrets, all ATIR's own: ATIR_MPESA_ENV (production), ATIR_MPESA_CONSUMER_KEY, ATIR_MPESA_CONSUMER_SECRET, ATIR_MPESA_SHORTCODE, ATIR_MPESA_PASSKEY, ATIR_MPESA_CALLBACK_TOKEN.
+// The phone gets an M-Pesa prompt, sent with the same MPESA_* secrets as coin top-ups (city-pay), which pay into ATIR's till.
+// If a secret is missing, the visitor is shown the till and the amount instead.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const env = (k: string) => Deno.env.get(k) ?? ''
 const ORIGINS = ['https://venuswork.co.ke', 'https://www.venuswork.co.ke', 'http://localhost:3000', env('CITY_ORIGIN')].filter(Boolean)
 const cors = (req: Request) => { const o = req.headers.get('origin') ?? ''; return { ...(ORIGINS.includes(o) ? { 'access-control-allow-origin': o } : {}), 'access-control-allow-headers': 'authorization, x-client-info, apikey, content-type', vary: 'origin' } }
-const KEYS = ['ATIR_MPESA_ENV', 'ATIR_MPESA_CONSUMER_KEY', 'ATIR_MPESA_CONSUMER_SECRET', 'ATIR_MPESA_SHORTCODE', 'ATIR_MPESA_PASSKEY', 'ATIR_MPESA_CALLBACK_TOKEN']
+const KEYS = ['MPESA_ENV', 'MPESA_TRANSACTION_TYPE', 'MPESA_CONSUMER_KEY', 'MPESA_CONSUMER_SECRET', 'MPESA_SHORTCODE', 'MPESA_PARTYB', 'MPESA_PASSKEY', 'MPESA_CALLBACK_TOKEN']
 const API = 'https://api.safaricom.co.ke'
 /** What is still needed before prompts can be sent. Practice mode is refused, because a practice payment must never release a real bundle. */
-const missing = () => [...KEYS.filter((k) => !env(k)), ...(env('ATIR_MPESA_ENV') && env('ATIR_MPESA_ENV') !== 'production' ? ['ATIR_MPESA_ENV must be production'] : []), ...(env('ATIR_MPESA_CALLBACK_TOKEN') && env('ATIR_MPESA_CALLBACK_TOKEN').length < 24 ? ['ATIR_MPESA_CALLBACK_TOKEN must have at least 24 characters'] : [])]
+const missing = () => [...KEYS.filter((k) => !env(k)), ...(env('MPESA_ENV') && env('MPESA_ENV') !== 'production' ? ['MPESA_ENV must be production'] : []), ...(env('MPESA_CALLBACK_TOKEN') && env('MPESA_CALLBACK_TOKEN').length < 24 ? ['MPESA_CALLBACK_TOKEN must have at least 24 characters'] : [])]
 
 Deno.serve(async (req: Request) => {
   const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors(req), 'content-type': 'application/json', 'cache-control': 'no-store' } })
@@ -37,15 +37,15 @@ Deno.serve(async (req: Request) => {
   if (!prompt) return reply(200, order)
 
   const at = new Date(Date.now() + 3 * 3600e3).toISOString().replace(/[-:T]/g, '').slice(0, 14), phone = String(o.phone).slice(1)
-  const callback = `${env('SUPABASE_URL')}/functions/v1/atir-pay-callback?ref=${o.reference}&token=${encodeURIComponent(env('ATIR_MPESA_CALLBACK_TOKEN'))}`
+  const callback = `${env('SUPABASE_URL')}/functions/v1/atir-pay-callback?ref=${o.reference}&token=${encodeURIComponent(env('MPESA_CALLBACK_TOKEN'))}`
   let sent = false
   try {
-    const auth = await fetch(`${API}/oauth/v1/generate?grant_type=client_credentials`, { headers: { authorization: 'Basic ' + btoa(`${env('ATIR_MPESA_CONSUMER_KEY')}:${env('ATIR_MPESA_CONSUMER_SECRET')}`) }, signal: AbortSignal.timeout(15000) })
+    const auth = await fetch(`${API}/oauth/v1/generate?grant_type=client_credentials`, { headers: { authorization: 'Basic ' + btoa(`${env('MPESA_CONSUMER_KEY')}:${env('MPESA_CONSUMER_SECRET')}`) }, signal: AbortSignal.timeout(15000) })
     if (!auth.ok) throw new Error(`Daraja sign-in failed: ${auth.status}`)
     const token = (await auth.json()).access_token
     sent = true
     const r = await fetch(`${API}/mpesa/stkpush/v1/processrequest`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, signal: AbortSignal.timeout(20000),
-      body: JSON.stringify({ BusinessShortCode: env('ATIR_MPESA_SHORTCODE'), Password: btoa(`${env('ATIR_MPESA_SHORTCODE')}${env('ATIR_MPESA_PASSKEY')}${at}`), Timestamp: at, TransactionType: 'CustomerBuyGoodsOnline', Amount: o.price_kes, PartyA: phone, PartyB: till, PhoneNumber: phone, CallBackURL: callback, AccountReference: 'ATIR', TransactionDesc: 'ATIR bundle' }) })
+      body: JSON.stringify({ BusinessShortCode: env('MPESA_SHORTCODE'), Password: btoa(`${env('MPESA_SHORTCODE')}${env('MPESA_PASSKEY')}${at}`), Timestamp: at, TransactionType: env('MPESA_TRANSACTION_TYPE'), Amount: o.price_kes, PartyA: phone, PartyB: env('MPESA_PARTYB'), PhoneNumber: phone, CallBackURL: callback, AccountReference: 'ATIR', TransactionDesc: 'ATIR bundle' }) })
     const p = await r.json().catch(() => null)
     if (p && (!r.ok || p.ResponseCode !== '0' || !p.CheckoutRequestID)) { sent = false; throw new Error(`STK push refused: ${r.status} ${p.errorCode ?? p.ResponseCode ?? ''} ${p.errorMessage ?? p.ResponseDescription ?? ''}`) }
     if (!p) throw new Error(`STK push gave no readable answer: ${r.status}`)
