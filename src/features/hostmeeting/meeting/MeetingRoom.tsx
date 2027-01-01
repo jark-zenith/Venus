@@ -93,7 +93,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
   const [endMpesaIssues, setEndMpesaIssues] = useState<string[]>([]);
   const [endPhone, setEndPhone] = useState("");
   const [retryPhone, setRetryPhone] = useState("");
-  const [meteredPaymentStatus, setMeteredPaymentStatus] = useState<"checking" | "pending" | "paid" | "failed" | "review_required">("checking");
+  const [meteredPaymentStatus, setMeteredPaymentStatus] = useState<"checking" | "pending" | "paid" | "failed" | "review_required" | "unpaid">("checking");
   const [fit, setFit] = useState(false);
   const [screenMenu, setScreenMenu] = useState(false);
   const [focus, setFocus] = useState(false);
@@ -135,7 +135,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
       try {
         const result = await api.verifyPayment(client.paymentReference!);
         if (!live) return;
-        setMeteredPaymentStatus(result.status);
+        setMeteredPaymentStatus(result.status === "failed" ? "unpaid" : result.status);
         if (result.status === "pending") timer = window.setTimeout(check, 3500);
       } catch {
         if (live) timer = window.setTimeout(check, 5000);
@@ -304,14 +304,14 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
               <p className="text-sm font-medium">M-Pesa meeting invoice</p>
               {client.paymentAmountKes != null && <p className="mt-1 text-lg font-semibold tabular-nums">KSh {client.paymentAmountKes.toLocaleString("en-KE")}</p>}
               {client.paymentFxRate != null && <p className="mt-1 text-xs text-[var(--hq-mist)]">USD/KES {client.paymentFxRate.toFixed(4)} · rate date {client.paymentFxDate ?? "latest available"}</p>}
-              <p className="mt-2 text-sm" role="status">{meteredPaymentStatus === "paid" ? "Payment confirmed. Thank you." : meteredPaymentStatus === "failed" ? "M-Pesa did not complete this payment. You can retry below." : meteredPaymentStatus === "review_required" ? "Payment received a mismatched callback and needs manual review. Please contact Venus support; do not pay again." : meteredPaymentStatus === "checking" ? "Checking M-Pesa payment status…" : (client.paymentMessage || "STK prompt sent. Enter your PIN on your phone; confirmation will appear here.")}</p>
-              {meteredPaymentStatus === "failed" && (
+              <p className="mt-2 text-sm" role="status">{meteredPaymentStatus === "paid" ? "Payment confirmed. Thank you." : meteredPaymentStatus === "failed" || meteredPaymentStatus === "unpaid" ? "This invoice is unpaid. You can pay it now or later with M-Pesa." : meteredPaymentStatus === "review_required" ? "Payment received a mismatched callback and needs manual review. Please contact Venus support; do not pay again." : meteredPaymentStatus === "checking" ? "Checking M-Pesa payment status…" : (client.paymentMessage || "STK prompt sent. Enter your PIN on your phone; confirmation will appear here.")}</p>
+              {(meteredPaymentStatus === "failed" || meteredPaymentStatus === "unpaid") && (
                 <div className="mt-3 space-y-2">
-                  <p className="text-xs font-medium">Retry with M-Pesa</p>
+                  <p className="text-xs font-medium">Pay with M-Pesa</p>
                   <label className="block text-xs font-medium" htmlFor="meeting-retry-phone">M-Pesa phone number</label>
                   <input id="meeting-retry-phone" className="field" type="tel" inputMode="tel" autoComplete="tel" placeholder="0712345678" value={retryPhone} onChange={(event) => setRetryPhone(event.target.value)} />
                   {!endMpesaAvailable && <ul className="list-disc space-y-1 pl-5 text-xs text-[var(--hq-mist)]">{endMpesaIssues.map((issue) => <li key={issue}>{issue}</li>)}</ul>}
-                  <button className="btn-primary w-full" disabled={!endMpesaAvailable || retryPhone.trim().length < 9} onClick={() => client.end("mpesa", retryPhone)}>Retry with M-Pesa</button>
+                  <button className="btn-primary w-full" disabled={!endMpesaAvailable || retryPhone.trim().length < 9} onClick={() => client.end("mpesa", retryPhone)}>Pay invoice with M-Pesa</button>
                 </div>
               )}
             </div>
@@ -498,7 +498,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
             <div className="flex-1 overflow-y-auto p-3">
               <table className="w-full text-left text-xs">
                 <thead className="text-[var(--hq-mist)]"><tr><th className="py-1">Name</th><th>Joined</th><th>Time in room</th></tr></thead>
-                <tbody>{(client.attendance ?? []).map((r, i) => <tr key={i} className="border-t border-[var(--hq-line)]"><td className="py-1.5">{r.name}{r.role === "host" ? " (host)" : ""}</td><td>{new Date(r.joinedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td><td className="tabular-nums">{fmtTime((r.leftAt ?? now) - r.joinedAt)}{r.leftAt ? "" : " · here"}</td></tr>)}</tbody>
+                <tbody>{(client.attendance ?? []).map((r, i) => <tr key={r.id ?? i} className="border-t border-[var(--hq-line)]"><td className="py-1.5">{r.name}{r.role === "host" ? " (host)" : ""}{r.state === "removed" && r.id ? <> · removed <button className="text-[11px] text-[var(--hq-brand)]" onClick={() => client.readmit(r.id!)}>Re-admit</button></> : null}</td><td>{new Date(r.joinedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td><td className="tabular-nums">{fmtTime((r.leftAt ?? now) - r.joinedAt)}{r.leftAt ? "" : " · here"}</td></tr>)}</tbody>
               </table>
               <button className="btn-primary mt-4 w-full" disabled={!client.attendance?.length} onClick={() => attendanceCsv(client.attendance ?? [], meeting.title)}>Download attendance (CSV)</button>
             </div>
@@ -579,13 +579,13 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
             <p className="mt-1 text-sm text-[var(--hq-mist)]">{isHost ? "You can leave and let the meeting continue, or end it for everyone." : "You can rejoin with the same link and password."}</p>
             {isHost && meeting.billing.plan === "metered" && (
               <div className="mt-4 space-y-2 rounded-xl border border-[var(--hq-line)] p-3">
-                <p className="text-xs text-[var(--hq-mist)]">The final invoice is calculated at $5/hour, rounded up by the minute.</p>
+                <p className="text-xs text-[var(--hq-mist)]">The final invoice is calculated at $5/hour, rounded up by the minute. The meeting can end even if M-Pesa is unavailable; you can pay the invoice later.</p>
                 <p className="text-xs font-medium">Payment method: M-Pesa only</p>
-                <label className="block text-xs font-medium" htmlFor="meeting-end-phone">M-Pesa phone number</label>
+                <label className="block text-xs font-medium" htmlFor="meeting-end-phone">M-Pesa phone number (optional)</label>
                 <input id="meeting-end-phone" className="field" type="tel" inputMode="tel" autoComplete="tel" placeholder="0712345678" value={endPhone} onChange={(event) => setEndPhone(event.target.value)} />
-                <p className="text-[11px] text-[var(--hq-mist)]">The STK PIN prompt will be sent when the meeting ends. Never share your PIN with Venus.</p>
+                <p className="text-[11px] text-[var(--hq-mist)]">If you enter a number, the STK PIN prompt is sent after the meeting ends. Never share your PIN with Venus.</p>
                 {!endMpesaAvailable && <div role="alert" className="rounded-lg border border-[var(--hq-line)] p-3 text-xs text-[var(--hq-mist)]">
-                  M-Pesa is not ready. Fix these Daraja settings before ending this metered meeting:
+                  M-Pesa is not ready. You can still end the meeting; the invoice will stay unpaid until M-Pesa is available.
                   <ul className="mt-2 list-disc space-y-1 pl-5">{endMpesaIssues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
                 </div>}
               </div>
@@ -593,7 +593,7 @@ export default function MeetingRoom({ token, role, meeting, room, identity, iceS
             <div className="mt-5 flex flex-col gap-2">
               <button className="btn-ghost" onClick={() => setLeaveOpen(false)} autoFocus>Stay</button>
               <button className="btn-ghost" onClick={() => { setLeaveOpen(false); client.leave(); }}>Leave</button>
-              {isHost && <button className="btn-danger" disabled={meeting.billing.plan === "metered" && (!endMpesaAvailable || endPhone.trim().length < 9)} onClick={() => { setLeaveOpen(false); client.end("mpesa", endPhone); }}>End for everyone</button>}
+              {isHost && <button className="btn-danger" onClick={() => { setLeaveOpen(false); client.end("mpesa", endPhone); }}>End for everyone</button>}
             </div>
           </div>
         </div>

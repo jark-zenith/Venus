@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, ApiError, type PaymentIntent, type PaymentsConfig } from "../lib/api";
+import { api, ApiError, type OpenMeetingPayment, type PaymentIntent, type PaymentsConfig } from "../lib/api";
 import { formatDurationMinutes, formatUsd, MAX_PREPAID_MINUTES, prepaidMinutesAmount, USD_PER_HOUR } from "./pricing";
 
 export interface PlanChoice {
@@ -8,8 +8,9 @@ export interface PlanChoice {
 }
 
 /** Choose between a prepaid duration and a post-meeting metered invoice. */
-export function PlanPicker({ value, onChange }: { value: PlanChoice; onChange: (v: PlanChoice) => void }) {
+export function PlanPicker({ value, onChange, mpesaReady = true, meteredBlocked = false }: { value: PlanChoice; onChange: (v: PlanChoice) => void; mpesaReady?: boolean; meteredBlocked?: boolean }) {
   const isPrepaid = value.plan === "prepaid";
+  const meteredDisabled = !mpesaReady || meteredBlocked;
   const card = (active: boolean) =>
     `flex flex-col gap-2 rounded-xl border p-4 transition ${active ? "border-[var(--hq-brand)] bg-[var(--hq-brand)]/5" : "border-[var(--hq-line)] hover:border-[var(--hq-mist)]/50"}`;
   return (
@@ -33,12 +34,12 @@ export function PlanPicker({ value, onChange }: { value: PlanChoice; onChange: (
           </div>
         )}
       </div>
-      <div className={card(!isPrepaid)}>
-        <label className="flex cursor-pointer items-center gap-2">
-          <input type="radio" name="plan" className="accent-[var(--hq-brand)]" checked={!isPrepaid} onChange={() => onChange({ plan: "metered", minutes: value.minutes })} />
+      <div className={`${card(!isPrepaid)} ${meteredDisabled ? "opacity-60" : ""}`}>
+        <label className={`flex items-center gap-2 ${meteredDisabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
+          <input type="radio" name="plan" className="accent-[var(--hq-brand)]" checked={!isPrepaid} disabled={meteredDisabled} onChange={() => onChange({ plan: "metered", minutes: value.minutes })} />
           <span className="font-medium">Pay after the meeting</span>
         </label>
-        <span className="text-xs text-[var(--hq-mist)]">No upfront charge. Venus calculates time used at $5/hour and sends an M-Pesa prompt when the host ends the meeting.</span>
+        <span className="text-xs text-[var(--hq-mist)]">{meteredBlocked ? "Pay the unpaid metered invoice before starting another pay-as-you-go meeting." : !mpesaReady ? "Metered meetings are unavailable until M-Pesa is ready." : "No upfront charge. Venus calculates time used at $5/hour. The meeting ends after 8 hours, and you can pay the invoice afterwards."}</span>
       </div>
     </fieldset>
   );
@@ -46,24 +47,33 @@ export function PlanPicker({ value, onChange }: { value: PlanChoice; onChange: (
 
 /** Creates an M-Pesa prepaid checkout or a deferred metered invoice. */
 export function PaymentPrompt({
-  choice, email, onEmailChange, paymentsConfig, onPaid, onCancel,
+  choice, email, onEmailChange, paymentsConfig, resumePayment, onPaid, onCancel,
 }: {
   choice: PlanChoice; email: string; onEmailChange: (email: string) => void; paymentsConfig: PaymentsConfig | null;
+  resumePayment?: OpenMeetingPayment | null;
   onPaid: (intent: PaymentIntent) => void; onCancel: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [phone, setPhone] = useState("");
-  const [pending, setPending] = useState<PaymentIntent | null>(null);
+  const [pending, setPending] = useState<PaymentIntent | null>(
+    resumePayment?.status === "pending" && resumePayment.reference
+      ? { intentId: resumePayment.intentId, plan: resumePayment.plan, hours: resumePayment.hours, minutes: resumePayment.minutes, amountUsd: resumePayment.amountUsd, status: "requires_payment", provider: "mpesa", reference: resumePayment.reference, amountKes: resumePayment.amountKes ?? undefined, fxRate: resumePayment.fxRate ?? undefined, fxDate: resumePayment.fxDate ?? undefined }
+      : null,
+  );
   const amount = choice.plan === "prepaid" ? prepaidMinutesAmount(choice.minutes) : 0;
   const mpesaReady = paymentsConfig?.providers?.mpesa === true;
   const providerIssues = paymentsConfig?.providerIssues?.mpesa ?? [];
-  const available = choice.plan === "metered" || mpesaReady;
+  const available = mpesaReady;
 
   const confirm = async () => {
     setBusy(true); setError(null);
     try {
+      if (resumePayment?.status === "paid" && resumePayment.plan === "prepaid") {
+        onPaid({ intentId: resumePayment.intentId, plan: "prepaid", hours: resumePayment.hours, minutes: resumePayment.minutes, amountUsd: resumePayment.amountUsd, status: "paid", provider: "mpesa", reference: resumePayment.reference });
+        return;
+      }
       if (pending?.reference) {
         const status = await api.verifyPayment(pending.reference);
         if (status.status === "paid") { onPaid({ ...pending, status: "paid" }); return; }
@@ -72,7 +82,7 @@ export function PaymentPrompt({
         setError("M-Pesa has not confirmed the payment yet. Check your phone for the STK prompt and enter your PIN. Do not start another payment while this one is pending.");
         return;
       }
-      if (choice.plan === "prepaid" && !mpesaReady) {
+      if (!mpesaReady) {
         throw new Error(providerIssues.length ? providerIssues.join("; ") : "M-Pesa production configuration is not ready.");
       }
       const intent = await api.paymentIntent({
@@ -81,6 +91,7 @@ export function PaymentPrompt({
         email,
         provider: "mpesa",
       });
+      if (intent.status === "paid") { onPaid({ ...intent, status: "paid" }); return; }
       if (choice.plan === "prepaid") {
         setPending(intent);
         setError(intent.message || "M-Pesa prompt sent. Enter your PIN on your phone.");
@@ -133,7 +144,7 @@ export function PaymentPrompt({
         {blocked && <p className="rounded-lg border border-[var(--hq-line)] px-3 py-2 text-xs text-[var(--hq-mist)]">M-Pesa is currently unavailable. Resolve the readiness issues above and refresh.</p>}
         {error && <p role="alert" className="text-sm text-[var(--hq-danger)]">{error}</p>}
         <div className="flex flex-wrap gap-2 pt-1">
-          <button className="btn-primary" onClick={confirm} disabled={busy || blocked || !available || (choice.plan === "prepaid" && (!mpesaReady || !Number.isInteger(choice.minutes) || choice.minutes < 1 || choice.minutes > MAX_PREPAID_MINUTES || (!pending && phone.trim().length < 9))) || !email.trim()}>
+          <button className="btn-primary" onClick={confirm} disabled={busy || blocked || !available || (choice.plan === "prepaid" && (!mpesaReady || !Number.isInteger(choice.minutes) || choice.minutes < 1 || choice.minutes > MAX_PREPAID_MINUTES || (!pending && resumePayment?.status !== "paid" && phone.trim().length < 9))) || !email.trim()}>
             {busy ? (pending ? "Checking…" : "Preparing…") : pending ? "Check payment status" : choice.plan === "prepaid" ? "Continue with M-Pesa" : "Create metered meeting"}
           </button>
           <button className="btn-ghost" onClick={onCancel} disabled={busy}>Back</button>

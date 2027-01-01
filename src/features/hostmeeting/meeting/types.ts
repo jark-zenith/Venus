@@ -10,7 +10,7 @@ export interface Participant {
 export interface ChatEntry { id: string; from: string; name: string; text: string; at: number; }
 export interface Presentation { kind: "file" | "screen"; by: string; byName: string; fileId: string | null; fileName: string; mime: string; page: number; pages: number; streamId: string | null; }
 export interface Waiting { id: string; name: string; avatar: Avatar; since: number; }
-export interface AttendanceRecord { name: string; role: string; joinedAt: number; leftAt: number | null; }
+export interface AttendanceRecord { id?: string; name: string; role: string; state?: string; joinedAt: number; leftAt: number | null; }
 
 export type Phase =
   | { kind: "connecting" }

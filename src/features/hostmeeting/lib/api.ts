@@ -8,8 +8,12 @@ export interface MeetingPublic {
 export interface MeetingBilling { plan: "prepaid" | "metered" | "none"; hours: number | null; minutes: number | null; amountUsd: number; endsAt: number | null; }
 export interface PaymentIntent {
   intentId: string; plan: "prepaid" | "metered"; hours: number | null; minutes: number | null; amountUsd: number;
-  status: "requires_payment" | "paid"; provider: "mpesa";
+  status: "requires_payment" | "paid" | "pending" | "review_required"; provider: "mpesa";
   reference?: string; amountKes?: number; fxRate?: number; fxDate?: string; message?: string;
+}
+export interface OpenMeetingPayment {
+  intentId: string; plan: "prepaid" | "metered"; hours: number | null; minutes: number | null; amountUsd: number;
+  status: "paid" | "pending" | "review_required"; reference: string; amountKes?: number | null; fxRate?: number | null; fxDate?: string | null;
 }
 export interface PaymentsConfig { freeHostAccess?: boolean; mode: "disabled" | "mpesa" | "mock" | string; usdPerHour: number; maxPrepaidHours: number; providers?: { mpesa: boolean }; providerIssues?: { mpesa: string[] }; }
 export interface CreateMeetingInput {
@@ -61,6 +65,7 @@ export const api = {
   get: (code: string) => call<{ meeting: MeetingPublic; url: string }>("get", { code }),
   paymentIntent: (body: { plan: "prepaid" | "metered"; minutes?: number; hours?: number; email: string; provider?: "mpesa"; phone?: string }) =>
     call<PaymentIntent>("payment-intent", { ...body, returnUrl: `${window.location.origin}${body.plan === "prepaid" ? "/host-meeting/new" : "/host-meeting"}` }),
+  openPayments: () => call<{ payments: OpenMeetingPayment[]; unpaidInvoice: { intentId: string; reference: string; status: string; amountUsd: number; amountKes?: number | null } | null }>("open-payments"),
   verifyPayment: (reference: string) => call<{ intentId: string; status: "paid" | "pending" | "failed" | "review_required"; reference: string; amountKes?: number }>("verify-payment", { reference }),
   access: async (code: string, cred: { password?: string; hostKey?: string }) => {
     const result = await call<{ participant: MeetingParticipant; role: "host" | "guest"; meeting: MeetingPublic; state: "waiting" | "admitted" }>("access", { code, ...cred });
@@ -70,9 +75,9 @@ export const api = {
     call<{ participant: MeetingParticipant }>("identify", { code, name, avatar }),
   history: (code: string) => call<{ participants: Array<Record<string, unknown>>; messages: Array<Record<string, unknown>>; meeting: MeetingPublic }>("history", { code }),
   hostAction: (code: string, kind: string, extra: Record<string, unknown> = {}) =>
-    call<{ ok: boolean; paymentProvider?: "mpesa"; paymentReference?: string; amountKes?: number; fxRate?: number; fxDate?: string; paymentStatus?: "pending" | "paid" | "failed" | "review_required"; paymentMessage?: string }>("host-action", { code, kind, ...extra }),
+    call<{ ok: boolean; paymentProvider?: "mpesa"; paymentReference?: string; amountKes?: number; fxRate?: number; fxDate?: string; paymentStatus?: "pending" | "paid" | "failed" | "review_required" | "unpaid" | "needs_review"; paymentMessage?: string }>("host-action", { code, kind, ...extra }),
   chat: (code: string, text: string) => call<{ ok: boolean }>("chat", { code, text }),
-  attendance: (code: string) => call<{ records: Array<{ name: string; role: string; joinedAt: number; leftAt: number | null }> }>("attendance", { code }),
+  attendance: (code: string) => call<{ records: Array<{ id?: string; name: string; role: string; state?: string; joinedAt: number; leftAt: number | null }> }>("attendance", { code }),
   leave: (code: string) => call<{ ok: boolean }>("leave", { code }),
   expire: (code: string) => call<{ ok: boolean; expired: boolean }>("expire", { code }),
   upload: async (meetingId: string, code: string, file: File) => {

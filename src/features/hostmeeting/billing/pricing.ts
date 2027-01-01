@@ -3,6 +3,7 @@
 export const USD_PER_HOUR = 5;
 export const MAX_PREPAID_HOURS = 8;
 export const MAX_PREPAID_MINUTES = MAX_PREPAID_HOURS * 60;
+export const MAX_METERED_MINUTES = 8 * 60;
 
 export type Plan = "prepaid" | "metered";
 

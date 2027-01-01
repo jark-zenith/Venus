@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { billedMinutes, costForMinutes, formatDurationMinutes, formatElapsed, formatUsd, prepaidAmount, prepaidMinutesAmount, spendLine, USD_PER_HOUR } from "./pricing.ts";
+import { billedMinutes, costForMinutes, formatDurationMinutes, formatElapsed, formatUsd, prepaidAmount, prepaidMinutesAmount, spendLine, USD_PER_HOUR, MAX_METERED_MINUTES } from "./pricing.ts";
+import { MEETING_ROOM_CAPACITY, ROOMS } from "../data/rooms.ts";
 
 describe("pricing", () => {
   it("charges $5 an hour", () => {
@@ -49,5 +50,11 @@ describe("pricing", () => {
     assert.equal(spendLine(0), "0:00 · $0.00");
     assert.equal(spendLine(125), "2:05 · $0.25");
     assert.equal(spendLine(3600), "1:00:00 · $5.00");
+  });
+
+  it("caps meeting capacity and metered duration at the shared limits", () => {
+    assert.equal(MEETING_ROOM_CAPACITY, 8);
+    assert.equal(ROOMS[0].capacity, MEETING_ROOM_CAPACITY);
+    assert.equal(MAX_METERED_MINUTES, 480);
   });
 });

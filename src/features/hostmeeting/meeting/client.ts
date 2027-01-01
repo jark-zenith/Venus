@@ -43,6 +43,8 @@ export class MeetingClient {
   private supabaseClient: Awaited<ReturnType<typeof getSupabase>> | null = null;
   private presenceChannels = new Map<string, Channel>();
   private events: Channel | null = null;
+  private lobby: Channel | null = null;
+  private lobbyPoll: number | null = null;
   private micOn = false;
   private pttHeld = false;
   private connected = false;
@@ -63,6 +65,7 @@ export class MeetingClient {
     this.closedByUs = false;
     try {
       const supabase = await getSupabase();
+      this.supabaseClient = supabase;
       const identityResult = await api.identify(this.state.meeting.code, this.identity.name, this.identity.avatar as unknown as Record<string, unknown>);
       const participant = participantFrom(identityResult.participant);
       this.state.me = participant;
@@ -85,15 +88,20 @@ export class MeetingClient {
       this.state.phase = (participant as Participant & { state?: string }).state === "waiting"
         ? { kind: "waiting", lobby: true, together: this.state.meeting.entry === "together", started: this.state.started, hostPresent: false }
         : { kind: "in" };
-      this.events = supabase.channel(`meeting:${this.state.meeting.id}:events`, { config: { private: true } });
-      this.bindEvents(this.events);
-      this.events.subscribe((status) => {
-        if (status === "SUBSCRIBED" && this.state.phase.kind === "in") void this.connectLiveChannels(supabase);
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          this.state.phase = { kind: "reconnecting" }; this.emit();
-        }
-      });
-      this.channels.push(this.events);
+      if (this.state.phase.kind === "waiting") {
+        this.lobby = supabase.channel(`meeting:${this.state.meeting.id}:lobby:${this.participantId}`, { config: { private: true } });
+        this.bindEvents(this.lobby);
+        this.lobby.subscribe((status) => {
+          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            this.notice = "Waiting for the host. Venus will keep checking your admission.";
+            this.emit();
+          }
+        });
+        this.channels.push(this.lobby);
+        this.lobbyPoll = window.setInterval(() => { void this.pollLobbyAdmission(); }, 3000);
+      } else {
+        await this.openAdmittedChannels(supabase);
+      }
       this.emit();
     } catch (error) {
       sessionStorage.removeItem(`venushq.realtime-token.${this.state.meeting.code}`);
@@ -116,13 +124,14 @@ export class MeetingClient {
       this.rtc.removePeer(participantId); void this.removePresenceChannel(participantId); void this.removeSignalChannel(participantId);
       this.refreshWaiting(); this.emit();
     });
+    on("readmitted", () => { void this.pollLobbyAdmission(); });
     on("admitted", ({ participantId }) => {
       const p = this.state.participants.get(participantId);
       if (p) this.upsert({ ...p, connected: false, state: "admitted" } as Participant);
       if (participantId !== this.participantId && p) void this.subscribePresenceChannel(participantId);
       if (participantId === this.participantId) {
         this.state.phase = { kind: "in" };
-        void this.connectLiveChannels();
+        void this.enterAfterAdmission();
       }
       this.refreshWaiting(); this.emit();
     });
@@ -185,6 +194,65 @@ export class MeetingClient {
       for (const [id, p] of next) next.set(id, { ...p, hand: false });
       this.state.participants = next; this.emit();
     });
+  }
+
+  private async openAdmittedChannels(supabase: Awaited<ReturnType<typeof getSupabase>>) {
+    this.events = supabase.channel(`meeting:${this.state.meeting.id}:events`, { config: { private: true } });
+    this.bindEvents(this.events);
+    this.events.subscribe((status) => {
+      if (status === "SUBSCRIBED" && this.state.phase.kind === "in") void this.connectLiveChannels(supabase);
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        this.state.phase = { kind: "reconnecting" }; this.emit();
+      }
+    });
+    this.channels.push(this.events);
+  }
+
+  private async enterAfterAdmission() {
+    if (this.lobbyPoll !== null) window.clearInterval(this.lobbyPoll);
+    this.lobbyPoll = null;
+    if (this.lobby && this.supabaseClient) {
+      await this.supabaseClient.removeChannel(this.lobby);
+      this.channels = this.channels.filter((channel) => channel !== this.lobby);
+      this.lobby = null;
+    }
+    const history = await api.history(this.state.meeting.code);
+    this.state.meeting = history.meeting;
+    this.state.participants = new Map((history.participants ?? []).map((p) => {
+      const item = participantFrom(p);
+      return [item.id, item];
+    }));
+    this.state.chat = (history.messages ?? []).filter((m) => m.kind === "chat").map((m: any) => ({
+      id: String(m.id), from: String(m.payload?.from ?? ""), name: String(m.payload?.name ?? "Guest"),
+      text: String(m.payload?.text ?? ""), at: new Date(m.created_at).getTime(),
+    }));
+    if (this.supabaseClient) await this.openAdmittedChannels(this.supabaseClient);
+    this.emit();
+  }
+
+  private async pollLobbyAdmission() {
+    if (this.closedByUs || this.state.phase.kind !== "waiting") return;
+    try {
+      const history = await api.history(this.state.meeting.code);
+      const me = (history.participants ?? []).map(participantFrom).find((p) => p.id === this.participantId) ?? this.state.me;
+      if (me?.state === "admitted") {
+        this.state.phase = { kind: "in" };
+        await this.enterAfterAdmission();
+        return;
+      }
+      if (history.meeting.endedAt) {
+        this.teardown();
+        this.state.phase = { kind: "closed", reason: "ended", message: "The meeting has ended." };
+        this.emit();
+      }
+    } catch (error) {
+      const message = (error as Error).message || "";
+      if (/removed|declined|ended/i.test(message)) {
+        this.teardown();
+        this.state.phase = { kind: "closed", reason: /ended/i.test(message) ? "ended" : "removed", message };
+        this.emit();
+      }
+    }
   }
 
   private async connectLiveChannels(existingClient?: Awaited<ReturnType<typeof getSupabase>>) {
@@ -449,6 +517,7 @@ export class MeetingClient {
   setPersonalSpeaker(off: boolean) { this.personalSpeakerOff = off; this.emit(); }
   get speakersOff() { return this.state.inPerson || this.personalSpeakerOff; }
   admit(id: string) { void api.hostAction(this.state.meeting.code, "admit", { participantId: id }).catch((e) => { this.notice = (e as Error).message; this.emit(); }); }
+  readmit(id: string) { void api.hostAction(this.state.meeting.code, "readmit", { participantId: id }).then(() => this.requestAttendance()).catch((e) => { this.notice = (e as Error).message; this.emit(); }); }
   reject(id: string) { void api.hostAction(this.state.meeting.code, "reject", { participantId: id }).catch((e) => { this.notice = (e as Error).message; this.emit(); }); }
   admitAll() { void api.hostAction(this.state.meeting.code, "admitAll").catch((e) => { this.notice = (e as Error).message; this.emit(); }); }
   start() { void api.hostAction(this.state.meeting.code, "start").catch((e) => { this.notice = (e as Error).message; this.emit(); }); }
@@ -492,8 +561,10 @@ export class MeetingClient {
     for (const stream of [this.micStream, this.camStream, this.screenStream]) stream?.getTracks().forEach((track) => track.stop());
     this.micStream = this.camStream = this.screenStream = null;
     this.rtc.close();
+    if (this.lobbyPoll !== null) window.clearInterval(this.lobbyPoll);
+    this.lobbyPoll = null;
     for (const channel of this.channels) void this.supabaseClient?.removeChannel(channel);
-    this.channels = []; this.events = null; this.presenceChannels.clear(); this.signalChannels.clear(); this.supabaseClient = null; this.connected = false;
+    this.channels = []; this.events = null; this.lobby = null; this.presenceChannels.clear(); this.signalChannels.clear(); this.supabaseClient = null; this.connected = false;
   }
   leave() {
     void api.leave(this.state.meeting.code).catch(() => {});
