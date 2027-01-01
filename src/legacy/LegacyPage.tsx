@@ -215,7 +215,7 @@ export default function LegacyPage() {
 function LegacyScripts({ scripts }: { scripts: LegacyScript[] }) {
   useEffect(() => {
     const registry = (window.__VENUS_LEGACY_SCRIPT_PROMISES__ ??= new Map());
-    const routeBase = window.location.origin + (window.location.pathname.replace(/\\/+$/, "") || "/");
+    const routeBase = window.location.origin + (window.location.pathname.replace(/\/+$/, "") || "/");
     void loadLegacyScripts(scripts, document, routeBase, registry);
   }, [scripts]);
 
