@@ -10,7 +10,7 @@ const inside = async (id, name) => { await page.evaluate((id) => window.earth.li
 
 if (guest) {
   await page.goto(`http://localhost:${port}/venus-city/world?debug&quality=low`, { waitUntil: 'commit' })
-  ok('a new visitor gets in without an account, and the arrival starts by itself', await phase(/intro|city/)); console.log(t(), 'arrived'); await shot('arrival')
+  const came = await phase(/intro|city/); ok('a new visitor gets in without an account, and the arrival starts by itself', came); if (!came) { await shot('failed'); await done() } console.log(t(), 'arrived'); await shot('arrival')
   await page.keyboard.press('Escape'); ok('the arrival ends in the city', await phase(/city/, 60)); await steady(); await frames(20); await shot('city')
   ok('no wall is put in front of the visitor', (await page.locator('[role=dialog]').count()) === 0 && (await page.getByRole('button', { name: 'Create account' }).count()) > 0)
   await inside('venus-tower', 'Venus Tower'); await panel('talk', { talk: 'venus-tower' }); await frames(3); ok('Venus Tower: a guest is asked to make an account before talking to the host', /free account/i.test(await text('[role=dialog]'))); await panel(null)
@@ -35,7 +35,7 @@ if (guest) {
     if (name === 'travel_stops') return give(stops); if (name === 'ride_deon_cub') { S.balance -= 60; return give(S.balance) } if (name === 'city_agents') return give(HOSTS)
     if (name === 'office_board') return give({ owned: true, mine: true, letting: true, rent: 50, offices: [] }); if (name === 'city-ai') return give({ text: 'Welcome to the tower.' }); if (name === 'send_report') return give(null); return give([])
   })
-  await page.goto(`http://localhost:${port}/?debug&quality=low`, { waitUntil: 'commit' }); ok('the city loads for a signed-in User', await phase(/ready|intro|city/)); await steady(); await page.evaluate(() => { window.earth.live.introTime = 999; window.earth.set({ phase: 'city' }) }); await frames(10)
+  await page.goto(`http://localhost:${port}/?debug&quality=low`, { waitUntil: 'commit' }); const came = await phase(/ready|intro|city/); ok('the city loads for a signed-in User', came); if (!came) { await shot('failed'); await done() } await steady(); await page.evaluate(() => { window.earth.live.introTime = 999; window.earth.set({ phase: 'city' }) }); await frames(10)
   shop = await page.evaluate(() => window.earth.get().city.buildings.filter((b) => b.central && b.style === undefined && b.id !== 'vc-ab1ea361').sort((p, q) => Math.hypot(p.x + 645, p.z - 655) - Math.hypot(q.x + 645, q.z - 655)).slice(0, 3).map((b) => b.id)); stops = await page.evaluate(() => window.earth.stages.slice(0, 5).map((s, i) => ({ id: `s${i}`, name: `Stage ${i + 1}`, x: s.x, z: s.z })))
   await page.reload({ waitUntil: 'commit' }); await phase(/ready|intro|city/); await steady(); await page.evaluate(() => { window.earth.live.introTime = 999; window.earth.set({ phase: 'city' }) }); await frames(10); const id = shop[0]; ok('the building records load', await until((x) => Object.keys(window.earth.get().deeds).length > 0 && !!window.earth.get().me))
   await inside('venus-tower', 'Venus Tower'); await panel('talk', { talk: 'venus-tower' }); await frames(3); await page.locator('[role=dialog] textarea').first().fill('Hello').catch(() => {}); await press('Send'); await frames(12); ok('Venus Tower: Gemma answers', /Welcome to the tower/.test(await text('[role=dialog]'))); await panel(null)

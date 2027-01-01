@@ -1,10 +1,11 @@
 import { type ReactNode, useRef, useState } from 'react'
 import { formatCredits } from '../city/economy'
+import { REASONS } from '../city/reasons'
 import * as api from '../lib/api'
 import { set, toast, use } from '../lib/store'
 import { LANDMARK_NAMES } from '../scene/landmarks'
 import { MAP, MapView, type Pick } from './MapView'
-import { Frame, KIND, REASONS, useAction, useLoad } from './Panels'
+import { Frame, KIND, useAction, useLoad } from './Panels'
 
 const TABS = ['City', 'Users', 'Map', 'Offices', 'Prices', 'Money', 'Businesses', 'Reports', 'History'] as const
 /** The owner's control room. Every action here is checked again by the database and written to its log. */

@@ -3,6 +3,7 @@ import { spawn } from '../city/player'
 import { CINEMA, CINEMA_HOST, FILMS, player } from '../city/cinema'
 import { officeId } from '../city/interior'
 import { canPay, creditsForUsd, deonCubFare, formatCredits, purse } from '../city/economy'
+import { REASONS } from '../city/reasons'
 import * as api from '../lib/api'
 import { live, type Panel, set, toast, use } from '../lib/store'
 import { LANDMARK_NAMES } from '../scene/landmarks'
@@ -33,7 +34,6 @@ export function useLoad<T>(f: () => Promise<T>, deps: unknown[] = []) {
 }
 export const NeedAccount = ({ to }: { to: string }) => <p>You need a free account to {to}. <button className="link" onClick={() => open('account')}>Create one or sign in</button></p>
 
-export const REASONS: [string, string][] = [['child_safety', 'A child may be at risk'], ['harm', 'Bullying, hate or threats'], ['name', 'Offensive name or picture'], ['scam', 'Scam or false offer'], ['other', 'Something else']]
 /** Lets a User tell the city's team about something. Only the team sees it. */
 export function Report({ kind, target, what }: { kind: api.ReportKind; target: string; what: string }) {
   const me = use((s) => s.me), [on, setOn] = useState(false), [why, setWhy] = useState(''), [more, setMore] = useState(''), a = useAction()

@@ -274,7 +274,7 @@ describe('city AI', () => {
   })
   it('gives the hosts current facts and no player details', async () => {
     await as('service_role'); const [{ f }] = await q('select city_facts() f')
-    expect(f.hosts).toHaveLength(8); expect(f.topups_open).toBe(false); expect(f.cub_stops.length).toBeGreaterThan(3); expect(JSON.stringify(f)).not.toMatch(/Amani|x\.test/)
+    expect(f.hosts).toHaveLength(9); expect(f.topups_open).toBe(false); expect(f.cub_stops.length).toBeGreaterThan(3); expect(JSON.stringify(f)).not.toMatch(/Amani|x\.test/)
   })
 })
 
