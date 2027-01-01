@@ -1,12 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo } from "react";
 import parse from "html-react-parser";
 import { ReportIssueWidget } from "@/components/layout/ReportIssueWidget";
-
-type LegacyScript = {
-  src: string | null;
-  content: string;
-  attributes: Array<[string, string]>;
-};
+import { loadLegacyScripts, type LegacyScript } from "./legacyScripts";
 
 type LegacyDocument = {
   bodyHtml: string;
@@ -18,7 +13,7 @@ type LegacyDocument = {
 
 declare global {
   interface Window {
-    __VENUS_LEGACY_SCRIPTS_LOADED__?: boolean;
+    __VENUS_LEGACY_SCRIPT_PROMISES__?: Map<string, Promise<void>>;
   }
 }
 
@@ -136,52 +131,6 @@ function readLegacyDocument(source: string, publicShell: boolean): LegacyDocumen
   };
 }
 
-function loadLegacyScript(specification: LegacyScript): Promise<void> {
-  const script = document.createElement("script");
-
-  for (const [name, value] of specification.attributes) {
-    if (name === "src" || name === "async" || name === "defer") continue;
-    script.setAttribute(name, value);
-  }
-
-  if (!specification.src) {
-    script.textContent = specification.content;
-    document.body.appendChild(script);
-    return Promise.resolve();
-  }
-
-  script.async = false;
-  const routeBase = window.location.origin + (window.location.pathname.replace(/\/+$/, "") || "/");
-  script.src = new URL(specification.src, routeBase).href;
-
-  return new Promise((resolve) => {
-    script.onload = () => resolve();
-    script.onerror = () => {
-      console.error("A Venus page script could not be loaded:", script.src);
-      resolve();
-    };
-    document.body.appendChild(script);
-  });
-}
-
-async function loadLegacyScripts(specifications: LegacyScript[]): Promise<void> {
-  let index = 0;
-  while (index < specifications.length) {
-    if (!specifications[index].src) {
-      await loadLegacyScript(specifications[index]);
-      index += 1;
-      continue;
-    }
-
-    const batch: Promise<void>[] = [];
-    while (index < specifications.length && specifications[index].src) {
-      batch.push(loadLegacyScript(specifications[index]));
-      index += 1;
-    }
-    await Promise.all(batch);
-  }
-}
-
 export default function LegacyPage() {
   const publicShell = usesPublicShell();
   const source = legacyPages[resolvePageKey()];
@@ -235,23 +184,40 @@ export default function LegacyPage() {
       attributeFilter: ["href", "action", "formaction", "data-href"],
     });
 
-    if (!window.__VENUS_LEGACY_SCRIPTS_LOADED__) {
-      window.__VENUS_LEGACY_SCRIPTS_LOADED__ = true;
-      void loadLegacyScripts(page.scripts);
-    }
-
     return () => observer.disconnect();
   }, [page]);
 
   const content = page
     ? parse(page.bodyHtml)
     : <section className="mx-auto max-w-xl px-5 py-16"><h1>Page not found</h1><p>The page you requested does not exist.</p><a href="/">Return to Venus</a></section>;
+  const scripts = page ? <LegacyScripts scripts={page.scripts} /> : null;
 
-  if (!publicShell) return <><ReportIssueWidget position={window.location.pathname.startsWith("/admin") ? "right" : "left"} />{content}</>;
+  if (!publicShell) {
+    return (
+      <>
+        <ReportIssueWidget position={window.location.pathname.startsWith("/admin") ? "right" : "left"} />
+        {content}
+        {scripts}
+      </>
+    );
+  }
 
   return (
     <Suspense fallback={<div className="min-h-screen px-5 py-16 text-center">Loading Venus…</div>}>
-      <LegacyPublicShell>{content}</LegacyPublicShell>
+      <LegacyPublicShell>
+        {content}
+        {scripts}
+      </LegacyPublicShell>
     </Suspense>
   );
+}
+
+function LegacyScripts({ scripts }: { scripts: LegacyScript[] }) {
+  useEffect(() => {
+    const registry = (window.__VENUS_LEGACY_SCRIPT_PROMISES__ ??= new Map());
+    const routeBase = window.location.origin + (window.location.pathname.replace(/\\/+$/, "") || "/");
+    void loadLegacyScripts(scripts, document, routeBase, registry);
+  }, [scripts]);
+
+  return null;
 }
