@@ -9,6 +9,8 @@ import { Mesher, textTexture } from './geometry'
 import { paint } from './materials'
 
 const C = (s: string) => new THREE.Color(s), H = 3.9, BLUE = '#0b2f73', GOLD = '#ffc93c'
+/** Boxes have no underside, so every ceiling is its own sheet, seen from below. */
+const ceiling = (w: number, d: number, y: number, z: number, c: string) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: c })); o.rotation.x = Math.PI / 2; o.position.set(0, y, z); return o }
 /** Stairs under a canopy, with a tall sign that can be seen down the street. */
 export function subwayEntrances() {
   const root = new THREE.Group(), m = new Mesher()
@@ -28,12 +30,13 @@ function hall() {
   const root = new THREE.Group(), m = new Mesher(), glow = new Mesher(), { x: X, z: Z } = HALL, L = 300, b = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, c: string) => m.box((x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, C(c))
   b(-X, X, -0.2, 0, -Z, Z + 0.3, '#cfd3d2'); for (let x = -X + 2; x < X; x += 2) b(x - 0.02, x + 0.02, 0, 0.006, -Z, Z, '#aab0b0'); b(GATE, X, 0, 0.01, Z - 0.9, Z - 0.6, GOLD)
   b(-X, X, 0, H, -Z - 0.3, -Z, '#eef3f6'); b(-X, X, 1, 1.35, -Z, -Z + 0.03, BLUE); for (const s of [-1, 1]) b(s > 0 ? X : -X - 0.3, s > 0 ? X + 0.3 : -X, 0, H, -Z, Z + 0.3, '#e3eaee'); b(-X - 0.3, X + 0.3, H, H + 0.2, -Z - 0.3, 9.6, '#3b4752')
-  for (let x = -X + 5; x < X; x += 10) { b(x - 0.25, x + 0.25, 0, H, -Z + 0.9, -Z + 1.4, '#9fb0bd'); glow.box(x, H - 0.1, 0, 7, 0.05, 0.4, C('#fff8e6')); glow.box(x, H - 0.1, 3.6, 7, 0.05, 0.3, C('#fff8e6')) }
+  for (let x = -X + 5; x < X; x += 10) { b(x - 0.25, x + 0.25, 0, H, -Z + 0.9, -Z + 1.4, '#9fb0bd'); for (const [z, d] of [[0, 0.4], [3.6, 0.3]]) { glow.box(x, H - 0.1, z, 7, 0.05, d, C('#fff8e6')); const o = ceiling(7, d, H - 0.11, z, '#fff8e6'); o.position.x = x; root.add(o) } }
   for (const s of [-1, 1]) b(s > 0 ? X + 0.3 : -L, s > 0 ? L : -X - 0.3, -1, H + 0.2, Z - 0.1, Z + 0.1, '#2b333b')
   let from = -X; for (const d of [...DOORS, null]) { const to = d === null ? X : d - DOOR / 2; b(from, to, 0, 0.5, Z + 0.1, Z + 0.3, '#5b6b77'); b(from, to, 2.5, 2.9, Z + 0.1, Z + 0.3, BLUE); for (let x = from; x <= to + 0.01; x += (to - from) / Math.max(1, Math.round((to - from) / 3))) b(x - 0.05, x + 0.05, 0.5, 2.5, Z + 0.1, Z + 0.3, '#5b6b77'); if (d !== null) { b(d - DOOR / 2, d + DOOR / 2, 2.5, 2.9, Z + 0.1, Z + 0.3, GOLD); from = d + DOOR / 2 } }
   b(GATE - 0.06, GATE + 0.06, 0, 1.15, -Z, -1, '#7c8b97'); b(GATE - 0.06, GATE + 0.06, 0, 1.15, 1, Z, '#7c8b97'); for (const z of [-1, 1]) b(GATE - 0.6, GATE + 0.6, 0, 1.1, z - 0.12, z + 0.12, '#33414d')
   b(MACHINE.x - 1.2, MACHINE.x + 1.2, 0, 2.1, -Z, -Z + 0.8, BLUE); for (const s of [-0.58, 0.58]) { b(MACHINE.x + s - 0.45, MACHINE.x + s + 0.45, 0.9, 1.7, -Z + 0.8, -Z + 0.83, '#0d1620'); glow.box(MACHINE.x + s, 1.0, -Z + 0.85, 0.76, 0.6, 0.02, C('#7fd0ff')) }
   for (let i = 0; i < 9; i++) b(-X + 0.02, -X + 0.5 - i * 0.05, i * 0.3, i * 0.3 + 0.15, -1.5, 1.5, i % 2 ? '#b9b2a4' : '#8f897d'); for (const x of [-4, 6, 20]) { b(x - 1.2, x + 1.2, 0.42, 0.5, -Z + 0.3, -Z + 0.8, '#a7794e'); for (const s of [-1, 1]) b(x + s - 0.06, x + s + 0.06, 0, 0.42, -Z + 0.35, -Z + 0.75, '#33414d') }
+  root.add(ceiling(X * 2, Z * 2 + 0.6, H, 0, '#aebbc6'))
   const wing = new THREE.MeshBasicMaterial({ color: '#58c9f0', transparent: true, opacity: 0.55, side: THREE.DoubleSide }), gates = [-1, 1].map((s) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.8), wing); o.rotation.y = Math.PI / 2; o.position.set(GATE, 0.7, s * 0.5); root.add(o); return o })
   const plain = new THREE.MeshBasicMaterial({ vertexColors: true }); root.add(new THREE.Mesh(m.build(), paint), new THREE.Mesh(glow.build(), plain))
   const pane = new THREE.MeshBasicMaterial({ color: '#bfe0ee', transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }), glass = new THREE.Mesh(new THREE.PlaneGeometry(X * 2, 2), pane); glass.position.set(0, 1.5, Z + 0.2); root.add(glass)
@@ -47,12 +50,13 @@ function hall() {
 }
 /** One long car with seats, rails, windows and three pairs of sliding doors. */
 function train() {
-  const root = new THREE.Group(), m = new Mesher(), glow = new Mesher(), { half: X, near, far } = TRAIN, b = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, c: string) => m.box((x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, C(c)), W = '#eef3f8', T = 2.75
+  const root = new THREE.Group(), m = new Mesher(), { half: X, near, far } = TRAIN, b = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, c: string) => m.box((x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, C(c)), W = '#eef3f8', T = 2.75
   b(-X, X, -0.45, 0.005, near, far, '#4a5661'); b(-X, X, 0.005, 0.015, near + 0.1, far - 0.1, '#71808c'); b(-X, X, T, T + 0.22, near, far, W); b(-X, X, -0.45, 0.9, far - 0.12, far, W); b(-X, X, 2.1, T, far - 0.12, far, W); b(-X, X, 0.55, 0.72, far - 0.01, far + 0.01, GOLD)
   for (let x = -X; x <= X; x += 3) b(x - 0.1, x + 0.1, 0.9, 2.1, far - 0.12, far, W); for (const s of [-1, 1]) b(s > 0 ? X - 0.15 : -X, s > 0 ? X : -X + 0.15, -0.45, T, near, far, BLUE)
   let from = -X; for (const d of [...DOORS, null]) { const to = d === null ? X : d - DOOR / 2; b(from, to, -0.45, 0.9, near, near + 0.12, W); b(from, to, 2.1, T, near, near + 0.12, W); b(from, to, 0.5, 0.72, near - 0.01, near + 0.13, GOLD); for (const x of [from, (from + to) / 2, to]) b(x - 0.1, x + 0.1, 0.9, 2.1, near, near + 0.12, W); if (d !== null) { b(d - DOOR / 2, d + DOOR / 2, 2.35, T, near, near + 0.12, BLUE); from = d + DOOR / 2 } }
   for (let x = -18; x <= 18; x += 4) { b(x - 1.6, x + 1.6, 0.4, 0.5, 7.6, 8.15, '#1d5fd1'); b(x - 1.6, x + 1.6, 0.5, 1.05, 8.05, 8.17, '#1d5fd1') } b(-X + 0.4, X - 0.4, 2.15, 2.19, 6.78, 6.82, GOLD); for (const x of [-16, -6, 6, 16]) b(x - 0.03, x + 0.03, 0, T, 6.77, 6.83, GOLD)
-  for (let x = -18; x <= 18; x += 4) glow.box(x, T - 0.04, 6.8, 2.8, 0.03, 0.3, C('#fffbee')); const plain = new THREE.MeshBasicMaterial({ vertexColors: true }); root.add(new THREE.Mesh(m.build(), paint), new THREE.Mesh(glow.build(), plain))
+  for (let x = -18; x <= 18; x += 4) { const o = ceiling(2.8, 0.3, T - 0.02, 6.8, '#fffbee'); o.position.x = x; root.add(o) } root.add(new THREE.Mesh(m.build(), paint))
+  root.add(ceiling(X * 2, far - near, T - 0.005, (near + far) / 2, '#dfe7ee'))
   const face = new THREE.MeshLambertMaterial({ color: '#c9d6e2' }), leaves = DOORS.flatMap((d) => [-1, 1].map((s) => { const o = new THREE.Mesh(new THREE.BoxGeometry(DOOR / 2, 2.35, 0.06), face), x = d + (s * DOOR) / 4; o.position.set(x, 1.17, near + 0.06); root.add(o); return [o, x, s] as const }))
   const riders = [[-15, 0.1], [-7, 0.2], [3, -0.1], [10, 0], [17, 0.2]], M = new THREE.Matrix4(), people = (['female', 'male'] as const).map((g, i) => { const mine = riders.filter((_, k) => k % 2 === i), o = new THREE.InstancedMesh(citizenGeometry(g), paint, mine.length); mine.forEach(([x, a], k) => o.setMatrixAt(k, M.makeRotationY(Math.PI + a).setPosition(x, 0, 7.15))); root.add(o); return o })
   return { root, people, doors(k: number) { for (const [o, x, s] of leaves) o.position.x = x + s * k * (DOOR / 2 - 0.04) } }
@@ -60,6 +64,7 @@ function train() {
 function tunnel() {
   const root = new THREE.Group(), m = new Mesher(), L = 300, wall = new Mesher(), lamps = new Mesher(), GAP = 12
   m.box(0, -1.1, 7, L * 2, 0.1, 5.6, C('#2a2724')); for (const z of [6.1, 7.5]) m.box(0, -1, z, L * 2, 0.16, 0.09, C('#9aa5ac')); m.box(0, -1, 9.2, L * 2, H + 1.2, 0.3, C('#333d46')); m.box(0, H, 7, L * 2, 0.2, 5, C('#262e35')); wall.box(0, -1, 4.9, L * 2, H + 1.2, 0.2, C('#2b333b'))
+  root.add(ceiling(L * 2, 4.6, H - 0.01, 7.1, '#1d242a'))
   for (let x = -96; x <= 96; x += GAP) { lamps.box(x, 2.3, 9, 1.6, 0.16, 0.06, C('#ffe9b0')); lamps.box(x + 6, 0, 9, 0.5, H, 0.08, C('#46525d')) }
   const side = new THREE.Mesh(wall.build(), paint), lights = new THREE.Mesh(lamps.build(), new THREE.MeshBasicMaterial({ vertexColors: true })); root.add(new THREE.Mesh(m.build(), paint), side, lights); return { root, side, at(d: number) { lights.position.x = -(d % GAP) } }
 }
