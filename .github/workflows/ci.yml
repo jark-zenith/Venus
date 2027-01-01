@@ -159,12 +159,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      # Before the city's own packages are installed, as on the host. Otherwise the page gets two copies of React.
       - name: Build the main site
         if: matrix.job == 'guest'
         working-directory: .
         run: npm ci --no-audit --no-fund && npm run build
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
       - name: Build the city alone
         if: matrix.job == 'account'
         run: npm run build

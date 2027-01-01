@@ -8,7 +8,6 @@ on:
       - feat/city-demo-path
     paths:
       - earth-3000/scripts/tour.mjs
-      - earth-3000/scripts/browser.mjs
       - .github/workflows/city-tour.yml
 
 permissions:

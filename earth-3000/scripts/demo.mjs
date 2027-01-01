@@ -1,20 +1,22 @@
 // Walks the demo path in a real browser.
-// usage: node scripts/demo.mjs <port> <outdir> <guest|account>
+// usage: node scripts/demo.mjs <port> <outdir> <guest|account|live>
 //   guest    the built main site, from a clean browser with no account, against the real city server (it only reads)
+//   live     the public site, as a guest: only that it opens and the landmarks can be visited. The port is not used
 //   account  the local preview build with a pretend signed-in User and a pretend server, so nothing real is bought
 import { visit } from './browser.mjs'
-const [port, out, job] = process.argv.slice(2), guest = job === 'guest', v = await visit({ out, job, viewport: { width: 1024, height: 600 } }), { page, context, ok, phase, frames, until, steady, shot, done, t } = v
+const [port, out, job] = process.argv.slice(2), live = job === 'live', guest = live || job === 'guest', site = live ? 'https://venuswork.co.ke' : `http://localhost:${port}`, v = await visit({ out, job, viewport: { width: 1024, height: 600 } }), { page, context, ok, phase, frames, until, steady, shot, done, t } = v
 const text = (s) => page.locator(s).first().innerText({ timeout: 8000 }).catch(() => ''), panel = (p, more = {}) => page.evaluate(([p, more]) => window.earth.set({ panel: p, ...more }), [p, more]), press = (name) => page.getByRole('button', { name }).first().dispatchEvent('click', undefined, { timeout: 8000 }).then(() => true, () => false)
 /** Goes into a building and looks at its front desk. */
 const inside = async (id, name) => { await page.evaluate((id) => window.earth.live.enter(id), id); await frames(8); const s = await page.evaluate(() => window.earth.get().inside); ok(`${name}: you can go in`, s?.id === id && s.name === name, s?.name); await shot(id) }
 
 if (guest) {
-  await page.goto(`http://localhost:${port}/venus-city/world?debug&quality=low`, { waitUntil: 'commit' })
+  await page.goto(`${site}/venus-city/world?debug&quality=low`, { waitUntil: 'commit' })
   const came = await phase(/intro|city/); ok('a new visitor gets in without an account, and the arrival starts by itself', came); if (!came) { await shot('failed'); await done() } console.log(t(), 'arrived'); await shot('arrival')
   await page.keyboard.press('Escape'); ok('the arrival ends in the city', await phase(/city/, 60)); await steady(); await frames(20); await shot('city')
   ok('no wall is put in front of the visitor', (await page.locator('[role=dialog]').count()) === 0 && (await page.getByRole('button', { name: 'Create account' }).count()) > 0)
   await inside('venus-tower', 'Venus Tower'); await panel('talk', { talk: 'venus-tower' }); await frames(3); ok('Venus Tower: a guest is asked to make an account before talking to the host', /free account/i.test(await text('[role=dialog]'))); await panel(null)
   await inside('tech-house', 'Tech House'); await inside('teravex-labs', 'Teravex Labs'); await inside('deon-industries', 'Deon Industries')
+  if (live) await done()
   await page.evaluate(() => window.earth.live.leave()); await panel('building', { selected: await page.evaluate(() => window.earth.get().city.buildings.find((b) => b.central && b.style === undefined).id) }); await frames(3); ok('a building tells a guest how to see its price', /free account/i.test(await text('[role=dialog]'))); await panel('travel'); await frames(3); ok('Cubs tell a guest how to ride', /free account/i.test(await text('[role=dialog]'))); await panel(null)
   // The cinema, with the site's real security header
   await inside('vc-ab1ea361', 'Venus Cinema'); await panel('cinema'); await frames(3); const early = page.frames().length; await press('Play'); await frames(5); let film; for (let i = 0; i < 30 && !film; i++) { film = page.frames().find((f) => f.url().startsWith('https://www.youtube-nocookie.com/embed/')); await new Promise((r) => setTimeout(r, 500)) }
