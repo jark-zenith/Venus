@@ -1,6 +1,7 @@
 // Admin-only: asks Daraja for the real status of a pending payment (use when a callback never arrived).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/http.ts";
+import { hasAal2 } from "../_shared/jwt-aal.js";
 import { accessToken, BASE, password, timestamp } from "../_shared/mpesa.ts";
 
 Deno.serve(async (req) => {
@@ -10,6 +11,7 @@ Deno.serve(async (req) => {
   const userClient = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
   const { data: { user } } = await userClient.auth.getUser();
   if (!user || user.is_anonymous) return json(req, { error: "unauthorized" }, 401);
+  if (!hasAal2(req)) return json(req, { error: "mfa_required" }, 403);
   const { data: access, error: accessError } = await userClient.rpc("my_staff_access");
   if (accessError) return json(req, { error: "access_check_failed" }, 500);
   const canReconcile = access?.is_owner === true || (Array.isArray(access?.permissions) && access.permissions.includes("finance.view"));

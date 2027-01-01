@@ -298,7 +298,7 @@ describe("Venus database migrations and access rules", () => {
       await rejects(
         rpc(db, null, `insert into public.quote_requests (name, email, service, details, package_price_kes)
                        values ('Mallory', 'm@example.com', 'website', 'Forged package price request text.', 1)`),
-        /row-level security/,
+        /row-level security|permission denied/,
       );
     });
 

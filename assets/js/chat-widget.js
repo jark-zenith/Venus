@@ -60,7 +60,7 @@
       clientPromise = (async function () {
         if (!window.supabase || !window.supabase.createClient) {
           await loadScript(
-            "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0",
+            "/assets/js/vendor/supabase-js-2.120.0.js",
             "sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5"
           );
         }

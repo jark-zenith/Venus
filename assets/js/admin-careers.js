@@ -8,6 +8,14 @@
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   })[character]);
+  const safeHttpUrl = (value) => {
+    try {
+      const url = new URL(String(value ?? ""), "https://venuswork.co.ke");
+      return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
+    } catch {
+      return "";
+    }
+  };
   const label = (value) => String(value || "").replaceAll("_", " ");
   const format = (value, timezone) => {
     if (!value) return "—";
@@ -73,7 +81,7 @@
         '<div class="ch"><div><h2>' + esc(item.role_title) + '</h2><div class="mu">' + esc(name) + ' · ' + esc(item.applicant_email) + '</div><div class="mu">Submitted ' + esc(new Date(item.submitted_at).toLocaleString()) + ' · ' + esc(label(item.application_type)) + '</div></div><span class="sp"></span><span class="career-status-pill">' + esc(label(item.application_status)) + '</span></div>' +
         '<p><b>Computer ownership:</b> ' + (eligibilityConfirmed ? 'Confirmed at application submission' : 'Not recorded on this application') + '</p>' +
         '<div><b>Experience</b><p style="white-space:pre-wrap;margin:5px 0">' + esc(experienceText) + '</p></div>' +
-        (item.portfolio_url ? '<p><b>Portfolio:</b> <a href="' + esc(item.portfolio_url) + '" target="_blank" rel="noopener noreferrer">' + esc(item.portfolio_url) + '</a></p>' : '') +
+        (safeHttpUrl(item.portfolio_url) ? '<p><b>Portfolio:</b> <a href="' + esc(safeHttpUrl(item.portfolio_url)) + '" target="_blank" rel="noopener noreferrer">' + esc(item.portfolio_url) + '</a></p>' : (item.portfolio_url ? '<p><b>Portfolio:</b> ' + esc(item.portfolio_url) + '</p>' : '')) +
         '<p><b>Expected compensation:</b> ' + esc(item.expected_compensation || "Not provided") + '</p>' +
         '<p><b>Applicant meeting preference:</b> ' + esc(format(item.preferred_meeting_at, item.preferred_meeting_timezone)) + '</p>' +
         '<p><b>Applicant note:</b> ' + esc(item.applicant_note || "None") + '</p>' +

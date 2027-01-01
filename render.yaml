@@ -4,7 +4,7 @@ services:
     name: venus-work
     repo: https://github.com/jark-zenith/Venus
     branch: main
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci && npm run build
     staticPublishPath: dist
     previews:
       generation: automatic
@@ -32,7 +32,7 @@ services:
         value: same-origin-allow-popups
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://lh3.googleusercontent.com https://xfaiafiftivdekhuqwnz.supabase.co; font-src 'self'; connect-src 'self' https://xfaiafiftivdekhuqwnz.supabase.co wss://xfaiafiftivdekhuqwnz.supabase.co https://tfymvstmvnchbmiyanzp.supabase.co https://cdn.jsdelivr.net https://latest.currency-api.pages.dev https://api.elevenlabs.io wss://api.elevenlabs.io; media-src 'self' https://tfymvstmvnchbmiyanzp.supabase.co; frame-src 'self' https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://lh3.googleusercontent.com https://xfaiafiftivdekhuqwnz.supabase.co; font-src 'self'; connect-src 'self' https://xfaiafiftivdekhuqwnz.supabase.co wss://xfaiafiftivdekhuqwnz.supabase.co https://tfymvstmvnchbmiyanzp.supabase.co https://cdn.jsdelivr.net https://latest.currency-api.pages.dev https://api.elevenlabs.io wss://api.elevenlabs.io; media-src 'self' https://tfymvstmvnchbmiyanzp.supabase.co; frame-src 'self' https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
       - path: /*
         name: Cache-Control
         value: "no-cache, must-revalidate"
@@ -133,3 +133,34 @@ services:
       - type: redirect
         source: /contact
         destination: /pages/contact
+      # Hide leftover repository files if an older publish root is still present.
+      - type: rewrite
+        source: /package.json
+        destination: /404
+      - type: rewrite
+        source: /package-lock.json
+        destination: /404
+      - type: rewrite
+        source: /README.md
+        destination: /404
+      - type: rewrite
+        source: /SECURITY.md
+        destination: /404
+      - type: rewrite
+        source: /vite.config.ts
+        destination: /404
+      - type: rewrite
+        source: /tsconfig.json
+        destination: /404
+      - type: rewrite
+        source: /node_modules/*
+        destination: /404
+      - type: rewrite
+        source: /src/*
+        destination: /404
+      - type: rewrite
+        source: /supabase/*
+        destination: /404
+      - type: rewrite
+        source: /docs/*
+        destination: /404

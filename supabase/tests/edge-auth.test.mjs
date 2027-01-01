@@ -26,6 +26,11 @@ describe("Edge Function admin assurance guard", () => {
       "../functions/ivy-assistant/index.ts",
       "../functions/host-meeting/index.ts",
       "../functions/service-quote-create-link/index.ts",
+      "../functions/gemma-assistant/index.ts",
+      "../functions/grok-handoff/index.ts",
+      "../functions/gemma-voice-session/index.ts",
+      "../functions/payment-provider-admin/index.ts",
+      "../functions/mpesa-query/index.ts",
     ];
     for (const relativePath of callSites) {
       const source = readFileSync(new URL(relativePath, import.meta.url), "utf8");

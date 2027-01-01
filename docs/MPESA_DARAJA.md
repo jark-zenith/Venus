@@ -43,7 +43,7 @@ The meeting rate remains **USD 5 per hour**. M-Pesa requires KES, so Venus fetch
 1. The server verifies the customer/host and reads the payable amount from Venus records. The browser cannot set the amount.
 2. The server checks that M-Pesa is enabled and the production Buy Goods configuration is complete.
 3. Venus creates or claims a pending payment attempt, then sends the STK Push to the supplied Kenyan phone number.
-4. The callback validates its private token, matches the `CheckoutRequestID`, checks the callback amount against the stored KES amount, and requires a receipt number before marking the business payment paid.
+4. The callback validates its private token, matches the `CheckoutRequestID` to a saved Venus payment record, confirms a successful result with Daraja STK Push Query, checks the callback amount against the stored KES amount, and requires a receipt number before marking the business payment paid.
 5. Duplicate callbacks are idempotent. Amount/receipt mismatches are marked for manual review; they are not marked paid.
 6. The owner/finance reconciliation function can query a pending STK request by its Venus payment record ID across contracts, service quotes and meetings.
 

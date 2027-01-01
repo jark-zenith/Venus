@@ -8,6 +8,14 @@
   const PAGE_SIZE = 12;
 
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]);
+  const safeHttpUrl = (value) => {
+    try {
+      const url = new URL(String(value ?? ""), "https://venuswork.co.ke");
+      return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
+    } catch {
+      return "";
+    }
+  };
   const money = (v) => "KSh " + Number(v || 0).toLocaleString("en-KE");
   const noticeText = (message, kind = "info") => { if (notice) { notice.textContent = message; notice.dataset.kind = kind; notice.hidden = !message; } };
   const getClient = () => { try { return window.getVenusSupabaseClient?.() ?? null; } catch { return null; } };
@@ -34,7 +42,7 @@
       '<p class="movie-shop-synopsis">' + esc(p.synopsis || "Available from Venus Movie Shop.") + '</p>' +
       '<div class="movie-shop-price-row"><span class="movie-shop-price">' + money(p.price_kes) + '</span>' +
       '<button class="movie-shop-button" type="button" data-buy-movie="' + esc(p.id) + '">Buy with M-Pesa</button><button class="movie-shop-button movie-shop-button-secondary" type="button" data-request-movie="' + esc(p.id) + '">Request a movie</button></div>' +
-      (p.trailer_url ? '<a class="movie-shop-trailer" href="' + esc(p.trailer_url) + '" target="_blank" rel="noopener noreferrer">Watch trailer</a>' : '') +
+      (safeHttpUrl(p.trailer_url) ? '<a class="movie-shop-trailer" href="' + esc(safeHttpUrl(p.trailer_url)) + '" target="_blank" rel="noopener noreferrer">Watch trailer</a>' : '') +
       '</div></article>';
   }
   function makeDialog() {

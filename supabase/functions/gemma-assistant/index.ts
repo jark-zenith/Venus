@@ -1,5 +1,6 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { GROK_HANDOFF_SELECT, sendGrokHandoff } from "../_shared/grok-handoff.ts";
+import { hasAal2 } from "./jwt-aal.js";
 
 const SITE_ORIGINS = [
   Deno.env.get("SITE_ORIGIN") ?? "",
@@ -1004,6 +1005,7 @@ Deno.serve(async (req: Request) => {
     const { data: authData, error: authError } = await user.auth.getUser();
     const actor = authData?.user;
     if (authError || !actor) return json(req, { error: "authentication_required" }, 401);
+    if (!hasAal2(req)) return json(req, { error: "mfa_required" }, 403);
     const admin = serviceClient();
     const { data: adminRow, error: adminError } = await admin.from("admin_users").select("user_id").eq("user_id", actor.id).maybeSingle();
     if (adminError || !adminRow) return json(req, { error: "administrator_access_required" }, 403);

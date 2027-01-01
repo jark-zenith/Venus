@@ -9,7 +9,6 @@ const SITE_ORIGINS = [
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT_MAX = 30;
 const MAX_AUDIO_BASE64_CHARS = 7_000_000;
-const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
 
 type IvyMessage = { role: "user" | "assistant"; content: string };
 type RequestBody = Record<string, unknown>;
@@ -41,23 +40,18 @@ function rateLimitKey(req: Request): string {
   return req.headers.get("cf-connecting-ip") ?? req.headers.get("x-real-ip") ?? forwarded ?? req.headers.get("Origin") ?? "unknown";
 }
 
-function isRateLimited(req: Request): boolean {
-  const now = Date.now();
-  const key = rateLimitKey(req);
-  const bucket = rateLimitBuckets.get(key);
-  if (!bucket || bucket.resetAt <= now) {
-    rateLimitBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return false;
+async function isRateLimited(req: Request): Promise<boolean> {
+  const { data, error } = await publicSupabaseClient().rpc("consume_edge_rate_limit", {
+    p_bucket: "ivy-public-assistant",
+    p_client_key: rateLimitKey(req),
+    p_max: RATE_LIMIT_MAX,
+    p_window_seconds: Math.round(RATE_LIMIT_WINDOW_MS / 1000),
+  });
+  if (error) {
+    console.error("Ivy public rate-limit check failed", error.code ?? "unknown");
+    return true;
   }
-  if (bucket.count >= RATE_LIMIT_MAX) return true;
-  bucket.count += 1;
-
-  if (rateLimitBuckets.size > 5000) {
-    for (const [candidate, value] of rateLimitBuckets) {
-      if (value.resetAt <= now) rateLimitBuckets.delete(candidate);
-    }
-  }
-  return false;
+  return data !== true;
 }
 
 function publicSupabaseClient() {
@@ -258,7 +252,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
   if (req.method !== "POST") return json(req, { error: "method_not_allowed", message: "Use POST for Ivy requests." }, 405);
   if (!originAllowed(req)) return json(req, { error: "origin_not_allowed", message: "This website is not allowed to use Ivy." }, 403);
-  if (isRateLimited(req)) return json(req, { error: "rate_limited", message: "Ivy is receiving too many requests. Please wait a few minutes and try again." }, 429);
+  if (await isRateLimited(req)) return json(req, { error: "rate_limited", message: "Ivy is receiving too many requests. Please wait a few minutes and try again." }, 429);
 
   try {
     const body = await req.json() as RequestBody;

@@ -4,11 +4,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * React pages share the page-wide Supabase client created by
  * /assets/js/supabase-config.js (window.getVenusSupabaseClient), so legacy
  * scripts and React never run competing session-refresh timers.
- * The SDK itself is loaded from the pinned, integrity-checked CDN build; the
- * npm package is a type-only dev dependency and is never bundled.
+ * The SDK itself is loaded from the pinned, integrity-checked self-hosted build;
+ * the npm package is a type-only dependency and is never bundled.
  */
 
-const SUPABASE_CDN = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0";
+const SUPABASE_CDN = "/assets/js/vendor/supabase-js-2.120.0.js";
 const SUPABASE_SRI = "sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5";
 const CONFIG_SCRIPT = "/assets/js/supabase-config.js";
 

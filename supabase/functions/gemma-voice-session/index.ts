@@ -1,4 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { hasAal2 } from "../_shared/jwt-aal.js";
 const AGENT_ID = "agent_7901mb68hqqnftp91nvepc7kgs8z";
 const ORIGINS = [Deno.env.get("SITE_ORIGIN") ?? "", "https://venuswork.co.ke", "https://www.venuswork.co.ke"].filter(Boolean).map((v) => v.replace(/\/+$/, ""));
 function cors(req: Request): HeadersInit { const origin = req.headers.get("Origin") ?? ""; return { "Access-Control-Allow-Origin": ORIGINS.includes(origin) ? origin : "null", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", Vary: "Origin" }; }
@@ -15,6 +16,7 @@ Deno.serve(async (req: Request) => {
     const supabase = createClient(url, key, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false, autoRefreshToken: false } });
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) return json(req, { error: "unauthorized" }, 401);
+    if (!hasAal2(req)) return json(req, { error: "mfa_required" }, 403);
     const { data: access, error: accessError } = await supabase.rpc("my_staff_access");
     if (accessError || (access as { is_owner?: unknown } | null)?.is_owner !== true) return json(req, { error: "owner_access_required" }, 403);
     const response = await fetch(`https://api.elevenlabs.io/v1/convai/conversation/get_signed_url?agent_id=${encodeURIComponent(AGENT_ID)}`, { headers: { "xi-api-key": elevenLabsKey, Accept: "application/json" } });

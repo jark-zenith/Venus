@@ -101,7 +101,7 @@ const syncInformationPageAuth=async()=>{
   };
   try{
     if(!window.supabase?.createClient){
-      await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0","sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5");
+      await loadScript("/assets/js/vendor/supabase-js-2.120.0.js","sha384-WNkkpSDVun++lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5");
     }
     const configUrl=infoPagesScript?.src?new URL("./supabase-config.js",infoPagesScript.src).href:"/assets/js/supabase-config.js";
     if(typeof window.getVenusSupabaseClient!=="function")await loadScript(configUrl);

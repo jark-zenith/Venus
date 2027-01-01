@@ -136,3 +136,44 @@ export async function startBuyGoodsStkPush(input: BuyGoodsStkInput): Promise<Buy
     customerMessage: String(payload.CustomerMessage ?? "STK prompt sent. Enter your M-Pesa PIN on your phone."),
   };
 }
+
+export interface StkPushQueryResult {
+  confirmed: boolean;
+  resultCode: string | null;
+  resultDesc: string | null;
+}
+
+/** Confirms an STK Push with Daraja before Venus marks the matching payment paid. */
+export async function queryStkPush(checkoutRequestId: string): Promise<StkPushQueryResult> {
+  const shortcode = Deno.env.get("MPESA_SHORTCODE") ?? "";
+  const passkey = Deno.env.get("MPESA_PASSKEY") ?? "";
+  if (!shortcode || !passkey || !checkoutRequestId) {
+    throw new MpesaError("M-Pesa STK Query is not configured.", 503);
+  }
+  const ts = timestamp();
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}/mpesa/stkpushquery/v1/query`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        BusinessShortCode: shortcode,
+        Password: password(shortcode, passkey, ts),
+        Timestamp: ts,
+        CheckoutRequestID: checkoutRequestId,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new MpesaError("Could not confirm the M-Pesa payment with Safaricom.", 502);
+  }
+  const payload = await response.json().catch(() => ({}));
+  const resultCode = payload.ResultCode == null ? null : String(payload.ResultCode);
+  return {
+    confirmed: response.ok && resultCode === "0",
+    resultCode,
+    resultDesc: payload.ResultDesc == null && payload.errorMessage == null
+      ? null
+      : String(payload.ResultDesc ?? payload.errorMessage),
+  };
+}

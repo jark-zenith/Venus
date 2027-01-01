@@ -73,6 +73,8 @@ test("public Ivy live voice endpoints are allowed by every app Content Security 
 
 test("Ivy rate limits requests and bounds message and recording sizes", () => {
   assert.match(edge, /RATE_LIMIT_MAX = 30/);
+  assert.match(edge, /consume_edge_rate_limit/);
+  assert.doesNotMatch(edge, /rateLimitBuckets/);
   assert.match(edge, /length > 12/);
   assert.match(edge, /length > 2000/);
   assert.match(edge, /MAX_AUDIO_BASE64_CHARS/);

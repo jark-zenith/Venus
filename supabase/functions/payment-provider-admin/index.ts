@@ -1,4 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { hasAal2 } from "../_shared/jwt-aal.js";
 
 const cors = {
   "Access-Control-Allow-Origin": Deno.env.get("SITE_ORIGIN") ?? "https://venuswork.co.ke",
@@ -59,6 +60,7 @@ Deno.serve(async (req) => {
   });
   const { data: { user }, error: authError } = await userClient.auth.getUser();
   if (authError || !user || user.is_anonymous) return json({ error: "unauthorized" }, 401);
+  if (!hasAal2(req)) return json({ error: "mfa_required" }, 403);
   const { data: access, error: accessError } = await userClient.rpc("my_staff_access");
   if (accessError) return json({ error: "access_check_failed" }, 500);
   if (access?.is_owner !== true) return json({ error: "owner_access_required" }, 403);

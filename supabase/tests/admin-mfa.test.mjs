@@ -22,16 +22,21 @@ describe("owner and staff assurance boundaries", () => {
   it("lets a signed-in owner read only their own staff-gate status before MFA", async () => {
     const access = (await rpc(db, owner, "select public.my_staff_access() as access", [], "aal1"))[0].access;
     assert.equal(access.is_owner, true);
-    assert.equal(access.requires_mfa, false);
+    assert.equal(access.requires_mfa, true);
     assert.deepEqual(access.permissions, []);
-    assert.equal((await rpc(db, owner, "select private.is_admin() as allowed", [], "aal1"))[0].allowed, true);
+    assert.equal((await rpc(db, owner, "select private.is_admin() as allowed", [], "aal1"))[0].allowed, false);
+    const elevated = (await rpc(db, owner, "select public.my_staff_access() as access", [], "aal2"))[0].access;
+    assert.equal(elevated.is_owner, true);
+    assert.equal(elevated.requires_mfa, false);
+    assert.equal((await rpc(db, owner, "select private.is_admin() as allowed", [], "aal2"))[0].allowed, true);
   });
 
-  it("allows owner workspace analytics at AAL1 without granting that access to ordinary accounts", async () => {
+  it("requires owner MFA before workspace analytics and still denies ordinary accounts", async () => {
     const sql = "select public.admin_request_funnel(now() - interval '7 days', now()) as funnel";
-    const result = (await rpc(db, owner, sql, [], "aal1"))[0].funnel;
+    await rejects(rpc(db, owner, sql, [], "aal1"), /analytics access/);
+    const result = (await rpc(db, owner, sql, [], "aal2"))[0].funnel;
     assert.equal(typeof result.requests, "number");
-    assert.equal((await rpc(db, owner, "select private.is_admin() as allowed", [], "aal1"))[0].allowed, true);
+    assert.equal((await rpc(db, owner, "select private.is_admin() as allowed", [], "aal2"))[0].allowed, true);
     await rejects(rpc(db, customer, sql, [], "aal1"), /analytics access/);
   });
 
@@ -60,8 +65,10 @@ describe("owner and staff assurance boundaries", () => {
     }
   });
 
-  it("lets the mapped owner read owner-authorized records at AAL1", async () => {
-    const ownerRows = await rpc(db, owner, "select id from public.profiles where id = $1", [customer], "aal1");
+  it("lets the mapped owner read owner-authorized records only at AAL2", async () => {
+    const blockedRows = await rpc(db, owner, "select id from public.profiles where id = $1", [customer], "aal1");
+    assert.equal(blockedRows.length, 0);
+    const ownerRows = await rpc(db, owner, "select id from public.profiles where id = $1", [customer], "aal2");
     assert.equal(ownerRows.length, 1);
     const staffRows = await rpc(db, analyst, "select id from public.profiles where id = $1", [customer], "aal1");
     assert.equal(staffRows.length, 0);

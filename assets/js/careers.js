@@ -122,6 +122,15 @@
     })[character]);
   }
 
+  function safeHttpUrl(value) {
+    try {
+      const url = new URL(String(value ?? ""), "https://venuswork.co.ke");
+      return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
+    } catch {
+      return "";
+    }
+  }
+
   function formatMeeting(value, timezone) {
     if (!value) return "Not confirmed";
     try {
@@ -144,7 +153,7 @@
       '<span class="career-status-pill">Meeting: ' + escapeHtml(application.meeting_status.replaceAll("_", " ")) + '</span></div>' +
       '<p>Preferred time: ' + escapeHtml(formatMeeting(application.preferred_meeting_at, application.preferred_meeting_timezone)) + '</p>' +
       (confirmed ? '<p>Confirmed time: ' + escapeHtml(formatMeeting(application.confirmed_meeting_at, application.preferred_meeting_timezone)) + '</p>' : '') +
-      (application.meeting_link ? '<p><a href="' + escapeHtml(application.meeting_link) + '" target="_blank" rel="noopener noreferrer">Open virtual meeting</a></p>' : '') +
+      (safeHttpUrl(application.meeting_link) ? '<p><a href="' + escapeHtml(safeHttpUrl(application.meeting_link)) + '" target="_blank" rel="noopener noreferrer">Open virtual meeting</a></p>' : '') +
       (application.founder_note ? '<p>Founder update: ' + escapeHtml(application.founder_note) + '</p>' : '') +
       (canReschedule ? '<p>Your preferred time is a request. A founder will confirm or propose another time.</p>' : '') +
       '</article>';

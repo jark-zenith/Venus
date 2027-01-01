@@ -106,7 +106,15 @@ if (!existsSync(sitemapFile) || !existsSync(robotsFile)) {
   }
 }
 
-// 4. No temporary placeholder pages ship.
+// 4. The production bundle must not publish repository metadata or sources.
+for (const leaked of ["package.json", "package-lock.json", "README.md", "SECURITY.md", "vite.config.ts"]) {
+  if (existsSync(path.join(dist, leaked))) fail(`dist must not publish ${leaked}`);
+}
+if (!existsSync(path.join(dist, "assets/js/vendor/supabase-js-2.120.0.js"))) {
+  fail("dist is missing the self-hosted Supabase browser SDK");
+}
+
+// 5. No temporary placeholder pages ship.
 const placeholderFiles = listFiles(path.resolve("src"), (name) => /\.(tsx?|html)$/.test(name)).filter((file) =>
   /data-placeholder|TEMPORARY PLACEHOLDER/.test(readFileSync(file, "utf8")),
 );

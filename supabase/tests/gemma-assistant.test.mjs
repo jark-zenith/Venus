@@ -8,11 +8,13 @@ const page = readFileSync(new URL("../../src/features/admin/GemmaPage.tsx", impo
 const voiceSession = readFileSync(new URL("../functions/gemma-voice-session/index.ts", import.meta.url), "utf8");
 const routes = readFileSync(new URL("../../src/app/routes.json", import.meta.url), "utf8");
 
-test("Gemma is owner-gated without forcing AAL2 on the owner session", () => {
-  assert.doesNotMatch(edge, /hasAal2\(req\)|mfa_required/);
+test("Gemma is owner-gated and requires AAL2 after getUser", () => {
+  assert.match(edge, /hasAal2\(req\)/);
+  assert.match(edge, /mfa_required/);
   assert.match(edge, /from\("admin_users"\)/);
   assert.match(edge, /authentication_required/);
   assert.match(edge, /administrator_access_required/);
+  assert.ok(edge.indexOf("auth.getUser()") < edge.indexOf("hasAal2(req)"));
 });
 
 test("Gemma reads the live Venus service catalogue", () => {
@@ -91,6 +93,8 @@ test("Gemma can hand tasks to Grok Bot without exposing the webhook secret", () 
   assert.match(edge, /grok_handoffs: grokHandoffs/);
   assert.match(handoff, /administrator_access_required/);
   assert.match(handoff, /from\("admin_users"\)/);
+  assert.match(handoff, /hasAal2\(req\)/);
+  assert.match(handoff, /mfa_required/);
   assert.match(shared, /GROK_BOT_WEBHOOK_SECRET/);
   assert.match(shared, /GROK_BOT_WEBHOOK_URL/);
   assert.match(shared, /Authorization: "Bearer " \+ webhookSecret/);
@@ -103,6 +107,8 @@ test("Gemma can hand tasks to Grok Bot without exposing the webhook secret", () 
 
 test("Gemma live voice sessions require an authenticated Venus owner", () => {
   assert.match(voiceSession, /auth\.getUser/);
+  assert.match(voiceSession, /hasAal2\(req\)/);
+  assert.match(voiceSession, /mfa_required/);
   assert.match(voiceSession, /my_staff_access/);
   assert.match(voiceSession, /is_owner/);
   assert.match(voiceSession, /get_signed_url/);

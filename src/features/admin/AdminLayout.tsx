@@ -38,8 +38,39 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   const googleCheckStartedFor = useRef<string | null>(null);
   const passkeySignInInProgress = useRef(false);
   const [resetting, setResetting] = useState(false);
-  const [staffMfa, setStaffMfa] = useState<{ userId: string; factorId: string; challengeId: string } | null>(null);
+  const [staffMfa, setStaffMfa] = useState<{ userId: string; factorId: string; challengeId: string; owner: boolean } | null>(null);
   const [staffMfaCode, setStaffMfaCode] = useState("");
+  const [ownerMfaQr, setOwnerMfaQr] = useState<string | null>(null);
+
+  const beginMfaChallenge = async (userId: string, isOwner: boolean) => {
+    const client = await getSupabase();
+    const { data: factorsData, error: factorsError } = await client.auth.mfa.listFactors();
+    if (factorsError) throw factorsError;
+    const factor = (factorsData.totp ?? []).find((item) => item.status === "verified");
+    if (!factor) {
+      if (!isOwner) {
+        await client.auth.signOut({ scope: "local" });
+        throw new Error("This staff account needs a verified authenticator factor before it can open Venus Admin. Ask the Venus owner to arrange staff MFA enrollment.");
+      }
+      const { data: enrollData, error: enrollError } = await client.auth.mfa.enroll({ factorType: "totp", friendlyName: "Venus owner" });
+      if (enrollError || !enrollData?.id || !enrollData.totp?.qr_code) {
+        throw enrollError ?? new Error("Venus could not start owner authenticator enrollment. Enroll TOTP in Supabase Auth, then sign in again.");
+      }
+      const { data: challengeData, error: challengeError } = await client.auth.mfa.challenge({ factorId: enrollData.id });
+      if (challengeError || !challengeData?.id) throw challengeError ?? new Error("An owner verification challenge could not be started.");
+      setStaffMfa({ userId, factorId: enrollData.id, challengeId: challengeData.id, owner: true });
+      setOwnerMfaQr(enrollData.totp.qr_code);
+      setNotice("Scan the QR code with an authenticator app, then enter the six-digit code. Venus owner admin access now requires MFA.");
+      return;
+    }
+    const { data: challengeData, error: challengeError } = await client.auth.mfa.challenge({ factorId: factor.id });
+    if (challengeError || !challengeData?.id) throw challengeError ?? new Error("A verification challenge could not be started.");
+    setStaffMfa({ userId, factorId: factor.id, challengeId: challengeData.id, owner: isOwner });
+    setOwnerMfaQr(null);
+    setNotice(isOwner
+      ? "Enter the six-digit authenticator code to finish owner sign-in."
+      : "Enter the six-digit authenticator code to finish staff sign-in.");
+  };
 
   // Google OAuth is accepted only for the existing owner identity. The
   // database owner mapping is authoritative; Google sign-in alone grants
@@ -62,10 +93,14 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
         const client = await getSupabase();
         const { data, error: accessError } = await client.rpc("my_staff_access");
         if (accessError) throw accessError;
-        const access = data as { is_owner?: unknown } | null;
+        const access = data as { is_owner?: unknown; requires_mfa?: unknown } | null;
         if (access?.is_owner !== true) {
           await client.auth.signOut({ scope: "local" });
           throw new Error("This Google account is not linked to the Venus owner account. Sign in with the registered owner Google account or use your staff credentials.");
+        }
+        if (access.requires_mfa === true) {
+          await beginMfaChallenge(user.id, true);
+          return;
         }
         await onVerified(user.id);
       } catch (failure) {
@@ -89,21 +124,11 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
       if (accessError) throw accessError;
       const access = accessData as { is_owner?: unknown; permissions?: unknown; requires_mfa?: unknown } | null;
       setPassword("");
-      if (access?.is_owner === true) { await onVerified(data.user.id); return; }
       if (access?.requires_mfa === true) {
-        const { data: factorsData, error: factorsError } = await client.auth.mfa.listFactors();
-        if (factorsError) throw factorsError;
-        const factor = (factorsData.totp ?? []).find((item) => item.status === "verified");
-        if (!factor) {
-          await client.auth.signOut({ scope: "local" });
-          throw new Error("This staff account needs a verified authenticator factor before it can open Venus Admin. Ask the Venus owner to arrange staff MFA enrollment.");
-        }
-        const { data: challengeData, error: challengeError } = await client.auth.mfa.challenge({ factorId: factor.id });
-        if (challengeError || !challengeData?.id) throw challengeError ?? new Error("A staff verification challenge could not be started.");
-        setStaffMfa({ userId: data.user.id, factorId: factor.id, challengeId: challengeData.id });
-        setNotice("Enter the six-digit authenticator code to finish staff sign-in. Venus owner accounts do not need this step.");
+        await beginMfaChallenge(data.user.id, access.is_owner === true);
         return;
       }
+      if (access?.is_owner === true) { await onVerified(data.user.id); return; }
       if (Array.isArray(access?.permissions) && access.permissions.length > 0) { await onVerified(data.user.id); return; }
       await client.auth.signOut({ scope: "local" });
       throw new Error("This account is not linked to the Venus owner or an active staff permission. Ask a Venus owner to grant access.");
@@ -123,12 +148,15 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
       if (verifyError) throw verifyError;
       const { data: accessData, error: accessError } = await client.rpc("my_staff_access");
       if (accessError) throw accessError;
-      const access = accessData as { is_owner?: unknown; permissions?: unknown } | null;
+      const access = accessData as { is_owner?: unknown; permissions?: unknown; requires_mfa?: unknown } | null;
+      if (access?.requires_mfa === true) {
+        throw new Error("The authenticator code was accepted, but this session is still waiting for multi-factor authentication.");
+      }
       if (access?.is_owner !== true && (!Array.isArray(access?.permissions) || access.permissions.length === 0)) {
         await client.auth.signOut({ scope: "local" });
         throw new Error("The verification code was accepted, but this account has no active Venus staff permissions.");
       }
-      setStaffMfa(null); setStaffMfaCode(""); await onVerified(staffMfa.userId);
+      setStaffMfa(null); setStaffMfaCode(""); setOwnerMfaQr(null); await onVerified(staffMfa.userId);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "The authenticator code could not be verified. Try again.");
       setStaffMfaCode("");
@@ -138,7 +166,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
   const cancelStaffMfa = async () => {
     const client = await getSupabase();
     await client.auth.signOut({ scope: "local" });
-    setStaffMfa(null); setStaffMfaCode(""); setNotice(null); setError(null);
+    setStaffMfa(null); setStaffMfaCode(""); setOwnerMfaQr(null); setNotice(null); setError(null);
   };
 
   const continueWithGoogle = async () => {
@@ -180,7 +208,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
         await client.auth.signOut({ scope: "local" });
         throw accessError;
       }
-      const access = accessData as { is_owner?: unknown } | null;
+      const access = accessData as { is_owner?: unknown; requires_mfa?: unknown } | null;
       if (access?.is_owner !== true) {
         await client.auth.signOut({ scope: "local" });
         throw new Error("This passkey is not linked to the Venus owner account. Use the registered owner account.");
@@ -188,6 +216,10 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
       // The owner RPC check above is authoritative; do not also run the
       // Google OAuth callback verifier for this passkey-created session.
       googleCheckStartedFor.current = data.user.id;
+      if (access.requires_mfa === true) {
+        await beginMfaChallenge(data.user.id, true);
+        return;
+      }
       await onVerified(data.user.id);
     } catch (failure) {
       setError(passkeyFailureMessage(failure, "sign-in"));
@@ -229,17 +261,18 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
         </div>
         <h1 className="mt-4 text-2xl font-bold tracking-tight text-ink">Sign in to Venus Admin</h1>
         <p className="mt-2 text-[15px] leading-relaxed text-mut">
-          Sign in with your registered Venus owner email and password, the linked Google account, or your owner passkey. Staff accounts need an assigned permission and a verified authenticator code.
+          Sign in with your registered Venus owner email and password, the linked Google account, or your owner passkey. Owner and staff accounts then need a verified authenticator code.
         </p>
         {error ? <Alert tone="danger" className="mt-4">{error}</Alert> : null}
         {notice ? <Alert tone={staffMfa ? "info" : "success"} className="mt-4">{notice}</Alert> : null}
         {staffMfa ? (
           <form onSubmit={verifyStaffMfa} className="mt-6 grid gap-4" noValidate>
-            <p className="text-sm text-mut">Staff dashboard access needs a second factor. Enter the current code from your verified authenticator app.</p>
+            <p className="text-sm text-mut">{staffMfa.owner ? "Owner dashboard access needs a second factor. Enter the current code from your authenticator app." : "Staff dashboard access needs a second factor. Enter the current code from your verified authenticator app."}</p>
+            {ownerMfaQr ? <img src={ownerMfaQr} alt="QR code for Venus owner authenticator enrollment" className="mx-auto h-44 w-44 rounded-xl border border-line bg-white p-2" /> : null}
             <Field label="Six-digit authenticator code">
               {({ id, describedBy }) => <Input id={id} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={staffMfaCode} onChange={(event) => setStaffMfaCode(event.target.value.replace(/\D/g, "").slice(0, 6))} aria-describedby={describedBy} required />}
             </Field>
-            <Button type="submit" size="lg" loading={busy} disabled={staffMfaCode.trim().length !== 6}>Verify staff access</Button>
+            <Button type="submit" size="lg" loading={busy} disabled={staffMfaCode.trim().length !== 6}>{staffMfa.owner ? "Verify owner access" : "Verify staff access"}</Button>
             <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void cancelStaffMfa()}>Cancel and sign out</Button>
           </form>
         ) : (
@@ -248,7 +281,7 @@ function AdminPasswordGate({ onVerified }: { onVerified: (userId: string) => Pro
               <Field label="Venus account email">
                 {({ id, describedBy }) => <Input id={id} type="email" autoComplete="username" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={email} onChange={(event) => { setEmail(event.target.value); setNotice(null); }} aria-describedby={describedBy} required />}
               </Field>
-              <p className="-mt-2 text-xs text-mut">Use the email and password registered to your Venus account. The owner can continue directly; staff accounts must complete the authenticator step.</p>
+              <p className="-mt-2 text-xs text-mut">Use the email and password registered to your Venus account. Owner and staff accounts must complete the authenticator step.</p>
               <Field label="Password">
                 {({ id, describedBy }) => <Input id={id} type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} aria-describedby={describedBy} required />}
               </Field>

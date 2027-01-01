@@ -1,7 +1,7 @@
 // Receives Safaricom's result. Protected by a secret token in the URL, idempotent, and checks the amount.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import type { SupabaseClient } from "jsr:@supabase/supabase-js@2";
-import { timingSafeEqual } from "../_shared/mpesa.ts";
+import { queryStkPush, timingSafeEqual } from "../_shared/mpesa.ts";
 
 const ack = () => new Response(JSON.stringify({ ResultCode: 0, ResultDesc: "Accepted" }), { headers: { "Content-Type": "application/json" } });
 
@@ -43,7 +43,38 @@ Deno.serve(async (req) => {
   const cb = body?.Body?.stkCallback;
   await admin.from("mpesa_callbacks").insert({ checkout_request_id: cb?.CheckoutRequestID ?? null, payload: body });
   if (!cb?.CheckoutRequestID) return ack();
-  if (cb.ResultCode === 0) await cacheUsdKesRate(admin, new Date().toISOString());
+
+  // Reject callbacks whose CheckoutRequestID does not match a saved pending
+  // Venus record, and confirm successful payments with Daraja STK Query
+  // before any paid-state update. Keep this block self-contained so later
+  // Host Meeting callback edits stay easy to merge.
+  const checkoutRequestId = String(cb.CheckoutRequestID);
+  const pendingLookups = await Promise.all([
+    admin.from("payments").select("id,status").eq("checkout_request_id", checkoutRequestId).maybeSingle(),
+    admin.from("service_quote_payment_attempts").select("id,status").eq("checkout_request_id", checkoutRequestId).maybeSingle(),
+    admin.from("movie_shop_payment_attempts").select("id,status").eq("checkout_request_id", checkoutRequestId).maybeSingle(),
+    admin.from("shop_payment_attempts").select("id,status").eq("checkout_request_id", checkoutRequestId).maybeSingle(),
+    admin.from("host_meeting_payment_intents").select("id,status").eq("checkout_request_id", checkoutRequestId).maybeSingle(),
+  ]);
+  if (pendingLookups.some((result) => result.error)) {
+    console.error("Could not match M-Pesa CheckoutRequestID to a saved payment");
+    return new Response("Temporary processing failure", { status: 500 });
+  }
+  const matchedPayment = pendingLookups.some((result) => result.data);
+  if (!matchedPayment) return ack();
+  if (cb.ResultCode === 0) {
+    try {
+      const queried = await queryStkPush(checkoutRequestId);
+      if (!queried.confirmed) {
+        console.error("Daraja STK Query did not confirm callback", queried.resultCode, queried.resultDesc);
+        return new Response("Payment not confirmed", { status: 500 });
+      }
+    } catch (error) {
+      console.error("Daraja STK Query failed", error instanceof Error ? error.message : "unknown");
+      return new Response("Payment verification unavailable", { status: 500 });
+    }
+    await cacheUsdKesRate(admin, new Date().toISOString());
+  }
 
   const { data: pay } = await admin.from("payments").select("id,contract_id,amount_kes,status")
     .eq("checkout_request_id", cb.CheckoutRequestID).maybeSingle();
@@ -174,6 +205,7 @@ Deno.serve(async (req) => {
     return ack();
   }
   if (pay.status === "succeeded") return ack(); // already processed
+  if (!["initiated", "pending"].includes(pay.status)) return ack();
 
   if (cb.ResultCode === 0) {
     // deno-lint-ignore no-explicit-any
@@ -186,7 +218,7 @@ Deno.serve(async (req) => {
       await admin.from("audit_log").insert({ action: "MPESA_MISMATCH", entity: "payments", entity_id: pay.id, meta: { expected: pay.amount_kes, received: amount } });
       return ack();
     }
-    await admin.from("payments").update({ status: "succeeded", mpesa_receipt: receipt, result_code: 0, result_desc: String(cb.ResultDesc).slice(0, 200) }).eq("id", pay.id);
+    await admin.from("payments").update({ status: "succeeded", mpesa_receipt: receipt, result_code: 0, result_desc: String(cb.ResultDesc).slice(0, 200) }).eq("id", pay.id).in("status", ["initiated", "pending"]);
     await admin.from("contracts").update({ status: "active" }).eq("id", pay.contract_id).eq("status", "pending");
     await admin.from("audit_log").insert({ action: "PAYMENT_SUCCEEDED", entity: "payments", entity_id: pay.id, meta: { receipt } });
   } else {
