@@ -55,7 +55,7 @@ function PosterImage({ item }: { item: ShowcaseItem }) {
   useEffect(() => setFailed(false), [item.imageUrl]);
   if (failed) return <div className="venus-poster-image-fallback" aria-hidden="true"><span>VENUS</span><strong>{item.title}</strong><small>{item.category}</small></div>;
   if (item.mediaType === "video") return <video src={item.imageUrl} poster={item.posterUrl ?? undefined} muted autoPlay loop playsInline aria-hidden="true" onError={() => setFailed(true)} />;
-  return <img src={item.imageUrl} alt="" aria-hidden="true" loading="eager" decoding="async" onError={() => setFailed(true)} />;
+  return <img src={item.imageUrl} alt={item.title} loading="eager" decoding="async" onError={() => setFailed(true)} />;
 }
 
 export function ShowcaseHero({ services, products, featuredMovie }: {
@@ -130,7 +130,7 @@ export function ShowcaseHero({ services, products, featuredMovie }: {
                 <p>{active.kind === "product" ? [active.brand, active.category].filter(Boolean).join(" · ") : active.kind === "service" ? "Digital service" : active.kind === "experience" ? "Virtual city · Host Meeting" : "Movies and entertainment"}</p>
                 <div className="venus-poster-footer"><span>{active.kind === "service" ? "BUILT AROUND YOUR GOALS" : active.kind === "product" ? "AVAILABLE BY QUOTATION" : active.kind === "experience" ? "YOUR VIRTUAL VENUE" : "VENUS MOVIE SHOP"}</span><span>KENYA</span></div>
               </div>
-            </article> : <article className="venus-poster-card"><div className="venus-poster-image"><img src="/assets/img/i-1920.jpg" alt="" /></div><div className="venus-poster-scrim" aria-hidden="true" /><div className="venus-poster-content"><span className="venus-poster-kicker">VENUS DIGITAL SOLUTIONS</span><h2>Technology that moves you forward.</h2></div></article>}
+            </article> : <article className="venus-poster-card"><div className="venus-poster-image"><img src="/assets/img/i-1920.jpg" alt="Venus Digital Solutions" /></div><div className="venus-poster-scrim" aria-hidden="true" /><div className="venus-poster-content"><span className="venus-poster-kicker">VENUS DIGITAL SOLUTIONS</span><h2>Technology that moves you forward.</h2></div></article>}
           </div>
           <div className="venus-poster-caption"><span>THE VENUS COLLECTION</span></div>
         </div>

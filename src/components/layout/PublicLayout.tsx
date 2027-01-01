@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CookieNotice } from "./CookieNotice";
 import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
 
@@ -13,6 +14,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
         {children}
       </main>
       <SiteFooter />
+      <CookieNotice />
     </div>
   );
 }
