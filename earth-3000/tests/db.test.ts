@@ -6,6 +6,7 @@ import { CINEMA, CINEMA_HOST } from '../src/city/cinema'
 import { SolidGrid } from '../src/city/collision'
 import { parseCity } from '../src/city/data'
 import { findStages } from '../src/city/stages'
+import { STATIONS } from '../src/city/subway'
 
 const db = new PGlite()
 const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b', O = '00000000-0000-4000-8000-00000000000f'
@@ -29,7 +30,7 @@ beforeAll(async () => {
     create schema auth; create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now(), created_at timestamptz default now());
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
     grant usage on schema auth, public to anon, authenticated, service_role; grant execute on function auth.uid() to anon, authenticated, service_role;`)
-  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles', '0011_launch_clock', '0012_welcome_coins', '0013_welcome_phone', '0014_offices_and_stages', '0015_admin_tools', '0016_welcome_20000', '0017_cinema', '0018_privacy_and_reports', '0019_demo_day', '0020_atir_network']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
+  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles', '0011_launch_clock', '0012_welcome_coins', '0013_welcome_phone', '0014_offices_and_stages', '0015_admin_tools', '0016_welcome_20000', '0017_cinema', '0018_privacy_and_reports', '0019_demo_day', '0020_atir_network', '0021_upgrade_requests']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
   await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values ('${A}','a@x.test','{"display_name":"Amani"}'),('${B}','b@x.test','{"is_admin":true,"role":"admin"}'),('${O}','owner@x.test','{}')`)
   await db.exec(`insert into city_admins(user_id) values ('${O}'); update city_admins set unlimited=true; update city_settings set public_open=true, opens_at='2020-01-01'`)
   ;[b1, b2] = await q(`select id, price_credits from buildings where status='available' order by price_credits, id limit 2`)
@@ -459,6 +460,12 @@ describe('the demo day tools', () => {
     await topUp(A, 1, 's1'); await as('authenticated', A); const t = (to: string, p: number, k: number): [string, unknown[]] => ["select buy_subway_ticket('venus-tower',$1,$2,$3)", [to, p, key(k)]]
     await fails(...t('venus-tower', 30, 1), /two different/); await fails(...t('moon', 30, 1), /two different/); await fails(...t('tech-house', 29, 1), /fare has changed/); await q(...t('tech-house', 30, 1)); await q(...t('tech-house', 30, 1)); expect(await coins(A)).toBe(970)
     await as('authenticated', B); await fails(...t('tech-house', 30, 2), /Not enough/); await as('authenticated', O); expect((await q('select admin_revenue() r'))[0].r.totals).toMatchObject([{ company: 'venus-subway', credits: 30 }])
+  })
+  it('keep the same stations as the scene', async () => { expect((await q('select id, name, x, z from subway_stations order by sort')).map((r) => ({ ...r, x: Number(r.x), z: Number(r.z) }))).toEqual(STATIONS) })
+  it('take requests for upgrades and give the owner\'s answer back', async () => {
+    await as('authenticated', A); await q("select send_upgrade_request('transport','Please add a boat')"); await fails("select send_upgrade_request('boats','Please add a boat')", [], /about/); await fails("select send_upgrade_request('city','  hi ')", [], /between 5/); await fails('select * from upgrade_requests', [], /permission denied/); await fails('select * from admin_upgrade_requests()', [], /owner access/); await fails("select admin_answer_request(1,'done','')", [], /owner access/)
+    for (let i = 0; i < 4; i++) await q("select send_upgrade_request('city','One more idea')"); await fails("select send_upgrade_request('city','One more idea')", [], /5 requests a day/); await as('authenticated', B); expect(await q('select * from my_upgrade_requests()')).toEqual([])
+    await as('authenticated', O); const r = (await q('select * from admin_upgrade_requests()')).find((x) => x.topic === 'transport'); expect(r).toMatchObject({ asker: 'Amani', status: 'new' }); await q("select admin_answer_request($1,'planned','Good idea')", [r.id]); await as('authenticated', A); expect((await q('select * from my_upgrade_requests()')).find((x) => x.topic === 'transport')).toMatchObject({ status: 'planned', answer: 'Good idea' }); await as('anon'); await fails("select send_upgrade_request('city','A guest idea')", [], /permission denied/)
   })
   it('charge for chat only from the server', async () => {
     await topUp(A, 1, 'c1'); await as('service_role'); expect((await q("select chat_price($1,'guide') p", [A]))[0].p).toEqual({ price: 2, can_pay: true }); expect((await q("select chat_price($1,'guide') p", [B]))[0].p.can_pay).toBe(false)

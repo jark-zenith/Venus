@@ -112,7 +112,7 @@ export const saveEnterprise = async (e: any) => { await rpc('save_enterprise', {
 export const listBusinesses = async () => ok(await supabase.from('enterprises').select('id,name,tagline,description,category,website,starting_price_usd,delivery_days').eq('listed', true).eq('suspended', false).order('name').limit(500)) as any[]
 export const listStops = async () => ok(await supabase.from('travel_stops').select('*').order('name')) as { id: string; name: string; x: number; z: number }[]
 export const listServices = async () => ok(await supabase.from('city_services').select('*').eq('active', true).order('price_credits')) as { id: string; name: string; description: string; price_credits: number }[]
-export const ride = async (from: string, to: string, key: string) => { const n = await rpc('ride_deon_cub', { p_from: from, p_to: to, p_key: key }); await loadMe(); return Number(n) }
+export const ride = async (from: string, to: string, key: string, fare: number) => { const n = await rpc('ride_deon_cub', { p_from: from, p_to: to, p_key: key, p_expected: fare }); await loadMe(); return Number(n) }
 export const buyService = async (id: string, price: number, key: string) => { const r = await supabase.rpc('buy_service', { p_service: id, p_expected_price: price, p_key: key }); if (r.error) throw new Error(r.error.message); await loadMe() }
 export const loadLedger = async () => ok(await supabase.from('wallet_ledger').select('id,amount,kind,reference,note,created_at').eq('user_id', get().me!.userId).order('id', { ascending: false }).limit(50)) as any[]
 export const paymentsOpen = async () => (ok(await supabase.from('city_settings').select('payments_enabled,payment_mode,provider').single()) as any) as { payments_enabled: boolean; payment_mode: string; provider: string | null }
@@ -125,10 +125,11 @@ async function call<T>(fn: string, body: object, fallback: string): Promise<T> {
 export const startMpesa = (usd: number, phone: string) => call<{ reference: string; amount_kes: number; test: boolean }>('city-pay', { usd, phone }, 'The top-up could not start')
 export const topupStatus = async (reference: string) => (ok(await supabase.from('topups').select('status').eq('reference', reference).single()) as any).status as 'pending' | 'paid' | 'failed' | 'review'
 
-export interface Host { id: string; name: string; role: string; greeting: string; voice_ready: boolean }
+export interface Host { id: string; name: string; role: string; greeting: string; voice_ready: boolean; /** Coins for each reply. */ price_credits: number }
 export interface Line { role: 'user' | 'assistant'; content: string }
-export const listHosts = async () => ok(await supabase.from('city_agents').select('id,name,role,greeting,voice_ready').order('sort')) as Host[]
-export const askHost = async (agent: string, messages: Line[]) => (await call<{ text: string }>('city-ai', { action: 'chat', agent, messages }, 'The city\'s AI did not answer. Please try again.')).text
+export const listHosts = async () => ok(await supabase.from('city_agents').select('id,name,role,greeting,voice_ready,price_credits').order('sort')) as Host[]
+/** The server charges only when there is a reply, and only at the price sent here. */
+export const askHost = async (agent: string, messages: Line[], price: number) => { const r = await call<{ text: string; spent?: number; balance?: number }>('city-ai', { action: 'chat', agent, messages, price }, 'The city\'s AI did not answer. You were not charged. Please try again.'), me = get().me; if (me && r.spent && r.balance != null) set({ me: { ...me, balance: Number(r.balance) } }); return r }
 export const callHost = (agent: string) => call<{ signed_url: string; facts: string }>('city-ai', { action: 'call', agent }, 'The call could not start. Please try again.')
 export const adminServices = () => call<{ chat: string[]; voice: string[]; mpesa: string[] }>('city-ai', { action: 'status' }, 'The city services did not answer')
 export const adminSetupVoices = () => call<{ done: string[]; failed: string[] }>('city-ai', { action: 'setup-voices' }, 'The voices could not be created')
@@ -169,3 +170,57 @@ export const adminEndLet = (building: string, office: string, reason: string) =>
 export const adminSetNotice = async (text: string) => { await run('admin_set_notice', { p_body: text }); await loadNotice() }
 /** The owner's message to everyone. No message, or no answer, shows nothing. */
 export async function loadNotice() { const r = await supabase.from('city_notice').select('body').maybeSingle(); if (!r.error) set({ notice: r.data?.body ?? '' }) }
+
+// ---------- Transport
+export interface Transport { cabs_open: boolean; cab_base: number; cab_per_100m: number; subway_open: boolean; subway_fare: number }
+export const transport = async () => ok(await supabase.from('city_settings').select('cabs_open,cab_base,cab_per_100m,subway_open,subway_fare').single()) as Transport
+export const buyTicket = async (from: string, to: string, fare: number, key: string) => { await rpc('buy_subway_ticket', { p_from: from, p_to: to, p_expected: fare, p_key: key }); await loadMe() }
+
+// ---------- Wealth Card, Jasvo and adverts
+export interface Wealth { colour: string; jobs: number; recent: { title: string; client: string; confirmed_at: string }[] }
+export const wealthCard = async () => (await rpc('my_wealth_card', {})) as Wealth
+export const setCardColour = (c: string) => run('set_card_colour', { p_colour: c })
+export const content = async (key: 'jasvo') => ok(await supabase.from('city_content').select('body,link').eq('key', key).single()) as { body: string; link: string | null }
+export interface Ad { id: string; title: string; business: string; path: string; status: 'waiting' | 'approved' | 'off'; permission?: string; created_at: string }
+export const adUrl = (path: string) => supabase.storage.from('ads').getPublicUrl(path).data.publicUrl
+export const liveAds = async () => ok(await supabase.from('city_ads').select('id,title,business,path,status,created_at').eq('status', 'approved').order('created_at', { ascending: false }).limit(30)) as Ad[]
+/** Puts the approved adverts on the boards. With none, the boards keep the city's own posters. */
+export async function loadAds() { const r = await liveAds().catch(() => [] as Ad[]); live.adverts(r.map((a) => adUrl(a.path))) }
+
+// ---------- ATIR Network, paid in shillings
+export interface Offer { id: string; category: 'hot' | 'unlimited' | 'minutes' | 'sms'; title: string; validity: string; price_kes: number; once_a_day: boolean; active: boolean }
+export const atirOffers = async () => ok(await supabase.from('atir_packages').select('id,category,title,validity,price_kes,once_a_day,active').order('category').order('sort')) as Offer[]
+export interface AtirStart { id: string; reference: string; method: 'prompt' | 'till'; amount_kes: number; till: string }
+export const atirOrder = (o: Offer, phone: string) => call<AtirStart>('atir-pay', { package: o.id, phone, price: o.price_kes }, 'The order could not start. Please try again')
+export interface AtirMine { id: string; title: string; validity: string; price_kes: number; phone: string; method: 'prompt' | 'till'; status: 'pending' | 'paid' | 'delivered' | 'failed' | 'cancelled'; code_sent: boolean; created_at: string }
+export const atirMine = async () => (await rpc('my_atir_orders', {})) as AtirMine[]
+export const atirCode = (order: string, code: string) => run('atir_send_code', { p_order: order, p_code: code })
+
+// ---------- The owner's side of all that
+export const adminRevenue = async () => (await rpc('admin_revenue', {})) as { totals: { company: string; trips: number; credits: number; today: number; covered: number }[]; fares: { id: number; company: string; trip: string; credits: number; covered: boolean; created_at: string; rider: string | null }[] }
+export const adminSetTransport = (t: Transport) => run('admin_set_transport', { p_cabs_open: t.cabs_open, p_cab_base: t.cab_base, p_cab_per_100m: t.cab_per_100m, p_subway_open: t.subway_open, p_subway_fare: t.subway_fare })
+export const adminAgents = async () => (await rpc('admin_agents', {})) as { id: string; name: string; role: string; active: boolean; price_credits: number; voice_ready: boolean }[]
+export const adminSetAgent = (id: string, active: boolean, price: number) => run('admin_set_agent', { p_id: id, p_active: active, p_price: price })
+export const adminRecordJob = (user: string, title: string, client: string) => run('admin_record_job', { p_user: user, p_title: title, p_client: client })
+export const adminAds = async () => (await rpc('admin_ads', {})) as Ad[]
+export const adminSetAd = async (id: string, status: 'approved' | 'off') => { await run('admin_set_ad', { p_id: id, p_status: status }); await loadAds() }
+export async function adminAddAd(file: File, title: string, business: string, permission: string) {
+  const end = { 'video/mp4': 'mp4', 'video/webm': 'webm' }[file.type]; if (!end) throw new Error('Choose an MP4 or WebM video'); if (file.size > 30 * 1024 * 1024) throw new Error('The video must be smaller than 30 MB')
+  const path = `${crypto.randomUUID()}.${end}`, up = await supabase.storage.from('ads').upload(path, file, { contentType: file.type }); if (up.error) throw new Error('The video could not be uploaded')
+  try { await rpc('admin_add_ad', { p_title: title, p_business: business, p_permission: permission, p_path: path }) } catch (e) { await supabase.storage.from('ads').remove([path]); throw e }
+}
+export const adminSetContent = (key: 'jasvo', body: string, link: string) => run('admin_set_content', { p_key: key, p_body: body, p_link: link })
+export interface AtirRow { id: string; reference: string; buyer: string | null; title: string; validity: string; category: string; price_kes: number; phone: string; method: 'prompt' | 'till'; status: string; receipt: string | null; code_from_user: string | null; created_at: string; paid_at: string | null }
+export const adminAtirOrders = async () => (await rpc('admin_atir_orders', {})) as AtirRow[]
+export const adminAtirDeliver = (id: string, receipt: string) => run('admin_atir_deliver', { p_order: id, p_receipt: receipt || null })
+export const adminAtirCancel = (id: string, reason: string) => run('admin_atir_cancel', { p_order: id, p_reason: reason })
+export const adminAtirSave = (o: Omit<Offer, 'id'> & { id: string | null }) => run('admin_atir_save', { p_id: o.id, p_category: o.category, p_title: o.title, p_validity: o.validity, p_price: o.price_kes, p_once: o.once_a_day, p_active: o.active })
+export const adminAtirStatus = () => call<{ missing: string[] }>('atir-pay', { action: 'status' }, 'The ATIR payment service did not answer')
+
+// ---------- Requests for upgrades
+export type Topic = 'city' | 'buildings' | 'transport' | 'account' | 'ai' | 'other'
+export interface Wish { id: number; topic: Topic; body: string; status: 'new' | 'planned' | 'done' | 'declined'; answer: string | null; created_at: string; asker?: string }
+export const sendWish = (topic: Topic, body: string) => run('send_upgrade_request', { p_topic: topic, p_body: body })
+export const myWishes = async () => (await rpc('my_upgrade_requests', {})) as Wish[]
+export const adminWishes = async () => (await rpc('admin_upgrade_requests', {})) as Wish[]
+export const adminAnswerWish = (id: number, status: Wish['status'], answer: string) => run('admin_answer_request', { p_id: id, p_status: status, p_answer: answer })

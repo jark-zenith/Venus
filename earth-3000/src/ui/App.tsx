@@ -3,8 +3,9 @@ import { INTRO_LENGTH, cloudCover, introAt } from '../city/intro'
 import { formatCredits } from '../city/economy'
 import { nextView, VIEW_NAMES } from '../city/camera'
 import { officeId } from '../city/interior'
+import { stationOf } from '../city/subway'
 import { rideProgress, rideSpeed } from '../city/routes'
-import { loadDeeds, loadMe, loadNotice } from '../lib/api'
+import { loadAds, loadDeeds, loadMe, loadNotice } from '../lib/api'
 import { get, live, set, setView, toast, use, type Panel } from '../lib/store'
 import { supabase } from '../lib/supabase'
 import Game from '../scene/Game'
@@ -68,20 +69,23 @@ function useTouch() { const [on, setOn] = useState(() => matchMedia('(pointer: c
 function Hud() {
   const touch = useTouch()
   const me = use((s) => s.me)
-  const notice = use((s) => s.notice), [read, setRead] = useState(''); useEffect(() => { const f = () => { loadNotice().catch(() => {}) }; f(); const id = setInterval(f, 300000); return () => clearInterval(id) }, [])
+  const notice = use((s) => s.notice), [read, setRead] = useState(''); useEffect(() => { const f = () => { loadNotice().catch(() => {}); loadAds().catch(() => {}) }; f(); const id = setInterval(f, 300000); return () => clearInterval(id) }, [])
   useEffect(() => { if (celebrating(live.time ?? Date.now())) toast('Happy New Year 2027! Welcome to Venus City.') }, [])
   const near = use((s) => s.near), deed = use((s) => (s.near ? s.deeds[s.near] : undefined)), panel = use((s) => s.panel), riding = use((s) => s.riding)
   const B = ({ p, children }: { p: Panel; children: any }) => <button aria-pressed={panel === p} onClick={() => set({ panel: panel === p ? null : p })}>{children}</button>
-  const door = use((s) => s.door), inside = use((s) => s.inside), spot = use((s) => s.spot), room = use((s) => s.room), going = use((s) => s.going), stage = use((s) => s.stage), board = use((s) => s.board), office = inside && !LANDMARK_NAMES[inside.id] ? officeId(room) : null, let_ = board?.offices.find((o) => o.office === office), top = inside && inside.at === inside.floors.length - 1
+  const door = use((s) => s.door), inside = use((s) => s.inside), station = use((s) => s.station), under = use((s) => s.under), ticket = use((s) => s.ticket), spot = use((s) => s.spot), room = use((s) => s.room), going = use((s) => s.going), stage = use((s) => s.stage), board = use((s) => s.board), office = inside && !LANDMARK_NAMES[inside.id] ? officeId(room) : null, let_ = board?.offices.find((o) => o.office === office), top = inside && inside.at === inside.floors.length - 1
   if (riding) return <Credit />
   return <><nav className={`top${touch ? ' tap' : ''}`}><b className="brand">Venus City</b><Clock /><B p="map">Map</B><B p="directory">Businesses</B><B p="travel">Travel</B><button aria-pressed={panel === 'talk'} onClick={() => set(panel === 'talk' ? { panel: null } : { panel: 'talk', talk: 'guide' })}>Ask Zuri</button><ViewButton /><B p="help">Controls</B>{!me && <button className="join" onClick={() => set({ panel: 'account' })}>Create account</button>}<AccountCircle /></nav>
     {notice && notice !== read && <p className="notice" role="status"><span>{notice}</span><button className="x" aria-label="Close this message" onClick={() => setRead(notice)}>×</button></p>}
     {inside && <>{!inside.smooth && <div key={inside.at + inside.id} className="blink" />}<p className="where" role="status"><b>{inside.name}</b> <span>{going || <>{inside.at ? `Floor ${inside.floors[inside.at].label}` : 'Ground floor'}, {inside.floors[inside.at].name}{room && room !== inside.floors[inside.at].name ? ` · ${room}${let_ ? `, ${let_.name}` : ''}` : ''}</>}</span><button className="quiet" onClick={() => live.leave()}>Leave building</button></p></>}
     {inside && !spot && office && !panel && !going && <button className="near" onClick={() => live.act()}><kbd>E</kbd><span>{let_ ? (let_.mine ? <><b>Office {office}</b> Yours</> : <><b>{let_.name}</b> Office {office}</>) : <><b>Office {office}</b>{board?.letting ? ` To let, ${formatCredits(board.rent)} for 30 days` : ' About this office'}</>}</span></button>}
     {inside && spot && !panel && !going && (spot.kind === 'stairs' && inside.at > 0 && !top ? <div className="near two"><button onClick={() => live.act()}><kbd>E</kbd> Stairs up</button><button onClick={() => live.act(true)}><kbd>Q</kbd> Stairs down</button></div>
-      : <button className="near" onClick={() => live.act()}><kbd>E</kbd><span>{{ exit: 'Go out to the street', lift: 'Call the lift', cab: 'Choose a floor', stairs: top && inside.at > 0 ? 'Stairs down' : 'Stairs up', host: 'Talk to the AI host', screen: 'Watch the film', closed: `${spot.label} (closed)` }[spot.kind]}</span></button>)}
+      : <button className="near" onClick={() => live.act()}><kbd>E</kbd><span>{{ exit: 'Go out to the street', lift: 'Call the lift', cab: 'Choose a floor', stairs: top && inside.at > 0 ? 'Stairs down' : 'Stairs up', host: 'Talk to the AI host', screen: 'Watch the film', desk: spot.label, closed: `${spot.label} (closed)` }[spot.kind]}</span></button>)}
     {door && !panel && !inside && <button className="near" onClick={() => live.enter(door)}><kbd>E</kbd><span>Go inside <b>{LANDMARK_NAMES[door] ?? (door === near ? deed?.display_name : null) ?? 'this building'}</b></span></button>}
-    {stage && !door && !inside && !panel && <button className="near" onClick={() => set({ panel: 'travel' })}><kbd>E</kbd><span><b>Deon Cub stage</b> Take a ride</span></button>}
-    {near && !stage && !door && !inside && !panel && <button className="near" onClick={() => set({ panel: near === 'deon-industries' ? 'travel' : 'building', selected: near })}><kbd>E</kbd><span><b>{LANDMARK_NAMES[near] ?? deed?.display_name ?? 'Unnamed building'}</b>{deed?.status === 'available' ? ` For sale, ${formatCredits(deed.price_credits)}` : ''}</span></button>}
+    {under && <p className="where" role="status"><b>Subway · {under.name}</b> <span>{under.say}{ticket ? ` · Ticket to ${stationOf(ticket.to)?.name}` : ''}</span>{under.riding ? <button className="quiet" onClick={() => live.skip()}>Arrive now</button> : <><button onClick={() => set({ panel: 'subway' })}>Tickets</button><button className="quiet" onClick={() => live.up()}>Go up to the street</button></>}</p>}
+    {under?.spot && !panel && <button className="near" onClick={() => live.below()}><kbd>E</kbd><span>{under.spot === 'exit' ? 'Go up to the street' : 'Buy a ticket'}</span></button>}
+    {station && !door && !inside && !under && !panel && <button className="near" onClick={() => live.down(station)}><kbd>E</kbd><span><b>Subway</b> Go down to {stationOf(station)?.name}</span></button>}
+    {stage && !station && !door && !inside && !panel && <button className="near" onClick={() => set({ panel: 'travel' })}><kbd>E</kbd><span><b>Deon Cub stage</b> Take a ride</span></button>}
+    {near && !station && !stage && !door && !inside && !panel && <button className="near" onClick={() => set({ panel: near === 'deon-industries' ? 'travel' : 'building', selected: near })}><kbd>E</kbd><span><b>{LANDMARK_NAMES[near] ?? deed?.display_name ?? 'Unnamed building'}</b>{deed?.status === 'available' ? ` For sale, ${formatCredits(deed.price_credits)}` : ''}</span></button>}
     <Touch keys={touch} />{!panel && !riding && !touch && <p className="hint">W A S D to walk · Shift to run · drag to look</p>}<Credit /><Panels /></>
 }

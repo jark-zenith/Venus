@@ -1,14 +1,15 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { createContext, type FormEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { spawn } from '../city/player'
 import { CINEMA, CINEMA_HOST, FILMS, player } from '../city/cinema'
 import { officeId } from '../city/interior'
 import { canPay, creditsForUsd, deonCubFare, formatCredits, purse } from '../city/economy'
 import { REASONS } from '../city/reasons'
 import * as api from '../lib/api'
-import { live, type Panel, set, toast, use } from '../lib/store'
+import { get, live, type Panel, type Pay, set, toast, use } from '../lib/store'
 import { LANDMARK_NAMES } from '../scene/landmarks'
 import { Talk, TalkButton } from './Talk'
-import { Assistants, Mine, Profile, Settings, Transactions } from './Account'
+import { Assistants, Hub, HUB } from './Account'
+import { Adverts, Atir, Homes, Jasvo, Satellites, SubwayTickets } from './City'
 import { MAP, MapView } from './MapView'
 import Owner from './Owner'
 import { BODIES, EXTRAS, HAIR, OUTFITS, toLook } from '../scene/character'
@@ -17,7 +18,10 @@ const open = (panel: Panel) => set({ panel })
 const newKey = () => crypto.randomUUID()
 const CATEGORIES = ['design', 'software', 'marketing', 'writing', 'video', 'business', 'education', 'other']
 
-export function Frame({ title, children, wide }: { title: string; children: ReactNode; wide?: boolean }) {
+/** Inside the full-screen account, windows drop their own frame. */
+export const Bare = createContext(false)
+export function Frame(p: { title: string; children: ReactNode; wide?: boolean }) { return useContext(Bare) ? <><h3 className="sub">{p.title}</h3>{p.children}</> : <Window {...p} /> }
+function Window({ title, children, wide }: { title: string; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLElement>(null)
   useEffect(() => { const before = document.activeElement as HTMLElement | null; ref.current?.focus(); return () => before?.focus?.() }, [])
   return <section ref={ref} tabIndex={-1} role="dialog" aria-label={title} className={`panel${wide ? ' wide' : ''}`}><header><h2>{title}</h2><button className="x" onClick={() => open(null)} aria-label="Close">×</button></header><div className="body">{children}</div></section>
@@ -33,6 +37,19 @@ export function useLoad<T>(f: () => Promise<T>, deps: unknown[] = []) {
   return { data, setData, note: error ? <p className="error" role="alert">{error}</p> : !data ? <p className="dim">Loading…</p> : null }
 }
 export const NeedAccount = ({ to }: { to: string }) => <p>You need a free account to {to}. <button className="link" onClick={() => open('account')}>Create one or sign in</button></p>
+
+/** Opens the price window. Nothing is charged until the User says yes there. */
+export const ask = (pay: Pay) => set({ pay })
+/** Every paid thing in the city goes through here: the price, a yes, then what was deducted and what is left. */
+function Checkout({ pay }: { pay: Pay }) {
+  const me = use((s) => s.me), a = useAction(), [done, setDone] = useState<{ spent: number; left: number } | null>(null), close = () => set({ pay: null })
+  if (!me) return <Window title="Confirm"><NeedAccount to="pay with Venus Coins" /></Window>
+  if (done) return <Window title="Receipt"><p role="status"><b>{pay.what}</b></p><table><tbody><tr><td>Coins deducted</td><td className="num">{me.unlimited ? 'None, covered by the owner\'s pass' : formatCredits(done.spent)}</td></tr><tr><td>New balance</td><td className="num">{me.unlimited ? 'Unlimited' : formatCredits(done.left)}</td></tr></tbody></table><button autoFocus onClick={() => { const next = pay.then; close(); next?.() }}>{pay.next ?? 'Done'}</button></Window>
+  const left = me.balance - pay.price, enough = canPay(me, pay.price)
+  return <Window title="Confirm the price"><p><b>{pay.what}</b></p>{pay.note && <p className="dim">{pay.note}</p>}<table><tbody><tr><td>Price</td><td className="num"><b>{formatCredits(pay.price)}</b></td></tr><tr><td>Your balance</td><td className="num">{purse(me)}</td></tr>{!me.unlimited && enough && <tr><td>Balance after</td><td className="num">{formatCredits(left)}</td></tr>}</tbody></table>
+    {!enough && <p>You need {formatCredits(-left)} more. <button className="link" onClick={() => open('wallet')}>Open your wallet</button></p>}{a.error}
+    <div className="row"><button disabled={a.busy || !enough} onClick={() => a.run(async () => { const before = get().me!.balance; await pay.run(); const now = get().me!.balance; setDone({ spent: before - now, left: now }) })}>{a.busy ? 'Paying…' : `Pay ${formatCredits(pay.price)}`}</button><button className="quiet" disabled={a.busy} onClick={close}>Cancel</button></div></Window>
+}
 
 /** Lets a User tell the city's team about something. Only the team sees it. */
 export function Report({ kind, target, what }: { kind: api.ReportKind; target: string; what: string }) {
@@ -55,17 +72,16 @@ function Cinema() {
 function Building() {
   const id = use((s) => s.selected)!, deed = use((s) => s.deeds[id]), me = use((s) => s.me), a = useAction()
   const mine = !!me?.buildings.includes(id), [name, setName] = useState(deed?.display_name ?? ''), [ent, setEnt] = useState(deed?.enterprise_id ?? ''), key = useRef(newKey())
-  if (LANDMARK_NAMES[id]) return <Frame title={LANDMARK_NAMES[id]}><GoInside id={id} /><p>{({ 'artir-networks': 'The city\'s first supertall tower, 680 m high and home of a fictional network company.', 'venus-tower': 'VenusHQ, the 450 m headquarters of Venuswork.co.ke, where clients hire freelancers and digital services.', 'tech-house': 'A home for makers, classes and events.', 'pruden-industries': 'Builds and runs the ten Pruden satellites that connect Earth 3000. The dish outside is their ground station.', 'deon-industries': 'Headquarters of Deon Industries, 340 m across and 280 m tall, and the mobility hub for every Deon Cub.', 'teravex-labs': 'A 340 m research campus with twin 280 m towers, working on AI for Africa.', 'kito-exchange': 'A fictional trading house.' } as any)[id]}</p>{id === 'venus-tower' && <p><a href="https://venuswork.co.ke" target="_blank" rel="noopener noreferrer">Visit venuswork.co.ke</a></p>}<p className="dim">City landmark. Not for sale.</p><TalkButton id={id} /></Frame>
-  if (!deed && !me) return <Frame title="Building"><NeedAccount to="see who owns this building or buy it" /></Frame>
   if (id === CINEMA) return <Cinema />
-  if (!deed && !me) return <Frame title="Building"><GoInside id={id} /><NeedAccount to="see if this building is for sale" /></Frame>
+  if (LANDMARK_NAMES[id]) return <Frame title={LANDMARK_NAMES[id]}><GoInside id={id} /><p>{({ 'artir-networks': 'Connect, Browse, Enjoy. The data center of Venus City, 680 m high. Go in to buy data, minutes and SMS with M-Pesa.', 'venus-tower': 'VenusHQ, the 450 m headquarters of Venuswork.co.ke, where clients hire freelancers and digital services.', 'tech-house': 'A home for makers, classes and events.', 'pruden-industries': 'Builds and runs the ten Pruden satellites that connect Earth 3000. The dish outside is their ground station.', 'deon-industries': 'Headquarters of Deon Industries, 340 m across and 280 m tall, and the mobility hub for every Deon Cub.', 'teravex-labs': 'The AI research center of Venus City, 340 m across with twin 280 m towers. Home of Jasvo AI, its first AI release.', 'kito-exchange': 'Where you see your coins and the buildings that are for sale.' } as any)[id]}</p>{id === 'venus-tower' && <p><a href="https://venuswork.co.ke" target="_blank" rel="noopener noreferrer">Visit venuswork.co.ke</a></p>}{LANDMARK_WORK[id] && <p><button className="quiet" onClick={() => open(LANDMARK_WORK[id][0])}>{LANDMARK_WORK[id][1]}</button></p>}<p className="dim">City landmark. Not for sale.</p><TalkButton id={id} /></Frame>
+  if (!deed && !me) return <Frame title="Building"><GoInside id={id} /><NeedAccount to="see who owns this building or buy it" /></Frame>
   if (!deed) return <Frame title="Building"><p>This building is outside the first district and is not for sale yet.</p></Frame>
   const attached = me?.enterprises.find((e) => e.id === deed.enterprise_id)
   return <Frame title={deed.display_name ?? 'Unnamed building'}>
     <p className="dim">ID {id}</p><GoInside id={id} />
     {deed.status === 'available' && <>
       <p><span className="tag green">For sale</span> <b>{formatCredits(deed.price_credits)}</b></p>
-      {!me ? <NeedAccount to="buy this building" /> : <form onSubmit={(e) => { e.preventDefault(); a.run(async () => { await api.buyBuilding(deed, key.current, name.trim() || null, ent || null); toast('The building is yours'); open(null) }) }}>
+      {!me ? <NeedAccount to="buy this building" /> : <form onSubmit={(e) => { e.preventDefault(); ask({ what: name.trim() && !ent ? `Building, named ${name.trim()}` : 'This building', note: 'The building is yours to name, use and rent out. There are no refunds.', price: deed.price_credits, run: () => api.buyBuilding(deed, key.current, name.trim() || null, ent || null), next: 'See your building' }) }}>
         {me.enterprises.length > 0 && <label>Use for<select value={ent} onChange={(e) => setEnt(e.target.value)}><option value="">No business, just a name</option>{me.enterprises.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label>}
         {!ent && <label>Name on the sign<input value={name} maxLength={60} minLength={2} onChange={(e) => setName(e.target.value)} placeholder="You can add this later" /></label>}
         <p className="dim">Your balance: {purse(me)}</p>
@@ -92,7 +108,7 @@ function Lift() {
 
 /** One office: rent it, add more days, or see why it cannot be rented. */
 function Office() {
-  const inside = use((s) => s.inside), room = use((s) => s.room), board = use((s) => s.board), me = use((s) => s.me), a = useAction(), key = useRef(newKey()), id = officeId(room)
+  const inside = use((s) => s.inside), room = use((s) => s.room), board = use((s) => s.board), me = use((s) => s.me), key = useRef(newKey()), id = officeId(room)
   const mine = board?.offices.find((o) => o.office === id && o.mine), [name, setName] = useState(mine?.name ?? '')
   if (!inside || !id) return null
   const taken = board?.offices.find((o) => o.office === id && !o.mine), until = (t: string) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -101,11 +117,11 @@ function Office() {
       : board.mine ? <><p><span className="tag gold">Your building</span> This office is free.</p><p><button onClick={() => set({ panel: 'building', selected: inside.id })}>Set the rent</button></p></>
       : !board.owned ? <><p>Nobody owns this building yet. Once someone buys it, they can rent out its offices.</p><p><button onClick={() => set({ panel: 'building', selected: inside.id })}>See the building</button></p></>
       : !board.letting && !mine ? <p>The owner is not renting out offices here right now.</p>
-      : <form onSubmit={(e) => { e.preventDefault(); a.run(async () => { const end = await api.rentOffice(inside.id, id, board.rent, name.trim(), key.current); key.current = newKey(); toast(`Office ${id} is yours until ${until(end)}`); open(null) }) }}>
+      : <form onSubmit={(e) => { e.preventDefault(); ask({ what: `Office ${id} for 30 days, as ${name.trim()}`, note: 'The rent goes to the owner of the building. There are no refunds.', price: board.rent, run: () => api.rentOffice(inside.id, id, board.rent, name.trim(), key.current), then: () => open(null) }) }}>
         <p>{mine ? <><span className="tag gold">Yours</span> until {until(mine.ends_at)}</> : <span className="tag green">To let</span>} <b>{formatCredits(board.rent)}</b> for 30 days</p>
         <label>Name on the door<input required value={name} minLength={2} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Your business or team" /></label>
         <p className="dim">The rent goes to the owner of the building. It does not renew by itself, and there are no refunds. Your balance: {purse(me)}</p>
-        <button disabled={a.busy || !board.letting || !canPay(me, board.rent)}>{!canPay(me, board.rent) ? 'Not enough coins' : mine ? 'Add 30 days' : 'Rent this office'}</button>{a.error}</form>}
+        <button disabled={!board.letting || !canPay(me, board.rent)}>{!canPay(me, board.rent) ? 'Not enough coins' : mine ? 'Add 30 days' : 'Rent this office'}</button></form>}
     {taken && <Report kind="office" target={`${inside.id}/${id}`} what="this office" />}
   </Frame>
 }
@@ -146,8 +162,10 @@ function BusinessForm({ start, done }: { start: any; done: () => void }) {
     {a.error}<div className="row"><button disabled={a.busy}>Save</button><button type="button" className="quiet" onClick={done}>Cancel</button></div></form></Frame>
 }
 
-export const KIND: Record<string, string> = { topup: 'M-Pesa top-up', building: 'Building', service: 'City service', travel: 'Deon Cub ride', refund: 'Refund', grant: 'Given by the city', rent: 'Office rent', rent_income: 'Rent received' }
-function Wallet() {
+export const KIND: Record<string, string> = { topup: 'M-Pesa top-up', building: 'Building', service: 'City service', travel: 'Deon Cub ride', refund: 'Refund', grant: 'Given by the city', rent: 'Office rent', rent_income: 'Rent received', subway: 'Subway ticket', ai_chat: 'AI chat' }
+/** What each landmark does, for its window in the street. */
+const LANDMARK_WORK: Record<string, [NonNullable<Panel>, string]> = { 'venus-tower': ['directory', 'Find a freelancer'], 'tech-house': ['directory', 'Find a team'], 'deon-industries': ['travel', 'Take a Deon Cub'], 'teravex-labs': ['jasvo', 'Meet Jasvo AI'], 'pruden-industries': ['satellites', 'See the satellites'], 'kito-exchange': ['homes', 'Buildings for sale'], 'artir-networks': ['atir', 'Buy data, minutes or SMS'] }
+export function Wallet() {
   const me = use((s) => s.me)
   const pay = useLoad(api.paymentsOpen), sums = useLoad(() => (me ? api.myWallet() : Promise.resolve(null)), [me?.balance, me?.userId]), services = useLoad(api.listServices)
   if (!me) return <Frame title="City wallet"><NeedAccount to="use the city wallet" /></Frame>
@@ -201,22 +219,24 @@ function Mpesa({ test }: { test: boolean }) {
     <p className="dim">You pay in Kenyan shillings at today's rate. Your phone shows the exact amount before you enter your PIN.</p>{note && <p role="status">{note}</p>}{a.error}<button disabled={a.busy}>Get {Number.isInteger(usd) && usd > 0 && usd <= 500 ? formatCredits(creditsForUsd(usd)) : 'coins'}</button></form>
 }
 function Service({ s }: { s: { id: string; name: string; description: string; price_credits: number } }) {
-  const me = use((q) => q.me), a = useAction(), key = useRef(newKey())
-  return <div className="item"><div><b>{s.name}</b><p className="dim">{s.description}</p></div><button disabled={a.busy || !canPay(me, s.price_credits)} onClick={() => a.run(async () => { await api.buyService(s.id, s.price_credits, key.current); key.current = newKey(); toast(`${s.name}: enjoy the view`); live.player = spawn(-645.5, 655); live.pitch = 0.75; live.zoom = 40; open(null) })}>{formatCredits(s.price_credits)}</button>{a.error}</div>
+  return <div className="item"><div><b>{s.name}</b><p className="dim">{s.description}</p></div><button onClick={() => { const key = newKey(); ask({ what: s.name, note: s.description, price: s.price_credits, run: () => api.buyService(s.id, s.price_credits, key), next: 'Start', then: () => { toast(`${s.name}: enjoy the view`); live.player = spawn(-645.5, 655); live.pitch = 0.75; live.zoom = 40; open(null) } }) }}>{formatCredits(s.price_credits)}</button></div>
 }
 
 function Travel() {
-  const me = use((s) => s.me), { data, note } = useLoad(api.listStops), a = useAction(), key = useRef(newKey())
+  const me = use((s) => s.me), { data, note } = useLoad(api.listStops), t = useLoad(api.transport)
   if (!me) return <Frame title="Deon Cubs"><NeedAccount to="ride" /></Frame>
+  if (t.data && !t.data.cabs_open) return <Frame title="Deon Cubs"><p>Deon Cubs are not running right now. The subway and walking are still open.</p></Frame>
+  if (!t.data) return <Frame title="Deon Cubs">{t.note}</Frame>
+  const { cab_base, cab_per_100m } = t.data
   if (!data?.length) return <Frame title="Deon Cubs">{note ?? <p>No stops are open right now.</p>}</Frame>
   const here = [...data].sort((p, q) => Math.hypot(p.x - live.player.x, p.z - live.player.z) - Math.hypot(q.x - live.player.x, q.z - live.player.z))[0], away = Math.hypot(here.x - live.player.x, here.z - live.player.z)
   return <Frame title="Deon Cubs"><p>Self-driving electric taxis for two, by Deon Industries. Your nearest stop is <b>{here.name}</b>, {Math.round(away)} m away.</p>
-    {data.filter((s) => s.id !== here.id).map((s) => { const fare = deonCubFare(here, s); return <div className="item" key={s.id}><b>{s.name}</b><button disabled={a.busy || !canPay(me, fare)} onClick={() => a.run(async () => { await api.ride(here.id, s.id, key.current); key.current = newKey(); live.startRide(here, s) })}>{formatCredits(fare)}</button></div> })}
-    <p className="dim">Your balance: {purse(me)}. Walking is always free.</p>{a.error}<TalkButton id="deon-industries" /></Frame>
+    {data.filter((s) => s.id !== here.id).map((s) => { const fare = deonCubFare(here, s, cab_base, cab_per_100m); return <div className="item" key={s.id}><b>{s.name}</b><button onClick={() => { const key = newKey(); ask({ what: `Deon Cub to ${s.name}`, note: `From ${here.name}`, price: fare, run: () => api.ride(here.id, s.id, key, fare), next: 'Get in', then: () => live.startRide(here, s) }) }}>{formatCredits(fare)}</button></div> })}
+    <p className="dim">Your balance: {purse(me)}. Walking is always free.</p><TalkButton id="deon-industries" /></Frame>
 }
 
 function Account() {
-  const me = use((s) => s.me); return me ? <Profile /> : <SignIn />
+  return <SignIn />
 }
 /** On the site everyone arrives signed in from Venus Work. This form is only for the local preview. */
 function SignIn() {
@@ -241,6 +261,6 @@ function CityMap() {
   return <Frame title="Central district" wide><MapView mine={me?.buildings} /><p className="key"><i style={{ background: MAP.sale }} />For sale <i style={{ background: MAP.owned }} />Owned <i style={{ background: MAP.mine }} />Yours <i style={{ background: '#e5484d' }} />You</p></Frame>
 }
 
-const Help = () => <Frame title="Controls"><table><tbody>{[['W A S D or arrows', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump'], ['Drag the mouse', 'Look around'], ['Scroll', 'Zoom'], ['V', 'Change the camera: back, eye, front or top view'], ['E', 'Go inside, call the lift, use the stairs or desk, rent an office, take a Cub at a stage, or open the building next to you'], ['Q', 'Stairs down'], ['M', 'Map'], ['Esc', 'Close a window'], ['The hand', 'Drag it to walk, tap it to use what is next to you'], ['On a phone', 'Drag to look, two fingers zoom'], ['PlayStation controller', 'Left stick walks, right stick looks, R2 runs, Cross jumps, Square uses things, Triangle changes the camera, L1 and R1 zoom, Options opens the map, Circle closes']].map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}</tbody></table></Frame>
-const PANELS: Record<string, () => ReactNode> = { building: Building, directory: Directory, wallet: Wallet, travel: Travel, account: Account, map: CityMap, owner: Owner, help: Help, talk: Talk, lift: Lift, office: Office, character: Character, mine: Mine, firms: Directory, assistants: Assistants, transactions: Transactions, settings: Settings, cinema: Cinema }
-export function Panels() { const p = use((s) => s.panel), sel = use((s) => s.selected), talk = use((s) => s.talk); if (!p) return null; const P = PANELS[p]; return <P key={p === 'building' ? sel : p === 'talk' ? talk : p} /> }
+const Help = () => <Frame title="Controls"><table><tbody>{[['W A S D or arrows', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump'], ['Drag the mouse', 'Look around'], ['Scroll', 'Zoom'], ['V', 'Change the camera: back, eye, front or top view'], ['E', 'Go inside, call the lift, use the stairs or desk, rent an office, take a Cub at a stage, go down to the subway, or open the building next to you'], ['Q', 'Stairs down'], ['M', 'Map'], ['Esc', 'Close a window'], ['The hand', 'Drag it to walk, tap it to use what is next to you'], ['On a phone', 'Drag to look, two fingers zoom'], ['PlayStation controller', 'Left stick walks, right stick looks, R2 runs, Cross jumps, Square uses things, Triangle changes the camera, L1 and R1 zoom, Options opens the map, Circle closes']].map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}</tbody></table><p>Is something missing? <button className="link" onClick={() => open('requests')}>Request an upgrade</button></p></Frame>
+const PANELS: Record<string, () => ReactNode> = { building: Building, directory: Directory, wallet: Account, travel: Travel, account: Account, map: CityMap, owner: Owner, help: Help, talk: Talk, lift: Lift, office: Office, character: Character, mine: Account, firms: Directory, assistants: Assistants, transactions: Account, settings: Account, card: Account, requests: Account, cinema: Cinema, subway: SubwayTickets, atir: Atir, jasvo: Jasvo, satellites: Satellites, homes: Homes, adverts: Adverts }
+export function Panels() { const p = use((s) => s.panel), sel = use((s) => s.selected), talk = use((s) => s.talk), pay = use((s) => s.pay), me = use((s) => s.me); if (!p) return null; if (pay) return <Checkout pay={pay} />; if (me && HUB.includes(p)) return <Hub tab={p} />; const P = PANELS[p]; return <P key={p === 'building' ? sel : p === 'talk' ? talk : p} /> }

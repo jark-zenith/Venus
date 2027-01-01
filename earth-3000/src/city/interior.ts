@@ -5,11 +5,13 @@ import { type Solid, SolidGrid } from './collision'
 import { inPolygon } from './island'
 import type { Building, City, Pt } from './types'
 
+/** What the staff in a room do for visitors. The same word names the window that opens. */
+export type Work = 'account' | 'directory' | 'wallet' | 'homes' | 'travel' | 'satellites' | 'jasvo' | 'atir' | 'adverts' | 'owner'
 export type RoomKind = 'lobby' | 'office' | 'meeting' | 'service' | 'lab' | 'servers' | 'cafe' | 'workshop' | 'studio' | 'lounge' | 'class' | 'kitchen' | 'owner' | 'control' | 'deck' | 'cinema' | 'closed'
 export interface Box { x0: number; z0: number; x1: number; z1: number }
 export interface Room extends Box { name: string; kind: RoomKind; /** Middle of the doorway, if the room has one. */ door?: { x: number; z: number } }
-export type SpotKind = 'exit' | 'lift' | 'cab' | 'stairs' | 'host' | 'screen' | 'closed'
-export interface Spot { kind: SpotKind; x: number; z: number; r: number; label: string }
+export type SpotKind = 'exit' | 'lift' | 'cab' | 'stairs' | 'host' | 'screen' | 'desk' | 'closed'
+export interface Spot { kind: SpotKind; x: number; z: number; r: number; label: string; /** Desks only: the window it opens. */ opens?: Work }
 export interface FloorPlan { w: number; d: number; rooms: Room[]; walls: Box[]; furniture: Piece[]; spots: Spot[]; start: Pt; /** Where you step out of the lift or stairs. */ landing: Pt; /** Middle of the lift doorway. The car is behind it, towards -z. */ lift?: { x: number; z: number }; host?: { x: number; z: number; id: string } }
 export interface Piece extends Box { h: number; y?: number; look: string; /** Walk-through pieces, such as rugs. */ soft?: boolean }
 export interface FloorInfo { n: number; label: string; name: string; y: number; /** Centre and size of the floor in building axes. */ cx: number; cz: number; w: number; d: number; rooms: [string, RoomKind][]; open?: RoomKind }
@@ -78,6 +80,12 @@ export function interiorOf(b: Building, door: Door): Interior | null {
   return floors.length ? { id: b.id, x: b.x, z: b.z, turn, door, floors } : null
 }
 
+/** Rooms in the landmarks where visitors get something done, and what the button says. */
+export const DESKS: Record<string, [Work, string]> = {
+  'New member desk': ['account', 'Open your account'], 'Website booking': ['directory', 'Find someone to build a website'], 'App booking': ['directory', 'Find someone to build an app'], 'Video editing booking': ['directory', 'Find a video editor'], 'Design booking': ['directory', 'Find a designer'], 'Ads reception': ['adverts', 'Adverts in the city'], 'City control room': ['owner', 'Open the control room'],
+  'Jasvo AI room': ['jasvo', 'Meet Jasvo AI'], 'Travel desk': ['travel', 'Take a Deon Cub'], 'Satellite gallery': ['satellites', 'See the satellites'], 'Find-a-team corner': ['directory', 'Find a freelancer or a team'],
+  'Coin desk': ['wallet', 'Open your wallet'], 'Buildings desk': ['homes', 'See buildings for sale'], 'Data shop': ['atir', 'Buy data, minutes or SMS'],
+}
 // ---------- The landmarks have their own floors and rooms
 const list = (names: string, kind: RoomKind): [string, RoomKind][] => names.split('|').map((n) => [n, kind])
 const V = { cx: 18, cz: 0, w: 38, d: 27 }, POD = { cx: 0, cz: 0, w: 60, d: 38 }
@@ -93,12 +101,12 @@ const LANDMARK_FLOORS: Record<string, { host: string; size: { cx: number; cz: nu
     { ...V, n: 72, name: 'Owner\'s floor', y: 300, rooms: [...list('Owner\'s office', 'owner'), ...list('Private meeting room', 'meeting'), ...list('Assistant', 'office'), ...list('Lounge', 'lounge'), ...list('City control room', 'control')] },
     { name: 'Sky deck', n: 80, cx: -14, cz: 0, w: 46, d: 34, y: 356.6, rooms: [], open: 'deck' }] },
   'teravex-labs': { host: 'teravex-labs', size: { cx: 0, cz: 0, w: 58, d: 36 }, floors: [
-    { name: 'Reception', rooms: [...list('Visitor lounge', 'lounge'), ...list('Demo lab', 'lab'), ...list('Cafe', 'cafe'), ...list('Security', 'closed')] },
+    { name: 'Reception', rooms: [...list('Visitor lounge', 'lounge'), ...list('Jasvo AI room', 'lab'), ...list('Cafe', 'cafe'), ...list('Security', 'closed')] },
     { name: 'AI research', rooms: [...list('Language lab|Vision lab|Speech lab|Robotics lab', 'lab'), ...list('Paper room', 'meeting'), ...list('Research desk', 'office'), ...list('Clean room', 'closed')] },
     { name: 'Computing', rooms: [...list('Server hall A|Server hall B|Server hall C', 'servers'), ...list('Network control', 'control'), ...list('Power room', 'closed')] },
     { name: 'Learning', rooms: [...list('Class one|Class two|Class three', 'class'), ...list('Library', 'lounge'), ...list('Mentors', 'office')] }] },
   'deon-industries': { host: 'deon-industries', size: { cx: 0, cz: 0, w: 58, d: 36 }, floors: [
-    { name: 'Dispatch hall', rooms: [...list('Rider lounge', 'lounge'), ...list('Dispatch room', 'control'), ...list('Lost property', 'service'), ...list('Charging bay', 'closed')] },
+    { name: 'Dispatch hall', rooms: [...list('Rider lounge', 'lounge'), ...list('Dispatch room', 'control'), ...list('Travel desk', 'service'), ...list('Charging bay', 'closed')] },
     { name: 'Workshop', rooms: [...list('Cub assembly|Battery bench|Wheel bench', 'workshop'), ...list('Test control', 'control'), ...list('Paint shop', 'closed')] },
     { name: 'Design', rooms: [...list('Design studio', 'studio'), ...list('Engineering|Route planning', 'office'), ...list('Review room', 'meeting'), ...list('Kitchen', 'kitchen')] }] },
   'pruden-industries': { host: 'pruden-industries', size: { cx: 0, cz: 0, w: 40, d: 28 }, floors: [
@@ -113,8 +121,8 @@ const LANDMARK_FLOORS: Record<string, { host: string; size: { cx: number; cz: nu
     { name: 'Exchange hall', rooms: [...list('Coin desk|Buildings desk', 'service')] },
     { name: 'Offices', rooms: [...list('Records', 'office'), ...list('Meeting room', 'meeting'), ...list('Vault', 'closed')] }] },
   'artir-networks': { host: 'artir-networks', size: { cx: 0, cz: 0, w: 36, d: 26 }, floors: [
-    { name: 'Reception', rooms: [...list('Visitor lounge', 'lounge'), ...list('Help desk', 'service')] },
-    { name: 'Network control', rooms: [...list('Control room', 'control'), ...list('Server hall A|Server hall B', 'servers'), ...list('Engineers', 'office')] },
+    { name: 'Data center', rooms: [...list('Data shop', 'service'), ...list('Server hall', 'servers'), ...list('Visitor lounge', 'lounge'), ...list('Network control', 'control')] },
+    { name: 'Server halls', rooms: [...list('Server hall A|Server hall B|Server hall C', 'servers'), ...list('Control room', 'control'), ...list('Cooling and power', 'closed'), ...list('Engineers', 'office')] },
     { name: 'Offices', rooms: [...list('Planning|Field teams|Research', 'office'), ...list('Meeting room', 'meeting'), ...list('Kitchen', 'kitchen')] }] },
 }
 export function landmarkInterior(l: { id: string; x: number; z: number; r: number }, solids: SolidGrid): Interior | null {
@@ -162,11 +170,12 @@ export function planFloor(f: FloorInfo, floors: number, host?: string): FloorPla
   // Outer walls, with the front door on the ground floor
   wall(-X, -Z, X, -Z); wall(-X, -Z, -X, Z); wall(X, -Z, X, Z); if (ground) { wall(-X, Z, -1.1, Z); wall(1.1, Z, X, Z); walls.push({ x0: -1.1, x1: 1.1, z0: Z + 0.1, z1: Z + 0.3 }); spots.push({ kind: 'exit', x: 0, z: Z - 0.5, r: 1.5, label: 'Way out' }) } else wall(-X, Z, X, Z)
   for (const r of rooms) if (r.kind === 'cinema') spots.push({ kind: 'screen', x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2, r: Math.min(r.x1 - r.x0, r.z1 - r.z0) / 2 - 0.6, label: r.name })
+  for (const r of rooms) { const job = r.door && DESKS[r.name]; if (job) { const cx = (r.x0 + r.x1) / 2, away = r.door!.z > (r.z0 + r.z1) / 2 ? 1 : -1; spots.push({ kind: 'desk', x: cx, z: (away > 0 ? r.z0 : r.z1) + away * Math.min(3.9, (r.z1 - r.z0) * 0.6), r: 2.3, label: job[1], opens: job[0] }) } }
   const furniture: Piece[] = []; for (const r of rooms) furnish(r, furniture)
   let who: FloorPlan['host'], start = Z - 1.5
   if (ground) { const r = (rooms.find((q) => !q.door && q.name === f.name) ?? rooms[0]), z = big ? r.z0 + (r.z1 - r.z0) * 0.34 : r.z0 + 1.2, desk = Math.min(4, w * 0.3); if (big) start = Math.min(start, Math.max(Z - 4.6, z + 2.6)); if (big || mid) { furniture.push({ x0: -desk / 2, x1: desk / 2, z0: z + 0.7, z1: z + 1.5, h: 1.1, look: 'desk' }, { x0: -desk / 2 + 0.3, x1: -desk / 2 + 0.9, z0: z + 0.9, z1: z + 1, y: 1.1, h: 0.4, look: 'screen', soft: true }) } if (host) { who = { x: 0, z, id: host }; spots.push({ kind: 'host', x: 0, z: z + (big || mid ? 1.8 : 0.8), r: 2.2, label: '' }) } }
   // Nothing may stand in a doorway, by the lift or in the way in
-  const keep = [...rooms.filter((r) => r.door && r.kind !== 'closed').map((r) => ({ ...r.door!, r: 1.35 })), ...spots.filter((s) => s.kind !== 'closed' && s.kind !== 'host' && s.kind !== 'screen').map((s) => ({ x: s.x, z: s.z, r: 1.5 })), { x: landing[0], z: landing[1], r: 0.9 }]
+  const keep = [...rooms.filter((r) => r.door && r.kind !== 'closed').map((r) => ({ ...r.door!, r: 1.35 })), ...spots.filter((s) => s.kind !== 'closed' && s.kind !== 'host' && s.kind !== 'screen' && s.kind !== 'desk').map((s) => ({ x: s.x, z: s.z, r: 1.5 })), { x: landing[0], z: landing[1], r: 0.9 }]
   const clear = furniture.filter((p) => p.soft || !keep.some((k) => Math.hypot(Math.max(p.x0 - k.x, 0, k.x - p.x1), Math.max(p.z0 - k.z, 0, k.z - p.z1)) < k.r))
   return { w, d, rooms, walls, furniture: clear, spots, start: [0, start], landing, lift: lifted, host: who }
 }

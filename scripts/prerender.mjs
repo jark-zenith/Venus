@@ -135,6 +135,7 @@ const contentSecurityPolicyFor = (routePath) => [
   "connect-src 'self' " + supabaseOrigin + " wss://xfaiafiftivdekhuqwnz.supabase.co https://api.elevenlabs.io wss://api.elevenlabs.io" +
     (routePath === "/venus-city/world" ? " " + venusCityOrigin : ""),
   // Venus Cinema plays trailers in YouTube's no-cookie player. Other pages may only show frames from this site.
+  "media-src 'self'" + (routePath === "/venus-city/world" ? " " + venusCityOrigin : ""), // approved advert videos
   "frame-src 'self'" + (routePath === "/venus-city/world" ? " https://www.youtube-nocookie.com" : ""),
   "object-src 'none'",
   "base-uri 'self'",

@@ -3,25 +3,46 @@ import { formatCredits, purse } from '../city/economy'
 import * as api from '../lib/api'
 import { type Panel, set, toast, use } from '../lib/store'
 import { supabase } from '../lib/supabase'
-import { Frame, KIND, NeedAccount, useAction, useLoad } from './Panels'
+import { Bare, Frame, KIND, NeedAccount, useAction, useLoad, Wallet } from './Panels'
 
 export function Avatar({ size = 44 }: { size?: number }) {
   const me = use((s) => s.me), style = { width: size, height: size, fontSize: size * 0.4 }
   return <span className={`face${me?.unlimited ? ' gold' : ''}`} style={style} aria-hidden="true">{me?.avatar ? <img src={me.avatar} alt="" /> : me ? me.displayName.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() : <svg viewBox="0 0 24 24" width="60%" fill="currentColor"><circle cx="12" cy="8" r="4.4" /><path d="M3.5 21c.6-4.6 4-7 8.500-7s7.900 2.400 8.500 7z" /></svg>}</span>
 }
-/** The circle in the top-right corner, and everything about your account behind it. */
+/** The circle in the top-right corner. It opens your account on the whole screen. */
 export function AccountCircle() {
-  const me = use((s) => s.me), panel = use((s) => s.panel), [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return; const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }, esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); box.current?.querySelector('button')?.focus() } }
-    addEventListener('pointerdown', away); addEventListener('keydown', esc); return () => { removeEventListener('pointerdown', away); removeEventListener('keydown', esc) }
-  }, [open])
-  const go = (p: Panel) => { setOpen(false); set({ panel: p }) }, Item = ({ p, t }: { p: Panel; t: string }) => <button role="menuitem" aria-current={panel === p || undefined} onClick={() => go(p)}>{t}</button>
-  if (!me) return <div className="me"><button className="circle" aria-label="Sign in" title="Signed out. Sign in" onClick={() => go('account')}><Avatar /></button></div>
-  return <div className="me" ref={box}><button className="circle" aria-haspopup="menu" aria-expanded={open} aria-label={`Your account, ${me.displayName}`} onClick={() => setOpen(!open)}><Avatar /><i className="on" /></button>
-    {open && <div className="menu" role="menu"><div className="who"><Avatar size={52} /><div><b>{me.displayName}</b><span>{purse(me)}</span></div></div>
-      <Item p="account" t="Profile" /><Item p="wallet" t="Wallet" /><Item p="mine" t="My buildings" /><Item p="firms" t="My businesses" /><Item p="assistants" t="My AI assistants" /><Item p="transactions" t="Transactions" /><Item p="character" t="My character" /><Item p="settings" t="Account settings" />
-      {me.isAdmin && <Item p="owner" t="Control room" />}<button role="menuitem" className="out" onClick={() => { setOpen(false); api.signOut().catch(() => toast('Could not sign out. Try again')) }}>Sign out</button></div>}</div>
+  const me = use((s) => s.me), panel = use((s) => s.panel), on = !!panel && HUB.includes(panel)
+  return <div className="me"><button className="circle" aria-label={me ? `Your account, ${me.displayName}` : 'Sign in'} title={me ? 'Your account' : 'Signed out. Sign in'} aria-expanded={on} onClick={() => set({ panel: on ? null : 'account' })}><Avatar />{me && <i className="on" />}</button></div>
+}
+const TABS: [NonNullable<Panel>, string][] = [['account', 'Profile'], ['wallet', 'Wallet'], ['card', 'Wealth Card'], ['transactions', 'History'], ['mine', 'My buildings'], ['requests', 'Requests'], ['settings', 'Settings']]
+export const HUB: string[] = ['account', 'wallet', 'card', 'transactions', 'mine', 'requests', 'settings']
+/** Everything about you, on the whole screen. */
+export function Hub({ tab }: { tab: NonNullable<Panel> }) {
+  const me = use((s) => s.me)!, box = useRef<HTMLElement>(null), a = useAction(), T = { account: Profile, wallet: Wallet, card: WealthCard, transactions: Transactions, mine: Mine, requests: Requests, settings: Settings }[tab as 'account'] ?? Profile
+  useEffect(() => { box.current?.focus() }, [])
+  return <section ref={box} tabIndex={-1} role="dialog" aria-label="Your account" className="panel hub"><header><div className="who"><Avatar size={44} /><div><b>{me.displayName}</b><span>{purse(me)}</span></div></div><button className="x" aria-label="Close" onClick={() => set({ panel: null })}>×</button></header>
+    <div className="tabs" role="tablist" aria-label="Your account">{TABS.map(([k, t]) => <button key={k} role="tab" aria-selected={k === tab} onClick={() => set({ panel: k })}>{t}</button>)}{me.isAdmin && <button className="boss" onClick={() => set({ panel: 'owner' })}>Control room</button>}</div>
+    <div className="body" role="tabpanel"><Bare.Provider value={true}><T key={tab} /></Bare.Provider>{tab === 'account' && <><h3>More</h3><div className="row more"><button className="quiet" onClick={() => set({ panel: 'character' })}>My character</button><button className="quiet" onClick={() => set({ panel: 'firms' })}>My businesses</button><button className="quiet" onClick={() => set({ panel: 'assistants' })}>My AI assistants</button><button className="quiet" disabled={a.busy} onClick={() => a.run(api.signOut)}>Sign out</button></div>{a.error}</>}</div></section>
+}
+export const TOPICS: [api.Topic, string][] = [['city', 'The city'], ['buildings', 'Buildings and offices'], ['transport', 'Cubs and the subway'], ['account', 'My account or wallet'], ['ai', 'The AI hosts'], ['other', 'Something else']]
+export const ANSWERS: Record<api.Wish['status'], [string, string]> = { new: ['Sent', ''], planned: ['Planned', 'blue'], done: ['Done', 'green'], declined: ['Not for now', ''] }
+/** Users ask for upgrades here and read the owner's answers. */
+function Requests() {
+  const { data, note, setData } = useLoad(api.myWishes), [topic, setTopic] = useState<api.Topic | ''>(''), [body, setBody] = useState(''), a = useAction()
+  return <Frame title="Request an upgrade"><p>Tell us what would make Venus City better for you. The city owner reads every request and answers here.</p>
+    <form className="sheet" onSubmit={(e) => { e.preventDefault(); a.run(async () => { await api.sendWish(topic as api.Topic, body); setBody(''); setTopic(''); setData(await api.myWishes()); toast('Request sent. Thank you') }) }}><label>What is it about?<select required value={topic} onChange={(e) => setTopic(e.target.value as api.Topic)}><option value="">Choose one</option>{TOPICS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label><label>What would you like?<textarea required rows={4} minLength={5} maxLength={600} value={body} onChange={(e) => setBody(e.target.value)} /></label><p className="dim">Please leave out passwords, PINs and phone numbers.</p>{a.error}<button disabled={a.busy}>Send request</button></form>
+    <h3>Your requests</h3>{note}{data && !data.length && <p className="dim">None yet.</p>}{data?.map((w) => <div className="item" key={w.id}><div><b>{TOPICS.find(([k]) => k === w.topic)?.[1]}</b> <span className={`tag ${ANSWERS[w.status][1]}`}>{ANSWERS[w.status][0]}</span><p>{w.body}</p>{w.answer && <p className="dim">Answer: {w.answer}</p>}<p className="dim">{day(w.created_at)}</p></div></div>)}</Frame>
+}
+const COLOURS: Record<string, [string, string, string]> = { navy: ['#0b2f73', '#2f7de0', '#fff'], sky: ['#1784c7', '#7fd0ff', '#06243a'], teal: ['#0b6b6b', '#3fc4b4', '#fff'], green: ['#0f6b35', '#37b46a', '#fff'], lime: ['#8cc63f', '#d8f08a', '#1d3000'], gold: ['#d9a11f', '#f7dd8a', '#3b2a00'], orange: ['#d9601a', '#ffb067', '#2e1200'], red: ['#8f1d1d', '#e5484d', '#fff'], rose: ['#b83b6f', '#ffb3cd', '#3a0620'], purple: ['#4a2f8f', '#9a7bff', '#fff'], silver: ['#98a4b0', '#edf1f5', '#15202b'], black: ['#0a0d12', '#3b4450', '#fff'] }
+/** Levels come from finished work only. Coins can never buy one. */
+export const LEVELS: [number, string][] = [[0, 'Starter'], [1, 'Bronze'], [5, 'Silver'], [15, 'Gold'], [40, 'Platinum'], [100, 'Diamond']]
+function WealthCard() {
+  const me = use((s) => s.me)!, { data, note, setData } = useLoad(api.wealthCard), a = useAction(); if (!data) return <Frame title="Wealth Card">{note}</Frame>
+  const at = LEVELS.reduce((k, [n], i) => (data.jobs >= n ? i : k), 0), next = LEVELS[at + 1], [from, to, ink] = COLOURS[data.colour] ?? COLOURS.navy
+  return <Frame title="Wealth Card"><div className="card wealth" style={{ background: `linear-gradient(135deg,${from},${to})`, color: ink }}><small>Venus City · Wealth Card</small><b>{LEVELS[at][1]}</b><span>{me.displayName}</span><span>{data.jobs} confirmed job{data.jobs === 1 ? '' : 's'}</span></div>
+    <p>{next ? `${next[0] - data.jobs} more confirmed job${next[0] - data.jobs === 1 ? '' : 's'} to reach ${next[1]}.` : 'This is the highest level.'} A level rises only when a client confirms work you delivered. Coins cannot buy it.</p>
+    <h3>Card colour</h3><div className="dots" role="group" aria-label="Card colour">{Object.entries(COLOURS).map(([k, [f, t]]) => <button key={k} aria-label={k} title={k} aria-pressed={k === data.colour} disabled={a.busy} style={{ background: `linear-gradient(135deg,${f},${t})` }} onClick={() => a.run(async () => { await api.setCardColour(k); setData({ ...data, colour: k }) })} />)}</div>{a.error}
+    <h3>Confirmed jobs</h3>{data.recent.length ? <table><tbody>{data.recent.map((j, i) => <tr key={i}><td>{j.title}</td><td>{j.client}</td><td>{day(j.confirmed_at)}</td></tr>)}</tbody></table> : <p className="dim">None yet.</p>}</Frame>
 }
 
 const LANDS = 'KE UG TZ RW BI ET SO SS SD NG GH ZA EG MA DZ TN CM CI SN ZM ZW MW MZ BW NA AO CD GB US CA IE FR DE NL BE ES PT IT SE NO DK FI PL CH AT TR AE SA QA IN PK BD CN JP KR SG MY ID PH AU NZ BR MX AR'.split(' ')
@@ -74,10 +95,10 @@ export function Assistants() {
 const STATE: Record<string, string> = { pending: 'Waiting for M-Pesa', paid: 'Paid', failed: 'Not paid', review: 'Being checked' }
 export function Transactions() {
   const me = use((s) => s.me), { data, note } = useLoad(async () => (me ? { ledger: await api.loadLedger(), tops: await api.myTopups(), free: me.unlimited ? (await api.myPurchases()).filter((p) => p.unlimited) : [] } : null), [me?.balance])
-  if (!me) return <Frame title="Transactions"><NeedAccount to="see your transactions" /></Frame>
-  if (!data) return <Frame title="Transactions" wide>{note}</Frame>
+  if (!me) return <Frame title="History"><NeedAccount to="see your transactions" /></Frame>
+  if (!data) return <Frame title="History" wide>{note}</Frame>
   const when = (t: string) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-  return <Frame title="Transactions" wide>{!data.ledger.length && !data.tops.length && !data.free.length && <p>Nothing yet.</p>}
+  return <Frame title="History" wide>{!data.ledger.length && !data.tops.length && !data.free.length && <p>Nothing yet.</p>}
     {data.ledger.length > 0 && <><h3>Wallet</h3><div className="scroll"><table><thead><tr><th>When</th><th>What</th><th>Reference</th><th className="num">Coins</th></tr></thead><tbody>{data.ledger.map((l) => <tr key={l.id}><td>{when(l.created_at)}</td><td>{KIND[l.kind]}</td><td className="id">{l.note ?? l.reference}</td><td className="num">{l.amount > 0 ? '+' : ''}{Number(l.amount).toLocaleString('en-US')}</td></tr>)}</tbody></table></div></>}
     {data.free.length > 0 && <><h3>On the owner's pass</h3><div className="scroll"><table><tbody>{data.free.map((p) => <tr key={p.id}><td>{when(p.created_at)}</td><td>{KIND[p.kind]}</td><td className="id">{p.item_id}</td><td className="num">{formatCredits(p.credits)}, covered</td></tr>)}</tbody></table></div></>}
     {data.tops.length > 0 && <><h3>M-Pesa payments</h3><div className="scroll"><table><thead><tr><th>When</th><th>Status</th><th>Receipt</th><th>Reference</th><th className="num">Paid</th></tr></thead><tbody>{data.tops.map((t) => <tr key={t.reference}><td>{when(t.created_at)}</td><td>{STATE[t.status]}{t.mode === 'test' ? ' (test)' : ''}</td><td>{t.provider_transaction_id ?? ''}</td><td className="id">{t.reference}</td><td className="num">{t.currency} {(t.amount_minor / 100).toLocaleString('en-US')}</td></tr>)}</tbody></table></div></>}</Frame>

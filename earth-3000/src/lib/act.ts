@@ -7,9 +7,11 @@ import { get, live, set, setView, toast } from './store'
 /** Uses whatever is in reach: a door, the lift, a desk, a Cub stage or the building beside you. The E key, the hand and the controller all come here. */
 export function act(down = false): boolean {
   const s = get(); if (s.phase !== 'city' || s.panel || live.ride) return false
+  if (s.under) { if (!down) live.below(); return !!s.under.spot }
   if (s.inside) { live.act(down); return !!s.spot || !!officeId(s.room) }
   if (down) return false
   if (s.door) live.enter(s.door)
+  else if (s.station) live.down(s.station)
   else if (s.stage) set({ panel: 'travel' })
   else if (s.near) set({ panel: s.near === 'deon-industries' ? 'travel' : 'building', selected: s.near })
   else return false

@@ -10,10 +10,10 @@ import { facade, paint } from './materials'
 import { C, dark, disc, glass, glow, oval, sign, steel, tube, vMark, white } from './parts'
 import { trackingDish } from './satellite'
 
-export const LANDMARK_NAMES: Record<string, string> = { 'venus-tower': 'Venus Tower', 'artir-networks': 'Artir Networks', 'tech-house': 'Tech House', 'pruden-industries': 'Pruden Industries', 'deon-industries': 'Deon Industries', 'teravex-labs': 'Teravex Labs', 'kito-exchange': 'Kito Exchange', [CINEMA]: 'Venus Cinema' }
+export const LANDMARK_NAMES: Record<string, string> = { 'venus-tower': 'Venus Tower', 'artir-networks': 'ATIR Network', 'tech-house': 'Tech House', 'pruden-industries': 'Pruden Industries', 'deon-industries': 'Deon Industries', 'teravex-labs': 'Teravex Labs', 'kito-exchange': 'Kito Exchange', [CINEMA]: 'Venus Cinema' }
 
-/** The city's first tower, kept under a new name. */
-function artirNetworks(l: Landmark) {
+/** The city's first tower: ATIR Network, its data center. */
+function atirNetwork(l: Landmark) {
   const g = new THREE.Group(), m = new Mesher(), f = new Mesher()
   disc(f, 0, 0, 0, l.r - 3, 0.12, C('#cfc9bd'), 48)
   m.loft(0, 0, [{ y: 0, r: 38 }, { y: 20, r: 42 }], 40, white, white, 0.05); disc(f, 0, 0, 20, 47, 2.4, white, 48); disc(f, 0, 0, 22.4, 44, 0.6, C('#6f9a55'), 48)
@@ -31,7 +31,8 @@ function artirNetworks(l: Landmark) {
   }
   for (const [y, r] of [[21, 47.3], [252, 29.3], [332, 25.3]]) { const o = new THREE.Mesh(new THREE.TorusGeometry(r, 0.45, 5, 60), glow); o.rotation.x = Math.PI / 2; o.position.y = y; g.add(o) }
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 130, 6), glow); beam.position.y = 640; g.add(beam)
-  sign(g, 'ARTIR NETWORKS', 0, 27, 45, 46, 7); sign(g, 'ARTIR NETWORKS', 0, 13, 42.4, 26, 3.2, 0, '#0b2347')
+  sign(g, 'ATIR NETWORK', 0, 27, 45, 46, 7, 0, '#0f6b35'); sign(g, 'Connect, Browse, Enjoy', 0, 13, 42.4, 26, 3.2, 0, '#f6c915')
+  for (const [y, r, c] of [[18.2, 41.9, '#16a34a'], [16.6, 41.6, '#ffd21f'], [248.6, 29.2, '#16a34a'], [328.6, 25.2, '#ffd21f']] as const) { const o = new THREE.Mesh(new THREE.TorusGeometry(r, 0.8, 5, 60), new THREE.MeshLambertMaterial({ color: c })); o.rotation.x = Math.PI / 2; o.position.y = y; g.add(o) } // the company's green and yellow
   // A linked-nodes mark, high on the south face
   const dots = [[0, 9], [-8, -6], [8, -6]]; for (const [i, [x, y]] of dots.entries()) {
     const o = new THREE.Mesh(new THREE.CircleGeometry(2.6, 20), glow); o.position.set(x, 300 + y, 21); g.add(o)
@@ -163,7 +164,7 @@ function kitoExchange(l: Landmark) { // stacked drums in warm stone
   return { g, solids: [circleSolid(l.id, l.x, l.z, 24.3, 22)] }
 }
 
-const MAKERS: Record<string, (l: Landmark) => { g: THREE.Group; solids: Solid[] }> = { 'venus-tower': venusTower, 'artir-networks': artirNetworks, 'tech-house': techHouse, 'pruden-industries': prudenIndustries, 'deon-industries': deonIndustries, 'teravex-labs': teravexLabs, 'kito-exchange': kitoExchange }
+const MAKERS: Record<string, (l: Landmark) => { g: THREE.Group; solids: Solid[] }> = { 'venus-tower': venusTower, 'artir-networks': atirNetwork, 'tech-house': techHouse, 'pruden-industries': prudenIndustries, 'deon-industries': deonIndustries, 'teravex-labs': teravexLabs, 'kito-exchange': kitoExchange }
 export function buildLandmarks(list: Landmark[]) {
   const root = new THREE.Group(), solids: Solid[] = []
   for (const l of list) { const r = MAKERS[l.id](l); r.g.name = l.id; r.g.position.set(l.x, 0, l.z); root.add(r.g); solids.push(...r.solids) }
