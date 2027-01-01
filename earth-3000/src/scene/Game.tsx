@@ -31,6 +31,8 @@ import { stationAt, STATIONS } from '../city/subway'
 import { buildAds } from './ads'
 import { forecourtSolids, onForecourt } from '../city/forecourt'
 import { forecourt } from './forecourt'
+import { fovFor, newFlight, PAD, planTour, setOwed, stepFlight, type Tour, tourAt } from '../city/balloon'
+import { balloons } from './balloon'
 import { subway, subwayEntrances } from './subway'
 import { CINEMA } from '../city/cinema'
 import { cinemaFront } from './cinema'
@@ -41,7 +43,7 @@ import { buildSpace } from './space'
 import { buildParty } from './party'
 import { celebrating } from '../city/launch'
 
-interface World { ads: ReturnType<typeof buildAds>; stages: Stage[]; city: City; solids: SolidGrid; meshes: CityMeshes; landmarks: THREE.Group; space: ReturnType<typeof buildSpace>; traffic: ReturnType<typeof buildTraffic>; doors: Doors; sea: ReturnType<typeof buildSea> }
+interface World { tour: Tour; air: ReturnType<typeof balloons>; ads: ReturnType<typeof buildAds>; stages: Stage[]; city: City; solids: SolidGrid; meshes: CityMeshes; landmarks: THREE.Group; space: ReturnType<typeof buildSpace>; traffic: ReturnType<typeof buildTraffic>; doors: Doors; sea: ReturnType<typeof buildSea> }
 const ease = (k: number) => k * k * (3 - 2 * k)
 /** Add ?quality=low to the address on a slow computer. */
 const QUALITY = typeof window === 'undefined' ? 'high' : startQuality({ asked: new URLSearchParams(location.search).get('quality'), touch: matchMedia('(pointer: coarse)').matches, memory: (navigator as any).deviceMemory, cores: navigator.hardwareConcurrency, small: Math.min(screen.width, screen.height) }), LOW = QUALITY === 'low', LEVEL = LEVELS[QUALITY], TOP = LEVEL.ratio
@@ -83,7 +85,7 @@ function buildTraffic(city: City, solids: SolidGrid, stages: Stage[]) {
       people[i % 2].setMatrixAt(i >> 1, m.compose(p.set(a[0] + (b[0] - a[0]) * u - dz * off, 0.05 + Math.abs(Math.sin(f.at * 3.6)) * 0.04, a[1] + (b[1] - a[1]) * u + dx * off), q.setFromAxisAngle(up, f.a), size.setScalar(f.s)))
     })
     people.forEach((o) => { o.instanceMatrix.needsUpdate = true })
-    stepCars(cars, nodes, dt, r, lights, live.ride ? [] : [live.player], rank); stands.tick(dt, rank); stepCars(beats, nodes, dt, r, () => null); drones.tick(dt, beats, posts)
+    stepCars(cars, nodes, dt, r, lights, live.ride || live.sky ? [] : [live.player], rank); stands.tick(dt, rank); stepCars(beats, nodes, dt, r, () => null); drones.tick(dt, beats, posts)
     const put = (i: number, x: number, z: number, a: number) => cubs.set(i, m.compose(p.set(x, 0.05, z), q.setFromAxisAngle(up, a), live.ride && Math.hypot(x - live.player.x, z - live.player.z) < 8 ? none : one))
     cars.forEach((c, i) => put(i, c.x, c.z, c.a + c.slip)); for (let i = 0; i < HUB; i++) { const c = loop.length ? loop[Math.floor(t * 2 + (i * loop.length) / HUB) % loop.length] : null; if (c) put(cars.length + i, c.x, c.z, c.a); else cubs.set(cars.length + i, m.compose(p, q, none)) }
     for (let i = cars.length + HUB; i < TOTAL + HUB; i++) cubs.set(i, m.compose(p, q, none))
@@ -104,7 +106,7 @@ function useWorld() {
         const doors = findDoors(city, solids), stages = findStages(city, solids), meshes = await buildCity(city, solids, doors, stages, LEVEL, (k) => !off && set({ progress: 0.2 + k * 0.7 })); if (off) return
         const front = doors.get(CINEMA); if (front) marks.root.add(cinemaFront(front))
         marks.root.add(subwayEntrances(), forecourt()); const ads = buildAds(findBoards(city, solids, (x, z) => onStage(stages, x, z, 3) || onForecourt(x, z, 8) || STATIONS.some((s) => Math.hypot(s.x - x, s.z - z) < 12) || [...doors.values()].some((q) => Math.hypot(q.x - x, q.z - z) < 7)))
-        const w: World = { ads, stages, city, solids: new SolidGrid([...city.buildings, ...marks.solids, ...forecourtSolids()]), meshes, landmarks: marks.root, space, traffic: buildTraffic(city, solids, stages), doors, sea: buildSea(city.coast, LEVEL.sea) }
+        const tour = planTour(city, [...city.buildings, ...marks.solids]), w: World = { tour, air: balloons(tour), ads, stages, city, solids: new SolidGrid([...city.buildings, ...marks.solids, ...forecourtSolids()]), meshes, landmarks: marks.root, space, traffic: buildTraffic(city, solids, stages), doors, sea: buildSea(city.coast, LEVEL.sea) }
         setWorld(w)
       } catch (e) { if (!off) set({ phase: 'error', error: e instanceof Error ? e.message : 'The city could not load' }) }
     })()
@@ -144,6 +146,11 @@ function Director({ world }: { world: World }) {
     live.startRide = (from, to) => { rooms.drop(); sub.drop(); const route = calm ? null : planRide(net, world.solids, from, to); live.keys.clear(); live.yaw = 0; live.pitch = 0.3; live.ride = { route, t: 0, time: route ? rideTime(route.length) : 1.6, to, yaw: route ? poseAt(route, 2).heading : 0 }; set({ panel: null, near: null, riding: to.name }) }
     return () => { live.startRide = () => {}; live.ride = null }
   }, [world, rooms, sub, closed])
+  useEffect(() => {
+    live.startTour = () => { rooms.drop(); sub.drop(); live.ride = null; live.keys.clear(); live.sky = { f: newFlight(), length: world.tour.length, yaw: tourAt(world.tour, 0).heading, was: { cam: live.cam, zoom: live.zoom, pitch: live.pitch } }; live.yaw = 0; live.zoom = 30; setView('back'); live.pitch = 0.2; set({ panel: null, near: null, door: null, stage: null, station: null, pad: false, touring: true }) }
+    live.land = () => { const k = live.sky; if (!k) return; const me = get().me; if (me) setOwed(me.userId, false); live.sky = null; live.player = spawn(PAD.x + PAD.r + 2, PAD.z + 2, Math.PI / 2); live.yaw = -Math.PI / 2; setView(k.was.cam); live.zoom = k.was.zoom; live.pitch = k.was.pitch; live.keys.clear(); set({ touring: false }); toast('You have landed beside Venus Tower') }
+    return () => { live.startTour = live.land = () => {}; live.sky = null }
+  }, [world, rooms, sub])
   const fog = useMemo(() => new THREE.Fog(FOG, 0, 0), []) // near and far carry the sun's direction and glow, see air.ts
   useEffect(() => { gl.setPixelRatio(v.ratio) }, [gl, v])
 
@@ -184,7 +191,7 @@ function Director({ world }: { world: World }) {
     }
 
     if (fill.current) { fill.current.intensity = rooms.on || sub.on ? 2.7 : 0.7 + 0.85 * day; fill.current.color.set('#7f9bd6').lerp(DAYSKY, rooms.on || sub.on ? 1 : day); fill.current.groundColor.set(rooms.on || sub.on ? '#c9bfae' : '#8a7a62') }
-    light.t.value = v.clock; if (!sub.on) world.traffic.tick(dt); party?.tick(dt, live.player, live.yaw, rooms.on || sub.on); world.ads.near(live.player.x, live.player.z, raw, sub.on)
+    light.t.value = v.clock; if (!sub.on) world.traffic.tick(dt); party?.tick(dt, live.player, live.yaw, rooms.on || sub.on); world.ads.near(live.player.x, live.player.z, raw, sub.on); if (!live.sky) world.air.tick(dt, CALM, null)
     const p = live.player
     const ride = live.ride; cub.visible = !!ride?.route
     if (stage === 'done' && ride) {
@@ -197,6 +204,15 @@ function Director({ world }: { world: World }) {
         setLens(cam, 0.25, 16000, 60); cam.position.set(...c.eye); cam.lookAt(c.look[0], live.cam === 'eye' ? c.look[1] : 1.3, c.look[2]); v.land = 0
       }
       avatar.root.visible = false
+    } else if (stage === 'done' && live.sky) {
+      // Up in the balloon: it follows its route, and the User looks around, zooms, hurries it or makes it hover.
+      const sky = live.sky, key = (...c: string[]) => !s.panel && c.some((q) => live.keys.has(q)), push = Math.max(-1, Math.min(1, +key('KeyW', 'ArrowUp') - +key('KeyS', 'ArrowDown') + live.pad.y))
+      sky.f = stepFlight(sky.f, Math.min(raw, 0.25), push, world.tour.length); const at = tourAt(world.tour, sky.f.s), y = sky.f.y + 0.16 + (CALM || sky.f.phase !== 'fly' ? 0 : Math.sin(v.clock * 0.7) * 0.25), inside = live.cam === 'eye', down = live.cam === 'top'
+      live.player = spawn(at.x, at.z, at.heading); sky.yaw += Math.atan2(Math.sin(at.heading - sky.yaw), Math.cos(at.heading - sky.yaw)) * Math.min(1, dt * 0.5); const yaw = sky.yaw + Math.PI + live.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw)
+      world.air.tick(dt, CALM, { ...at, y, burn: sky.f.phase === 'up' || Math.sin(v.clock * 0.9) > 0.55, seen: !inside && !down })
+      if (inside || down) { const a = down ? 1.45 : Math.min(1.5, (live.pitch - 0.16) * 1.3), c = Math.cos(a); setLens(cam, 0.5, 16000, fovFor(live.zoom)); cam.position.set(at.x + fx * 1.7, y + 1.5, at.z + fz * 1.7); cam.lookAt(cam.position.x + fx * c * 10, cam.position.y - Math.sin(a) * 10, cam.position.z + fz * c * 10) }
+      else { const c = viewCamera('back', { x: at.x, y: y + 9, z: at.z }, live.cam === 'front' ? yaw + Math.PI : yaw, live.pitch, 24 + live.zoom * 1.6, world.solids, 1); setLens(cam, 0.5, 16000, 60); cam.position.set(...c.eye); cam.lookAt(...c.look) }
+      avatar.root.visible = false; v.land = 0; if (sky.f.phase === 'done') live.land()
     } else if (stage === 'done') {
       const free = !s.panel && !s.riding, key = (...c: string[]) => free && c.some((q) => live.keys.has(q))
       const st = free ? { x: live.stick.x + live.pad.x, y: live.stick.y + live.pad.y } : { x: 0, y: 0 }, input = { forward: +key('KeyW', 'ArrowUp') - +key('KeyS', 'ArrowDown') + st.y, right: +key('KeyD', 'ArrowRight') - +key('KeyA', 'ArrowLeft') + st.x, run: key('ShiftLeft', 'ShiftRight') || live.run || live.pad.run, jump: key('Space') || (free && live.jump) }; live.jump = false
@@ -226,10 +242,10 @@ function Director({ world }: { world: World }) {
     // A few times a second: show nearby detail only, find the nearest building, and adapt to slow computers.
     v.slow += raw; v.frames++; v.sum += raw
     if (v.slow > 0.25) {
-      v.slow = 0; for (const o of world.meshes.ranged) o.object.visible = Math.hypot(o.x - cam.position.x, o.z - cam.position.z) < o.range * v.detail + 180 && cam.position.y < 420
+      v.slow = 0; for (const o of world.meshes.ranged) o.object.visible = Math.hypot(o.x - cam.position.x, o.z - cam.position.z) < (o.range * v.detail + 180) * (live.sky ? Math.min(3, 60 / cam.fov) : 1) && cam.position.y < 420
       if (rooms.on) rooms.check()
       else if (sub.on) { /* the subway keeps its own list */ }
-      else if (stage === 'done' && !live.ride) { const door = rooms.doorAt(q.x, q.z); if (door !== s.door) set({ door }); const n = world.solids.nearest(q.x, q.z, 6)?.solid.id ?? null; if (n !== s.near) set({ near: n }); const st = world.stages.find((g) => onStage([g], q.x, q.z, 1.5))?.id ?? null; if (st !== s.stage) set({ stage: st }); const sn = stationAt(q.x, q.z); if (sn !== s.station) set({ station: sn }) }
+      else if (stage === 'done' && !live.ride && !live.sky) { const pad = Math.hypot(q.x - PAD.x, q.z - PAD.z) < PAD.r + 2; if (pad !== s.pad) set({ pad }); const door = rooms.doorAt(q.x, q.z); if (door !== s.door) set({ door }); const n = world.solids.nearest(q.x, q.z, 6)?.solid.id ?? null; if (n !== s.near) set({ near: n }); const st = world.stages.find((g) => onStage([g], q.x, q.z, 1.5))?.id ?? null; if (st !== s.stage) set({ stage: st }); const sn = stationAt(q.x, q.z); if (sn !== s.station) set({ station: sn }) }
     }
     if (v.sum > 2) {
       live.fps = v.frames / v.sum; live.calls = gl.info.render.calls; live.triangles = gl.info.render.triangles; v.frames = 0; v.sum = 0
@@ -247,7 +263,7 @@ function Director({ world }: { world: World }) {
       <primitive object={world.space.root} />
       <group ref={cityRoot} visible={false}>
         <primitive object={world.sea.mesh} />
-        <primitive object={world.meshes.root} /><primitive object={world.landmarks} /><primitive object={world.traffic.root} /><primitive object={world.ads.root} /><primitive object={sub.root} /><primitive object={avatar.root} /><primitive object={cub} /><primitive object={rooms.root} />{party && <primitive object={party.root} />}
+        <primitive object={world.meshes.root} /><primitive object={world.landmarks} /><primitive object={world.traffic.root} /><primitive object={world.ads.root} /><primitive object={world.air.root} /><primitive object={sub.root} /><primitive object={avatar.root} /><primitive object={cub} /><primitive object={rooms.root} />{party && <primitive object={party.root} />}
         <Signs world={world} /><Marker world={world} />
       </group>
       <mesh ref={skyRef} visible={false} renderOrder={-40} material={sky} frustumCulled={false}><sphereGeometry args={[15000, 24, 16]} /></mesh>
@@ -293,6 +309,7 @@ export default function Game() {
       const s = get()
       if (s.phase === 'intro' && (e.code === 'Escape' || e.code === 'Enter')) { live.introTime = INTRO_LENGTH; return }
       if (e.code === 'Escape' && live.ride) { live.ride.t = live.ride.time; return }
+      if (e.code === 'Escape' && live.sky && !s.panel) { live.land(); return }
       if (e.code === 'Escape' && s.panel) { set({ panel: null }); return }
       if (s.phase !== 'city' || s.panel || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
@@ -311,7 +328,7 @@ export default function Game() {
     const d = (e: PointerEvent) => { if (at.size > 1) return; at.set(e.pointerId, { x: e.clientX, y: e.clientY }); el.setPointerCapture(e.pointerId); (document.activeElement as HTMLElement)?.blur?.() }
     const m = (e: PointerEvent) => {
       const p = at.get(e.pointerId); if (!p) return
-      if (at.size === 1) { const k = e.pointerType === 'touch' ? 1.5 : 1; live.yaw -= (e.clientX - p.x) * 0.005 * k; live.pitch = clampPitch(live.pitch + (e.clientY - p.y) * 0.004 * k, live.cam); p.x = e.clientX; p.y = e.clientY } else { const was = gap(); p.x = e.clientX; p.y = e.clientY; zoom(was / gap()) }
+      if (at.size === 1) { const k = (e.pointerType === 'touch' ? 1.5 : 1) * (live.sky && (live.cam === 'eye' || live.cam === 'top') ? fovFor(live.zoom) / 60 : 1); live.yaw -= (e.clientX - p.x) * 0.005 * k; live.pitch = clampPitch(live.pitch + (e.clientY - p.y) * 0.004 * k, live.cam); p.x = e.clientX; p.y = e.clientY } else { const was = gap(); p.x = e.clientX; p.y = e.clientY; zoom(was / gap()) }
     }
     const u = (e: PointerEvent) => { at.delete(e.pointerId) }, w = (e: WheelEvent) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)) }
     el.addEventListener('pointerdown', d); el.addEventListener('pointermove', m); el.addEventListener('pointerup', u); el.addEventListener('pointercancel', u); el.addEventListener('wheel', w, { passive: false })

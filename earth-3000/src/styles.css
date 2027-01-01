@@ -41,3 +41,4 @@ table{border-collapse:collapse;width:100%;font-size:.9rem;margin-bottom:.7rem}td
 @media(max-width:700px){.earth3000{.panel.hub{inset:0;max-height:none;border-radius:0}.hub>.tabs{flex-wrap:nowrap;overflow-x:auto}.hub>.tabs button{flex:none}}}
 .greet{position:fixed;left:12px;top:112px;z-index:4;width:min(21rem,calc(100vw - 24px));color:var(--navy);background:var(--panel);border-left:4px solid var(--accent);border-radius:8px;padding:.7rem .8rem}.greet p{margin:0 0 .6rem}
 @media(max-width:700px){.greet{top:158px}}@media(max-height:480px){.greet{top:60px;font-size:.88rem}}
+.ride.sky{width:min(860px,calc(100vw - 24px));bottom:30px;padding:.7rem .9rem}.ride.sky .row{flex-wrap:wrap;gap:.4rem}.ride.sky button{padding:.45rem .7rem;font-size:.9rem}.ride.sky .dim{margin:.5rem 0 0;font-size:.85rem}@media(max-width:700px){.ride.sky .dim{display:none}}

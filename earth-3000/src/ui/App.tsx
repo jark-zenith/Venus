@@ -16,6 +16,7 @@ import { AccountCircle } from './Account'
 import { cityTime, partOfDay } from '../city/clock'
 import { celebrating } from '../city/launch'
 import { GEMMA } from '../city/tower'
+import { ALTITUDE } from '../city/balloon'
 import { canSpeak, hush, isQuiet, setQuiet, speak } from '../lib/voice'
 
 /** `auto` starts the descent by itself once the city is ready. */
@@ -53,6 +54,12 @@ function Ride({ to }: { to: string }) {
   useEffect(() => { let id = 0; const f = () => { const r = live.ride; if (r && bar.current && left.current) { const k = Math.min(1, r.t / r.time), m = r.route ? Math.round((r.route.length * (1 - rideProgress(k))) / 10) * 10 : 0; bar.current.style.width = `${k * 100}%`; left.current.textContent = r.route ? `${Math.round(rideSpeed(r.route.length, Math.min(r.t, r.time)) * 3.6)} km/h (limit 40) · ${m.toLocaleString('en-US')} m to go` : 'Arriving' } id = requestAnimationFrame(f) }; f(); return () => cancelAnimationFrame(id) }, [])
   return <div className="ride"><p role="status"><b>Deon <i>Cub</i></b> Riding to {to}</p><div className="track"><i ref={bar} /></div><div className="row"><span ref={left} /><ViewButton /><button className="quiet" onClick={() => { if (live.ride) live.ride.t = live.ride.time }}>Arrive now (Esc)</button></div></div>
 }
+/** In the balloon: how high and how far, and every control as a button, so it works by touch too. */
+function Sky() {
+  const text = useRef<HTMLSpanElement>(null), bar = useRef<HTMLElement>(null), view = use((s) => s.view), [hover, setHover] = useState(false), zoom = (k: number) => { live.zoom = Math.max(2.2, Math.min(40, live.zoom * k)) }
+  useEffect(() => { let id = 0; const f = () => { const k = live.sky; if (k && text.current && bar.current) { text.current.textContent = k.f.phase === 'up' ? `Rising, ${Math.round(k.f.y)} m` : k.f.phase === 'down' ? `Landing, ${Math.round(k.f.y)} m` : `${ALTITUDE} m up · ${(Math.round((k.length - k.f.s) / 10) * 10).toLocaleString('en-US')} m to go`; bar.current.style.width = `${(k.f.s / k.length) * 100}%` } id = requestAnimationFrame(f) }; f(); return () => cancelAnimationFrame(id) }, [])
+  return <div className="ride sky"><p role="status"><b>Hot air balloon</b> Sky tour of Venus City</p><div className="track"><i ref={bar} /></div><div className="row"><span ref={text} /><button onClick={() => setView(view === 'eye' ? 'back' : 'eye')}>{view === 'eye' ? 'See the balloon' : 'Look from the basket'}</button><button onClick={() => { if (view !== 'top') setView('top') ; else setView('eye') }}>{view === 'top' ? 'Look ahead' : 'Look straight down'}</button><button aria-label="Zoom in" onClick={() => zoom(0.7)}>Zoom in</button><button aria-label="Zoom out" onClick={() => zoom(1 / 0.7)}>Zoom out</button><button aria-pressed={hover} onClick={() => { if (live.sky) { live.sky.f = { ...live.sky.f, hover: !hover }; setHover(!hover) } }}>{hover ? 'Fly on' : 'Hover here'}</button><button className="quiet" onClick={() => live.land()}>Land now (Esc)</button></div><p className="dim">Drag to look. Scroll or pinch to zoom in on the streets. W goes faster, S slows down.</p></div>
+}
 function Clouds() {
   const on = use((s) => s.phase === 'intro'), ride = use((s) => s.riding)
   useEffect(() => { if (!on) return; let id = 0; const el = document.getElementById('clouds')!; const f = () => { el.style.opacity = String(cloudCover(live.introTime)); id = requestAnimationFrame(f) }; f(); return () => { cancelAnimationFrame(id); el.style.opacity = '0' } }, [on])
@@ -71,7 +78,7 @@ function useTouch() { const [on, setOn] = useState(() => matchMedia('(pointer: c
 const met = new Set<string>() // Gemma greets once at the gate and once at her desk, until the page closes
 /** Gemma's welcome, shown and spoken, when someone arrives at Venus Tower and when they come in. */
 function Welcome() {
-  const where = use((s) => (s.inside ? (s.inside.id === 'venus-tower' && !s.inside.at ? 'desk' : '') : s.under || s.riding ? '' : 'gate')) as '' | 'gate' | 'desk', panel = use((s) => s.panel), name = use((s) => s.me?.displayName), [on, setOn] = useState<'' | 'gate' | 'desk'>(''), [quiet, setMute] = useState(isQuiet())
+  const where = use((s) => (s.inside ? (s.inside.id === 'venus-tower' && !s.inside.at ? 'desk' : '') : s.under || s.riding || s.touring ? '' : 'gate')) as '' | 'gate' | 'desk', panel = use((s) => s.panel), name = use((s) => s.me?.displayName), [on, setOn] = useState<'' | 'gate' | 'desk'>(''), [quiet, setMute] = useState(isQuiet())
   useEffect(() => {
     if (!where || met.has(where)) { setOn(''); return }
     if (where === 'gate' && Math.hypot(live.player.x + 645.5, live.player.z - 655) > 15) return
@@ -91,8 +98,9 @@ function Hud() {
   useEffect(() => { if (celebrating(live.time ?? Date.now())) toast('Happy New Year 2027! Welcome to Venus City.') }, [])
   const near = use((s) => s.near), deed = use((s) => (s.near ? s.deeds[s.near] : undefined)), panel = use((s) => s.panel), riding = use((s) => s.riding)
   const B = ({ p, children }: { p: Panel; children: any }) => <button aria-pressed={panel === p} onClick={() => set({ panel: panel === p ? null : p })}>{children}</button>
-  const door = use((s) => s.door), inside = use((s) => s.inside), station = use((s) => s.station), under = use((s) => s.under), ticket = use((s) => s.ticket), spot = use((s) => s.spot), room = use((s) => s.room), going = use((s) => s.going), stage = use((s) => s.stage), board = use((s) => s.board), office = inside && !LANDMARK_NAMES[inside.id] ? officeId(room) : null, let_ = board?.offices.find((o) => o.office === office), top = inside && inside.at === inside.floors.length - 1
+  const touring = use((s) => s.touring), pad = use((s) => s.pad), door = use((s) => s.door), inside = use((s) => s.inside), station = use((s) => s.station), under = use((s) => s.under), ticket = use((s) => s.ticket), spot = use((s) => s.spot), room = use((s) => s.room), going = use((s) => s.going), stage = use((s) => s.stage), board = use((s) => s.board), office = inside && !LANDMARK_NAMES[inside.id] ? officeId(room) : null, let_ = board?.offices.find((o) => o.office === office), top = inside && inside.at === inside.floors.length - 1
   if (riding) return <Credit />
+  if (touring) return <><Sky /><Credit /></>
   return <><nav className={`top${touch ? ' tap' : ''}`}><b className="brand">Venus City</b><Clock /><B p="map">Map</B><B p="directory">Businesses</B><B p="travel">Travel</B><button aria-pressed={panel === 'talk'} onClick={() => set(panel === 'talk' ? { panel: null } : { panel: 'talk', talk: 'guide' })}>Ask Zuri</button><ViewButton /><B p="help">Controls</B>{!me && <button className="join" onClick={() => set({ panel: 'account' })}>Create account</button>}<AccountCircle /></nav>
     {notice && notice !== read && <p className="notice" role="status"><span>{notice}</span><button className="x" aria-label="Close this message" onClick={() => setRead(notice)}>×</button></p>}
     {inside && <>{!inside.smooth && <div key={inside.at + inside.id} className="blink" />}<p className="where" role="status"><b>{inside.name}</b> <span>{going || <>{inside.at ? `Floor ${inside.floors[inside.at].label}` : 'Ground floor'}, {inside.floors[inside.at].name}{room && room !== inside.floors[inside.at].name ? ` · ${room}${let_ ? `, ${let_.name}` : ''}` : ''}</>}</span><button className="quiet" onClick={() => live.leave()}>Leave building</button></p></>}
@@ -104,6 +112,7 @@ function Hud() {
     {under?.spot && !panel && <button className="near" onClick={() => live.below()}><kbd>E</kbd><span>{under.spot === 'exit' ? 'Go up to the street' : 'Buy a ticket'}</span></button>}
     {station && !door && !inside && !under && !panel && <button className="near" onClick={() => live.down(station)}><kbd>E</kbd><span><b>Subway</b> Go down to {stationOf(station)?.name}</span></button>}
     {stage && !station && !door && !inside && !panel && <button className="near" onClick={() => set({ panel: 'travel' })}><kbd>E</kbd><span><b>Deon Cub stage</b> Take a ride</span></button>}
-    {near && !station && !stage && !door && !inside && !panel && <button className="near" onClick={() => set({ panel: near === 'deon-industries' ? 'travel' : 'building', selected: near })}><kbd>E</kbd><span><b>{LANDMARK_NAMES[near] ?? deed?.display_name ?? 'Unnamed building'}</b>{deed?.status === 'available' ? ` For sale, ${formatCredits(deed.price_credits)}` : ''}</span></button>}
+    {pad && !station && !stage && !door && !inside && !panel && <button className="near" onClick={() => set({ panel: 'sky' })}><kbd>E</kbd><span><b>Hot air balloon</b> Take a sky tour</span></button>}
+    {near && !pad && !station && !stage && !door && !inside && !panel && <button className="near" onClick={() => set({ panel: near === 'deon-industries' ? 'travel' : 'building', selected: near })}><kbd>E</kbd><span><b>{LANDMARK_NAMES[near] ?? deed?.display_name ?? 'Unnamed building'}</b>{deed?.status === 'available' ? ` For sale, ${formatCredits(deed.price_credits)}` : ''}</span></button>}
     <Welcome /><Touch keys={touch} />{!panel && !riding && !touch && <p className="hint">W A S D to walk · Shift to run · drag to look</p>}<Credit /><Panels /></>
 }

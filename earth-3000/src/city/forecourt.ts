@@ -1,6 +1,7 @@
 // The ground in front of Venus Tower: the gate, its billboard and the two car parks. No drawing here, so it can be tested.
 import type { Solid } from './collision'
 import type { Board } from './ads'
+import { PAD } from './balloon'
 
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
 /** Bays run along the north and south edges; cars come in along the lane between them. */
@@ -16,5 +17,5 @@ export const BAYS: Bay[] = LOTS.flatMap((l, k) => Array.from({ length: Math.floo
 const rect = (x: number, z: number, w: number, d: number, h: number): Solid => ({ id: '', x, z, r: Math.hypot(w, d) / 2, h, pts: [[x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x + w / 2, z + d / 2], [x - w / 2, z + d / 2]] })
 /** What you can bump into: parked Cubs, the gate's pillars and the billboard's legs. */
 export const forecourtSolids = (): Solid[] => [...BAYS.filter((b) => b.full).map((b) => rect(b.x, b.z, 1.9, 4.2, 2)), ...[-1, 1].map((s) => rect(GATE.x + s * GATE.half, GATE.z, 1.4, 1.4, 9)), ...[-1, 1].map((s) => rect(GATE_BOARD.x + s * 3.8, GATE_BOARD.z, 0.6, 0.6, 9))]
-/** True on any of it, so trees, lamps and other boards stay away. */
-export const onForecourt = (x: number, z: number, pad = 0) => [...LOTS, ...PAVED, { x0: GATE.x - 9, x1: GATE.x + 9, z0: GATE.z - 1, z1: GATE.z + 1 }, { x0: GATE_BOARD.x - 6.5, x1: GATE_BOARD.x + 6.5, z0: GATE_BOARD.z - 1, z1: GATE_BOARD.z + 1 }].some((r) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad)
+/** True on any of it or the balloon's pad, so trees, lamps and other boards stay away. */
+export const onForecourt = (x: number, z: number, pad = 0) => [...LOTS, ...PAVED, { x0: PAD.x - PAD.r - 2, x1: PAD.x + PAD.r + 2, z0: PAD.z - PAD.r - 2, z1: PAD.z + PAD.r + 2 }, { x0: GATE.x - 9, x1: GATE.x + 9, z0: GATE.z - 1, z1: GATE.z + 1 }, { x0: GATE_BOARD.x - 6.5, x1: GATE_BOARD.x + 6.5, z0: GATE_BOARD.z - 1, z1: GATE_BOARD.z + 1 }].some((r) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad)

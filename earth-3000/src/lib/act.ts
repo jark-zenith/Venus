@@ -6,13 +6,14 @@ import { get, live, set, setView, toast } from './store'
 
 /** Uses whatever is in reach: a door, the lift, a desk, a Cub stage or the building beside you. The E key, the hand and the controller all come here. */
 export function act(down = false): boolean {
-  const s = get(); if (s.phase !== 'city' || s.panel || live.ride) return false
+  const s = get(); if (s.phase !== 'city' || s.panel || live.ride || live.sky) return false
   if (s.under) { if (!down) live.below(); return !!s.under.spot }
   if (s.inside) { live.act(down); return !!s.spot || !!officeId(s.room) }
   if (down) return false
   if (s.door) live.enter(s.door)
   else if (s.station) live.down(s.station)
   else if (s.stage) set({ panel: 'travel' })
+  else if (s.pad) set({ panel: 'sky' })
   else if (s.near) set({ panel: s.near === 'deon-industries' ? 'travel' : 'building', selected: s.near })
   else return false
   return true
@@ -43,6 +44,7 @@ export function tickPad(dt: number) {
   if (p.zoom) live.zoom = Math.max(2.2, Math.min(40, live.zoom * Math.exp(p.zoom * 1.2 * dt)))
   if (hit('view')) setView(nextView(s.view))
   if (live.ride) { if (hit('back')) live.ride.t = live.ride.time; return }
+  if (live.sky) { if (hit('back')) live.land(); return }
   if (hit('jump')) live.jump = true
   if (hit('use')) act(); else if (hit('down')) act(true)
   if (hit('map')) set({ panel: 'map' }); else if (hit('travel')) set({ panel: 'travel' })

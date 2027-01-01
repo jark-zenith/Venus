@@ -1,6 +1,7 @@
 import { FIRM } from '../city/tower'
+import { owed, setOwed, TOUR } from '../city/balloon'
 import { createContext, type FormEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
-import { spawn } from '../city/player'
+
 import { CINEMA, CINEMA_HOST, FILMS, player } from '../city/cinema'
 import { officeId } from '../city/interior'
 import { canPay, creditsForUsd, deonCubFare, formatCredits, purse } from '../city/economy'
@@ -219,8 +220,16 @@ function Mpesa({ test }: { test: boolean }) {
     <div className="row"><label>Amount (US$)<input type="number" required min={1} max={500} step={1} value={usd} onChange={(e) => setUsd(Number(e.target.value))} /></label><label>M-Pesa number<input type="tel" required autoComplete="tel" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} /></label></div>
     <p className="dim">You pay in Kenyan shillings at today's rate. Your phone shows the exact amount before you enter your PIN. If you are under 18, ask the adult who pays first.</p>{note && <p role="status">{note}</p>}{a.error}<button disabled={a.busy}>Get {Number.isInteger(usd) && usd > 0 && usd <= 500 ? formatCredits(creditsForUsd(usd)) : 'coins'}</button></form>
 }
+/** What happens once a service is paid for. */
+const START: Record<string, () => void> = { [TOUR]: () => live.startTour(), 'sky-deck': () => { open(null); live.enter('venus-tower'); const at = get().inside?.floors.findIndex((f) => f.name === 'Sky deck') ?? -1; if (at > 0) live.floor(at) } }
 function Service({ s }: { s: { id: string; name: string; description: string; price_credits: number } }) {
-  return <div className="item"><div><b>{s.name}</b><p className="dim">{s.description}</p></div><button onClick={() => { const key = newKey(); ask({ what: s.name, note: s.description, price: s.price_credits, run: () => api.buyService(s.id, s.price_credits, key), next: 'Start', then: () => { toast(`${s.name}: enjoy the view`); live.player = spawn(-645.5, 655); live.pitch = 0.75; live.zoom = 40; open(null) } }) }}>{formatCredits(s.price_credits)}</button></div>
+  const me = use((q) => q.me), go = START[s.id] ?? (() => open(null)), paid = s.id === TOUR && !!me && owed(me.userId)
+  return <div className="item"><div><b>{s.name}</b><p className="dim">{paid ? 'Paid. Your balloon is ready.' : s.description}</p></div>{paid ? <button onClick={go}>Start your tour</button> : <button onClick={() => { const key = newKey(); ask({ what: s.name, note: s.description, price: s.price_credits, run: async () => { await api.buyService(s.id, s.price_credits, key); if (s.id === TOUR && me) setOwed(me.userId, true) }, next: 'Start', then: go }) }}>{formatCredits(s.price_credits)}</button>}</div>
+}
+/** The balloon's pad beside Venus Tower. */
+function SkyTour() {
+  const me = use((s) => s.me), { data, note } = useLoad(() => (me ? api.listServices() : Promise.resolve([])), [me?.userId]), tour = data?.find((s) => s.id === TOUR)
+  return <Frame title="Sky tours"><p>Float over Venus City in a hot air balloon, past the cinema, Tech House, Pruden Industries, ATIR Network, Deon Industries and Teravex Labs, and back to Venus Tower. It takes about seven minutes. You can hover, zoom in on the streets, or land at any time.</p>{!me ? <NeedAccount to="take a sky tour" /> : note ?? (tour ? <Service s={tour} /> : <p>Sky tours are closed today.</p>)}</Frame>
 }
 
 function Travel() {
@@ -233,7 +242,7 @@ function Travel() {
   const here = [...data].sort((p, q) => Math.hypot(p.x - live.player.x, p.z - live.player.z) - Math.hypot(q.x - live.player.x, q.z - live.player.z))[0], away = Math.hypot(here.x - live.player.x, here.z - live.player.z)
   return <Frame title="Deon Cubs"><p>Self-driving electric taxis for two, by Deon Industries. Your nearest stop is <b>{here.name}</b>, {Math.round(away)} m away.</p>
     {data.filter((s) => s.id !== here.id).map((s) => { const fare = deonCubFare(here, s, cab_base, cab_per_100m); return <div className="item" key={s.id}><b>{s.name}</b><button onClick={() => { const key = newKey(); ask({ what: `Deon Cub to ${s.name}`, note: `From ${here.name}`, price: fare, run: () => api.ride(here.id, s.id, key, fare), next: 'Get in', then: () => live.startRide(here, s) }) }}>{formatCredits(fare)}</button></div> })}
-    <p className="dim">Your balance: {purse(me)}. Walking is always free.</p><TalkButton id="deon-industries" /></Frame>
+    <p><button className="quiet" onClick={() => open('sky')}>Hot air balloon sky tours</button></p><p className="dim">Your balance: {purse(me)}. Walking is always free.</p><TalkButton id="deon-industries" /></Frame>
 }
 
 function Account() {
@@ -263,5 +272,5 @@ function CityMap() {
 }
 
 const Help = () => <Frame title="Controls"><table><tbody>{[['W A S D or arrows', 'Walk'], ['Shift', 'Run'], ['Space', 'Jump'], ['Drag the mouse', 'Look around'], ['Scroll', 'Zoom'], ['V', 'Change the camera: back, eye, front or top view'], ['E', 'Go inside, call the lift, use the stairs or desk, rent an office, take a Cub at a stage, go down to the subway, or open the building next to you'], ['Q', 'Stairs down'], ['M', 'Map'], ['Esc', 'Close a window'], ['The hand', 'Drag it to walk, tap it to use what is next to you'], ['On a phone', 'Drag to look, two fingers zoom'], ['PlayStation controller', 'Left stick walks, right stick looks, R2 runs, Cross jumps, Square uses things, Triangle changes the camera, L1 and R1 zoom, Options opens the map, Circle closes']].map(([k, v]) => <tr key={k}><td><kbd>{k}</kbd></td><td>{v}</td></tr>)}</tbody></table><p>Is something missing? <button className="link" onClick={() => open('requests')}>Request an upgrade</button></p></Frame>
-const PANELS: Record<string, () => ReactNode> = { building: Building, directory: Directory, wallet: Account, travel: Travel, account: Account, map: CityMap, owner: Owner, help: Help, talk: Talk, lift: Lift, office: Office, character: Character, mine: Account, firms: Directory, assistants: Assistants, transactions: Account, settings: Account, card: Account, requests: Account, cinema: Cinema, subway: SubwayTickets, atir: Atir, jasvo: Jasvo, satellites: Satellites, homes: Homes, adverts: Adverts }
+const PANELS: Record<string, () => ReactNode> = { building: Building, directory: Directory, wallet: Account, travel: Travel, account: Account, map: CityMap, owner: Owner, help: Help, talk: Talk, lift: Lift, office: Office, character: Character, mine: Account, firms: Directory, assistants: Assistants, transactions: Account, settings: Account, card: Account, requests: Account, cinema: Cinema, subway: SubwayTickets, atir: Atir, jasvo: Jasvo, satellites: Satellites, homes: Homes, adverts: Adverts, sky: SkyTour }
 export function Panels() { const p = use((s) => s.panel), sel = use((s) => s.selected), talk = use((s) => s.talk), pay = use((s) => s.pay), me = use((s) => s.me); if (!p) return null; if (pay) return <Checkout pay={pay} />; if (me && HUB.includes(p)) return <Hub tab={p} />; const P = PANELS[p]; return <P key={p === 'building' ? sel : p === 'talk' ? talk : p} /> }
