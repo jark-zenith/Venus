@@ -112,7 +112,7 @@ export async function buildCity(city: City, solids: SolidGrid, doors: Map<string
 
   // Ground: land, beach, then parks, pavements, roads and lines in that order.
   const land = new Mesher(); land.polygon(city.coast, 0, C('#8d9668'))
-  add(mesh(land.build(), landMaterial, -20)).userData.flat = true
+  const island = add(mesh(land.build(), landMaterial, -20)); island.userData.flat = true; island.name = 'island'
   add(mesh(shoreSlope(city.coast), landMaterial, -21)).userData.flat = true
   const beach = new Mesher(); beach.ribbon(city.coast.map(([x, z]) => [x * 0.993, z * 0.993] as Pt), 95, 0.02, C('#e2cd98'), true)
   const urban = new Mesher(); urban.polygon(Array.from({ length: 64 }, (_, i) => [Math.cos(i / 32 * Math.PI) * 2900, Math.sin(i / 32 * Math.PI) * 2900] as Pt), 0.02, C('#87955f')); const downtown = new Mesher(); downtown.polygon(Array.from({ length: 48 }, (_, i) => [city.centre[0] + Math.cos(i / 24 * Math.PI) * (city.radius + 40), city.centre[1] + Math.sin(i / 24 * Math.PI) * (city.radius + 40)] as Pt), 0.02, C('#a59d8d'))

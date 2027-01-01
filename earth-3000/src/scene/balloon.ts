@@ -2,9 +2,11 @@
 import * as THREE from 'three'
 import { ALTITUDE, PAD, type Tour, tourAt } from '../city/balloon'
 import { Mesher, painted, textTexture } from './geometry'
-import { paint } from './materials'
+import { extend, paint } from './materials'
 
 const COLOURS = [['#d8342c', '#ffc93c'], ['#1d5fd1', '#ffffff'], ['#1f9d6b', '#ffe27a'], ['#8a3fc0', '#ffb545']]
+/** The cloth glows a little from the burner, so the balloons can be seen at night. */
+const cloth = extend(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'balloon', (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * .34;') })
 /** The basket floor is at 0 and the top of the balloon at about 25 m. */
 function shape([a, b]: string[]) {
   const line = [[1.5, 6.6], [2.6, 8.2], [4.6, 10.6], [6.8, 13.4], [8.1, 16.2], [8.4, 18.4], [7.7, 21], [5.8, 23.2], [3, 24.6], [0.02, 25]].map(([x, y]) => new THREE.Vector2(x, y)), parts: [THREE.BufferGeometry, string][] = [], n = 16
@@ -16,7 +18,7 @@ function shape([a, b]: string[]) {
   return painted(parts)
 }
 export function balloons(tour: Tour) {
-  const root = new THREE.Group(), made = COLOURS.map((c) => new THREE.Mesh(shape(c), paint)), mine = new THREE.Mesh(made[0].geometry, paint), flame = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.5, 10), new THREE.MeshBasicMaterial({ color: '#ffb347' })); flame.position.y = 3.9; mine.add(flame); mine.visible = false
+  const root = new THREE.Group(), made = COLOURS.map((c) => new THREE.Mesh(shape(c), cloth)), mine = new THREE.Mesh(made[0].geometry, cloth), flame = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.5, 10), new THREE.MeshBasicMaterial({ color: '#ffb347' })); flame.position.y = 3.9; mine.add(flame); mine.visible = false
   const m = new Mesher(), C = (s: string) => new THREE.Color(s); m.loft(PAD.x, PAD.z, [{ y: 0, r: PAD.r }, { y: 0.1, r: PAD.r }], 36, C('#e9e2d2'), C('#e9e2d2')); m.loft(PAD.x, PAD.z, [{ y: 0.1, r: 4.2 }, { y: 0.13, r: 4.2 }], 36, C('#d8342c'), C('#d8342c')); m.loft(PAD.x, PAD.z, [{ y: 0.13, r: 3.5 }, { y: 0.16, r: 3.5 }], 36, C('#e9e2d2'), C('#e9e2d2'))
   const sx = PAD.x + 6.4, sz = PAD.z + 6; m.box(sx, 0, sz, 0.14, 2.6, 0.14, C('#2f3a45')); m.box(sx, 2.2, sz, 3.4, 0.9, 0.12, C('#0b2347')); root.add(new THREE.Mesh(m.build(), paint))
   const words = new THREE.MeshBasicMaterial({ map: textTexture('SKY TOURS', { w: 512, h: 120, bg: '#0b2347' }) }); for (const s of [1, -1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.75), words); p.position.set(sx, 2.65, sz + s * 0.07); p.rotation.y = s > 0 ? 0 : Math.PI; root.add(p) }

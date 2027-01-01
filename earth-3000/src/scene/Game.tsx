@@ -140,17 +140,18 @@ function Director({ world }: { world: World }) {
   useEffect(() => { const w = window as any; if (w.earth) Object.assign(w.earth, { rooms, sub, ads: world.ads, stages: world.stages, scene, ray: (from: number[], to: number[]) => { const a = new THREE.Vector3(...(from as [number, number, number])), r = new THREE.Raycaster(a, new THREE.Vector3(...(to as [number, number, number])).sub(a).normalize()); r.camera = camera; return r.intersectObjects(scene.children, true).slice(0, 8).map((h) => ({ d: h.distance, y: h.point.y, order: h.object.renderOrder, name: h.object.parent?.name, n: (h.object as THREE.Mesh).geometry?.attributes.position.count })) } }) }, [scene, camera, rooms, sub, world]) // ?debug only
   // Rides: plan the way along the streets, then let the frame loop drive it.
   const cub = useMemo(() => { const o = deonCub(); o.visible = false; return o }, [])
+  const island = useMemo(() => world.meshes.root.getObjectByName('island'), [world])
   const closed = use((s) => s.closed); useEffect(() => { world.traffic.setClosed(closed) }, [world, closed])
   useEffect(() => {
     const net = buildNetwork(world.city.roads.filter((r) => !closed.includes(r.id!)), world.solids), calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-    live.startRide = (from, to) => { rooms.drop(); sub.drop(); const route = calm ? null : planRide(net, world.solids, from, to); live.keys.clear(); live.yaw = 0; live.pitch = 0.3; live.ride = { route, t: 0, time: route ? rideTime(route.length) : 1.6, to, yaw: route ? poseAt(route, 2).heading : 0 }; set({ panel: null, near: null, riding: to.name }) }
+    live.startRide = (from, to) => { rooms.drop(); sub.drop(); if (island) island.visible = true; const route = calm ? null : planRide(net, world.solids, from, to); live.keys.clear(); live.yaw = 0; live.pitch = 0.3; live.ride = { route, t: 0, time: route ? rideTime(route.length) : 1.6, to, yaw: route ? poseAt(route, 2).heading : 0 }; set({ panel: null, near: null, riding: to.name }) }
     return () => { live.startRide = () => {}; live.ride = null }
-  }, [world, rooms, sub, closed])
+  }, [world, rooms, sub, closed, island])
   useEffect(() => {
-    live.startTour = () => { rooms.drop(); sub.drop(); live.ride = null; live.keys.clear(); live.sky = { f: newFlight(), length: world.tour.length, yaw: tourAt(world.tour, 0).heading, was: { cam: live.cam, zoom: live.zoom, pitch: live.pitch } }; live.yaw = 0; live.zoom = 30; setView('back'); live.pitch = 0.2; set({ panel: null, near: null, door: null, stage: null, station: null, pad: false, touring: true }) }
+    live.startTour = () => { rooms.drop(); sub.drop(); live.ride = null; if (island) island.visible = true; live.keys.clear(); live.sky = { f: newFlight(), length: world.tour.length, yaw: tourAt(world.tour, 0).heading, was: { cam: live.cam, zoom: live.zoom, pitch: live.pitch } }; live.yaw = 0; live.zoom = 30; setView('back'); live.pitch = 0.2; set({ panel: null, near: null, door: null, stage: null, station: null, pad: false, touring: true }); toast('Drag to look. Scroll or pinch to zoom in on the streets. W is faster, S is slower.') }
     live.land = () => { const k = live.sky; if (!k) return; const me = get().me; if (me) setOwed(me.userId, false); live.sky = null; live.player = spawn(PAD.x + PAD.r + 2, PAD.z + 2, Math.PI / 2); live.yaw = -Math.PI / 2; setView(k.was.cam); live.zoom = k.was.zoom; live.pitch = k.was.pitch; live.keys.clear(); set({ touring: false }); toast('You have landed beside Venus Tower') }
     return () => { live.startTour = live.land = () => {}; live.sky = null }
-  }, [world, rooms, sub])
+  }, [world, rooms, sub, island])
   const fog = useMemo(() => new THREE.Fog(FOG, 0, 0), []) // near and far carry the sun's direction and glow, see air.ts
   useEffect(() => { gl.setPixelRatio(v.ratio) }, [gl, v])
 
@@ -211,12 +212,13 @@ function Director({ world }: { world: World }) {
       live.player = spawn(at.x, at.z, at.heading); sky.yaw += Math.atan2(Math.sin(at.heading - sky.yaw), Math.cos(at.heading - sky.yaw)) * Math.min(1, dt * 0.5); const yaw = sky.yaw + Math.PI + live.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw)
       world.air.tick(dt, CALM, { ...at, y, burn: sky.f.phase === 'up' || Math.sin(v.clock * 0.9) > 0.55, seen: !inside && !down })
       if (inside || down) { const a = down ? 1.45 : Math.min(1.5, (live.pitch - 0.16) * 1.3), c = Math.cos(a); setLens(cam, 0.5, 16000, fovFor(live.zoom)); cam.position.set(at.x + fx * 1.7, y + 1.5, at.z + fz * 1.7); cam.lookAt(cam.position.x + fx * c * 10, cam.position.y - Math.sin(a) * 10, cam.position.z + fz * c * 10) }
-      else { const c = viewCamera('back', { x: at.x, y: y + 9, z: at.z }, live.cam === 'front' ? yaw + Math.PI : yaw, live.pitch, 24 + live.zoom * 1.6, world.solids, 1); setLens(cam, 0.5, 16000, 60); cam.position.set(...c.eye); cam.lookAt(...c.look) }
+      else { const c = viewCamera('back', { x: at.x, y: y + 7, z: at.z }, live.cam === 'front' ? yaw + Math.PI : yaw, live.pitch, 24 + live.zoom * 1.6, world.solids, 1); setLens(cam, 0.5, 16000, 60); cam.position.set(...c.eye); cam.lookAt(...c.look) }
       avatar.root.visible = false; v.land = 0; if (sky.f.phase === 'done') live.land()
     } else if (stage === 'done') {
       const free = !s.panel && !s.riding, key = (...c: string[]) => free && c.some((q) => live.keys.has(q))
       const st = free ? { x: live.stick.x + live.pad.x, y: live.stick.y + live.pad.y } : { x: 0, y: 0 }, input = { forward: +key('KeyW', 'ArrowUp') - +key('KeyS', 'ArrowDown') + st.y, right: +key('KeyD', 'ArrowRight') - +key('KeyA', 'ArrowLeft') + st.x, run: key('ShiftLeft', 'ShiftRight') || live.run || live.pad.run, jump: key('Space') || (free && live.jump) }; live.jump = false
       const at = rooms.on ? rooms.tick(raw, input, cam) : sub.on ? sub.tick(raw, input, cam) : null
+      if (island) island.visible = !(rooms.on && at && at.y < 3)
       if (at) { setLens(cam, 0.1, 16000, 62); v.land = 0; avatar.root.visible = at.seen; avatar.root.position.set(at.x, at.y, at.z); avatar.root.rotation.y = at.heading; avatar.animate(at.speed, at.air, dt) } else {
       // Slow frames are split into short steps, so walking speed is the same on every computer.
       let next = p; for (let left = Math.min(raw, 0.5); left > 1e-4; left -= 0.05) next = stepPlayer(next, input, live.yaw, Math.min(left, 0.05), world.solids, world.city.areas)
