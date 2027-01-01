@@ -340,6 +340,11 @@ export default function GemmaPage({ embedded = false, open = true, onClose }: { 
       if (sessionError) throw sessionError;
       if (!data?.ok || typeof data.signed_url !== "string") throw new Error(data?.message || "Gemma could not create a secure voice session.");
       const session = await Conversation.startSession({ signedUrl: data.signed_url, connectionType: "websocket",
+        libsampleratePath: "/assets/js/vendor/libsamplerate-2.1.2.worklet.js",
+        workletPaths: {
+          rawAudioProcessor: "/assets/js/vendor/elevenlabs-raw-audio-processor.js",
+          audioConcatProcessor: "/assets/js/vendor/elevenlabs-audio-concat-processor.js",
+        },
         onConnect: () => setVoiceStatus("connected"),
         onDisconnect: () => { conversationRef.current = null; setVoiceStatus("idle"); setAssistantMode("chat"); },
         onStatusChange: ({ status }) => setVoiceStatus(status === "connecting" ? "connecting" : status === "connected" ? "connected" : "idle"),

@@ -113,6 +113,9 @@ for (const leaked of ["package.json", "package-lock.json", "README.md", "SECURIT
 if (!existsSync(path.join(dist, "assets/js/vendor/supabase-js-2.120.0.js"))) {
   fail("dist is missing the self-hosted Supabase browser SDK");
 }
+if (!existsSync(path.join(dist, "assets/js/vendor/libsamplerate-2.1.2.worklet.js"))) {
+  fail("dist is missing the self-hosted libsamplerate worklet");
+}
 
 // 5. No temporary placeholder pages ship.
 const placeholderFiles = listFiles(path.resolve("src"), (name) => /\.(tsx?|html)$/.test(name)).filter((file) =>

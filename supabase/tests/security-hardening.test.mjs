@@ -4,6 +4,11 @@ import { readFileSync } from "node:fs";
 import { createDatabase, createUser, rejects, rpc } from "./helpers.mjs";
 
 const callback = readFileSync(new URL("../functions/mpesa-callback/index.ts", import.meta.url), "utf8");
+const apply = readFileSync(new URL("../functions/_shared/mpesa-apply.ts", import.meta.url), "utf8");
+const query = readFileSync(new URL("../functions/mpesa-query/index.ts", import.meta.url), "utf8");
+const reconcile = readFileSync(new URL("../functions/mpesa-reconcile/index.ts", import.meta.url), "utf8");
+const hostMeeting = readFileSync(new URL("../functions/host-meeting/index.ts", import.meta.url), "utf8");
+const gemmaPage = readFileSync(new URL("../../src/features/admin/GemmaPage.tsx", import.meta.url), "utf8");
 const paystack = readFileSync(new URL("../functions/_shared/quote-payments.ts", import.meta.url), "utf8");
 const webhook = readFileSync(new URL("../functions/paystack-webhook/index.ts", import.meta.url), "utf8");
 const headers = readFileSync(new URL("../../_headers", import.meta.url), "utf8");
@@ -19,6 +24,15 @@ describe("security hardening migration", () => {
     db = await createDatabase();
     owner = await createUser(db, { email: "owner-security@example.com" });
     await db.query("insert into public.admin_users (user_id) values ($1)", [owner]);
+  });
+
+  it("keeps the M-Pesa confirmation queue closed to clients", async () => {
+    const grants = await db.query(`
+      select
+        has_table_privilege('anon', 'public.mpesa_confirmation_queue', 'select') as anon_select,
+        has_table_privilege('authenticated', 'public.mpesa_confirmation_queue', 'select') as auth_select
+    `);
+    assert.deepEqual(grants.rows[0], { anon_select: false, auth_select: false });
   });
 
   it("requires owner AAL2 for is_admin and has_permission", async () => {
@@ -82,8 +96,13 @@ describe("payment verification and CSP", () => {
   it("confirms M-Pesa callbacks with Daraja STK Query and a saved CheckoutRequestID", () => {
     assert.match(callback, /queryStkPush/);
     assert.match(callback, /matchedPayment/);
-    assert.match(callback, /checkout_request_id/);
-    assert.match(callback, /in\("status", \["initiated", "pending"\]\)/);
+    assert.match(callback, /mpesa_confirmation_queue/);
+    assert.match(callback, /markMpesaAwaitingConfirmation/);
+    assert.match(apply, /awaiting_confirmation/);
+    assert.match(query, /applyMpesaCallback/);
+    assert.match(reconcile, /queryStkPush/);
+    assert.match(reconcile, /MPESA_CONFIRMATION_MAX_AGE_MS/);
+    assert.match(hostMeeting, /queryStkPush/);
   });
 
   it("verifies Paystack webhooks with HMAC SHA512 and re-checks the transaction API", () => {
@@ -105,5 +124,9 @@ describe("payment verification and CSP", () => {
     assert.match(prerender, /sha384-WNkkpSDVun\+\+lc5olg6hk3UJoG6WIndnfdfLtjOTYBJYWqroRMUETn46wGgXAmM5/);
     assert.match(renderConfig, /npm ci && npm run build/);
     assert.match(vercelConfig, /"installCommand": "npm ci"/);
+    assert.match(gemmaPage, /libsampleratePath: "\/assets\/js\/vendor\/libsamplerate-2\.1\.2\.worklet\.js"/);
+    for (const source of [headers, renderConfig, vercelConfig, prerender]) {
+      assert.match(source, /worker-src 'self'/);
+    }
   });
 });

@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import { hasAal2 } from "../_shared/jwt-aal.js";
-import { normalizeMsisdn, mpesaConfigurationIssues, startBuyGoodsStkPush } from "../_shared/mpesa.ts";
+import { normalizeMsisdn, mpesaConfigurationIssues, queryStkPush, startBuyGoodsStkPush } from "../_shared/mpesa.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -149,10 +149,18 @@ async function startMeetingMpesa(intent: any, phoneInput: string) {
     gateway_response: "M-Pesa STK prompt sent",
   }).eq("id", intent.id);
   if (saveError) throw saveError;
-  const { error: reconcileError } = await admin.rpc("reconcile_stored_host_meeting_mpesa_callbacks", {
-    p_checkout_request_id: stk.checkoutRequestId,
-  });
-  if (reconcileError) console.error("[host-meeting] stored M-Pesa callback reconcile failed", reconcileError);
+  try {
+    const { data: stored } = await admin.from("mpesa_callbacks").select("payload").eq("checkout_request_id", stk.checkoutRequestId);
+    const hasSuccess = (stored ?? []).some((row) => row.payload?.Body?.stkCallback?.ResultCode === 0);
+    if (!hasSuccess || (await queryStkPush(stk.checkoutRequestId)).confirmed) {
+      const { error: reconcileError } = await admin.rpc("reconcile_stored_host_meeting_mpesa_callbacks", {
+        p_checkout_request_id: stk.checkoutRequestId,
+      });
+      if (reconcileError) console.error("[host-meeting] stored M-Pesa callback reconcile failed", reconcileError);
+    }
+  } catch (error) {
+    console.error("[host-meeting] Daraja confirmation before stored reconcile failed", error instanceof Error ? error.message : "unknown");
+  }
   return { amountKes, fxRate: fx.rate, fxDate: fx.date };
 }
 
@@ -475,8 +483,16 @@ Deno.serve(async (req) => {
       if (error) throw error;
       if (!intent) return response({ error: "Payment reference not found." }, 404);
       if (intent.checkout_request_id) {
-        const { error: reconcileError } = await admin.rpc("reconcile_stored_host_meeting_mpesa_callbacks", { p_checkout_request_id: intent.checkout_request_id });
-        if (reconcileError) console.error("[host-meeting] verify reconcile failed", reconcileError);
+        try {
+          const { data: stored } = await admin.from("mpesa_callbacks").select("payload").eq("checkout_request_id", intent.checkout_request_id);
+          const hasSuccess = (stored ?? []).some((row) => row.payload?.Body?.stkCallback?.ResultCode === 0);
+          if (!hasSuccess || (await queryStkPush(intent.checkout_request_id)).confirmed) {
+            const { error: reconcileError } = await admin.rpc("reconcile_stored_host_meeting_mpesa_callbacks", { p_checkout_request_id: intent.checkout_request_id });
+            if (reconcileError) console.error("[host-meeting] verify reconcile failed", reconcileError);
+          }
+        } catch (error) {
+          console.error("[host-meeting] Daraja confirmation before verify reconcile failed", error instanceof Error ? error.message : "unknown");
+        }
         const refreshed = await admin.from("host_meeting_payment_intents").select("*").eq("id", intent.id).maybeSingle();
         if (refreshed.data) Object.assign(intent, refreshed.data);
       }

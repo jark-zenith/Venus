@@ -1,8 +1,10 @@
-// Admin-only: asks Daraja for the real status of a pending payment (use when a callback never arrived).
+// Admin-only: asks Daraja for the real status of a pending payment and, when a
+// saved success callback is waiting, applies that payment after confirmation.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/http.ts";
 import { hasAal2 } from "../_shared/jwt-aal.js";
-import { accessToken, BASE, password, timestamp } from "../_shared/mpesa.ts";
+import { queryStkPush } from "../_shared/mpesa.ts";
+import { applyMpesaCallback, type StkCallback } from "../_shared/mpesa-apply.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
@@ -29,20 +31,49 @@ Deno.serve(async (req) => {
     if (quote.data) pay = { ...quote.data, payment_type: "service_quote" };
   }
   if (!pay) {
+    const movie = await admin.from("movie_shop_payment_attempts").select("id,checkout_request_id,status").eq("id", paymentId).maybeSingle();
+    if (movie.data) pay = { ...movie.data, payment_type: "movie_shop" };
+  }
+  if (!pay) {
+    const shop = await admin.from("shop_payment_attempts").select("id,checkout_request_id,status").eq("id", paymentId).maybeSingle();
+    if (shop.data) pay = { ...shop.data, payment_type: "shop" };
+  }
+  if (!pay) {
     const meeting = await admin.from("host_meeting_payment_intents").select("id,checkout_request_id,status").eq("id", paymentId).maybeSingle();
     if (meeting.data) pay = { ...meeting.data, payment_type: "meeting" };
   }
   if (!pay?.checkout_request_id) return json(req, { error: "not_found_or_no_stk_request" }, 404);
 
-  const shortcode = Deno.env.get("MPESA_SHORTCODE")!;
-  const ts = timestamp();
-  const res = await fetch(`${BASE}/mpesa/stkpushquery/v1/query`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ BusinessShortCode: shortcode, Password: password(shortcode, Deno.env.get("MPESA_PASSKEY")!, ts), Timestamp: ts, CheckoutRequestID: pay.checkout_request_id }),
+  const queried = await queryStkPush(pay.checkout_request_id);
+  await admin.from("audit_log").insert({ actor_id: user.id, action: "MPESA_QUERY", entity: pay.payment_type, entity_id: pay.id, meta: { ResultCode: queried.resultCode, ResultDesc: queried.resultDesc } });
+
+  if (queried.confirmed) {
+    const { data: queued } = await admin.from("mpesa_confirmation_queue")
+      .select("payload,status").eq("checkout_request_id", pay.checkout_request_id).maybeSingle();
+    const cb = (queued?.payload?.Body?.stkCallback ?? null) as StkCallback | null;
+    if (cb?.CheckoutRequestID && cb.ResultCode === 0) {
+      await applyMpesaCallback(admin, cb);
+      await admin.from("mpesa_confirmation_queue").update({
+        status: "applied",
+        updated_at: new Date().toISOString(),
+      }).eq("checkout_request_id", pay.checkout_request_id);
+    }
+  }
+
+  const refreshed = pay.payment_type === "contract"
+    ? await admin.from("payments").select("status").eq("id", pay.id).maybeSingle()
+    : pay.payment_type === "service_quote"
+    ? await admin.from("service_quote_payment_attempts").select("status").eq("id", pay.id).maybeSingle()
+    : pay.payment_type === "movie_shop"
+    ? await admin.from("movie_shop_payment_attempts").select("status").eq("id", pay.id).maybeSingle()
+    : pay.payment_type === "shop"
+    ? await admin.from("shop_payment_attempts").select("status").eq("id", pay.id).maybeSingle()
+    : await admin.from("host_meeting_payment_intents").select("status").eq("id", pay.id).maybeSingle();
+
+  return json(req, {
+    payment_type: pay.payment_type,
+    payment_status: refreshed.data?.status ?? pay.status,
+    result_code: queried.resultCode,
+    result_desc: queried.resultDesc,
   });
-  const d = await res.json();
-  // A successful query confirms the result code only; the receipt number still arrives via the callback.
-  await admin.from("audit_log").insert({ actor_id: user.id, action: "MPESA_QUERY", entity: pay.payment_type, entity_id: pay.id, meta: { ResultCode: d.ResultCode, ResultDesc: d.ResultDesc } });
-  return json(req, { payment_type: pay.payment_type, payment_status: pay.status, result_code: d.ResultCode ?? null, result_desc: d.ResultDesc ?? d.errorMessage ?? null });
 });

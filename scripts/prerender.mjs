@@ -129,6 +129,7 @@ const venusCityOrigin = "https://tfymvstmvnchbmiyanzp.supabase.co";
 const contentSecurityPolicyFor = (routePath) => [
   "default-src 'self'",
   "script-src 'self'",
+  "worker-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https://lh3.googleusercontent.com " + supabaseOrigin,
   "font-src 'self'",

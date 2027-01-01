@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const hostMeeting = readFileSync(new URL("../functions/host-meeting/index.ts", import.meta.url), "utf8");
 const callback = readFileSync(new URL("../functions/mpesa-callback/index.ts", import.meta.url), "utf8");
+const apply = readFileSync(new URL("../functions/_shared/mpesa-apply.ts", import.meta.url), "utf8");
 const createPage = readFileSync(new URL("../../src/features/hostmeeting/pages/CreateMeetingPage.tsx", import.meta.url), "utf8");
 const paymentPanel = readFileSync(new URL("../../src/features/hostmeeting/billing/PaymentPanel.tsx", import.meta.url), "utf8");
 const meetingRoom = readFileSync(new URL("../../src/features/hostmeeting/meeting/MeetingRoom.tsx", import.meta.url), "utf8");
@@ -46,8 +47,9 @@ describe("Host Meeting Edge Function and UI safeguards", () => {
   it("stores every M-Pesa callback and reconciles Host Meeting payments through the database function", () => {
     assert.match(callback, /mpesa_callbacks"\)\.insert/);
     assert.match(callback, /queryStkPush/);
-    assert.match(callback, /reconcile_host_meeting_mpesa_callback/);
+    assert.match(apply, /reconcile_host_meeting_mpesa_callback/);
     assert.match(hostMeeting, /reconcile_stored_host_meeting_mpesa_callbacks/);
+    assert.match(hostMeeting, /queryStkPush/);
     assert.doesNotMatch(callback, /PAYMENT_SUCCEEDED", entity: "host_meeting_payment_intents"/);
   });
 });

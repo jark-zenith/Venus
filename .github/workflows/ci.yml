@@ -46,6 +46,8 @@ jobs:
           deno check supabase/functions/_shared/mpesa.ts
           deno check supabase/functions/mpesa-callback/index.ts
           deno check supabase/functions/mpesa-query/index.ts
+          deno check supabase/functions/mpesa-reconcile/index.ts
+          deno check supabase/functions/_shared/mpesa-apply.ts
           deno check supabase/functions/mpesa-stk-push/index.ts
           deno check supabase/functions/payment-provider-admin/index.ts
           deno check supabase/functions/service-quote-create-link/index.ts

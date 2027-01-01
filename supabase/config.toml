@@ -7,6 +7,8 @@ verify_jwt = false
 verify_jwt = false
 [functions.mpesa-callback]
 verify_jwt = false
+[functions.mpesa-reconcile]
+verify_jwt = false
 
 [functions.service-quote-create-link]
 verify_jwt = false
