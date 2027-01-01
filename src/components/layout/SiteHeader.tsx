@@ -25,7 +25,9 @@ export function SiteHeader() {
   const { status, isStaff } = useAuth();
   const items = useCart();
   const productCart = useProductCart();
-  const cartCount = items.length + productCart.purchaseItems.length + productCart.quoteItems.length;
+  const cartCount = items.length
+    + productCart.purchaseItems.reduce((sum, item) => sum + item.quantity, 0)
+    + productCart.quoteItems.length;
   const [open, setOpen] = useState(false);
 
   useEffect(() => setOpen(false), [pathname]);

@@ -174,7 +174,7 @@ export default function LoginPage() {
       description={
         mode === "reset"
           ? "Enter your account email and Venus will send you a link to choose a new password."
-          : "Follow your orders, quotations, payments and projects. Venus keeps your session on this device so you can return without signing in each time."
+          : "Follow your orders, quotations, payments and projects. Sign in each time you open Venus."
       }
       footer={
         <>

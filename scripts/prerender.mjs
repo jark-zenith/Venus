@@ -92,7 +92,17 @@ for (const sourceFile of sourceFiles) {
     }
   });
 
-  const renderedBody = renderToStaticMarkup(createElement(Fragment, null, parse(document.body.innerHTML)));
+  const renderedBody = renderToStaticMarkup(createElement(Fragment, null, parse(document.body.innerHTML, {
+    replace(node) {
+      if (!node.attribs) return;
+      for (const [htmlName, reactName] of [["fetchpriority", "fetchPriority"], ["imagesrcset", "imageSrcSet"], ["imagesizes", "imageSizes"]]) {
+        if (htmlName in node.attribs) {
+          node.attribs[reactName] = node.attribs[htmlName];
+          delete node.attribs[htmlName];
+        }
+      }
+    },
+  })));
   const root = '<div id="root" style="display:contents">' + renderedBody + "</div>";
   const htmlAttributes = serializeAttributes(document.documentElement);
   const bodyAttributes = serializeAttributes(document.body);
@@ -189,3 +199,9 @@ for (const route of appRoutes) {
 }
 
 console.log("Wrote " + appRoutes.length + " React route shells.");
+
+// Render, Netlify, Cloudflare Pages and Vercel serve /404.html for unknown
+// paths and keep the HTTP 404 status. The designed page lives at /404.
+const designedNotFound = path.join(outputRoot, "404", "index.html");
+writeFileSync(path.join(outputRoot, "404.html"), readFileSync(designedNotFound));
+console.log("Wrote dist/404.html from the designed 404 page.");

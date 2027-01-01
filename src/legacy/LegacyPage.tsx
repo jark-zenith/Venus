@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo } from "react";
-import parse from "html-react-parser";
 import { ReportIssueWidget } from "@/components/layout/ReportIssueWidget";
+import { parseLegacyHtml } from "./parseLegacyHtml";
 
 type LegacyScript = {
   src: string | null;
@@ -235,23 +235,44 @@ export default function LegacyPage() {
       attributeFilter: ["href", "action", "formaction", "data-href"],
     });
 
-    if (!window.__VENUS_LEGACY_SCRIPTS_LOADED__) {
-      window.__VENUS_LEGACY_SCRIPTS_LOADED__ = true;
-      void loadLegacyScripts(page.scripts);
-    }
-
     return () => observer.disconnect();
   }, [page]);
 
   const content = page
-    ? parse(page.bodyHtml)
+    ? parseLegacyHtml(page.bodyHtml)
     : <section className="mx-auto max-w-xl px-5 py-16"><h1>Page not found</h1><p>The page you requested does not exist.</p><a href="/">Return to Venus</a></section>;
 
-  if (!publicShell) return <><ReportIssueWidget position={window.location.pathname.startsWith("/admin") ? "right" : "left"} />{content}</>;
+  // Scripts must start after the page markup is in the document. The public
+  // shell is lazy, so loading them from the outer effect ran movie-shop.js
+  // and similar page scripts while the "Loading Venus…" fallback had replaced
+  // the prerendered content. #149 uses the same mount-after-content pattern.
+  const scripts = page ? <LegacyScripts scripts={page.scripts} /> : null;
+
+  if (!publicShell) {
+    return (
+      <>
+        <ReportIssueWidget position={window.location.pathname.startsWith("/admin") ? "right" : "left"} />
+        {content}
+        {scripts}
+      </>
+    );
+  }
 
   return (
     <Suspense fallback={<div className="min-h-screen px-5 py-16 text-center">Loading Venus…</div>}>
-      <LegacyPublicShell>{content}</LegacyPublicShell>
+      <LegacyPublicShell>
+        {content}
+        {scripts}
+      </LegacyPublicShell>
     </Suspense>
   );
+}
+
+function LegacyScripts({ scripts }: { scripts: LegacyScript[] }) {
+  useEffect(() => {
+    if (window.__VENUS_LEGACY_SCRIPTS_LOADED__) return;
+    window.__VENUS_LEGACY_SCRIPTS_LOADED__ = true;
+    void loadLegacyScripts(scripts);
+  }, [scripts]);
+  return null;
 }

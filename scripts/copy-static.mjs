@@ -10,6 +10,7 @@ function copyIfPresent(source, destination) {
 }
 
 copyIfPresent(path.resolve("assets"), path.join(output, "assets"));
+copyIfPresent(path.resolve("assets/favicon.ico"), path.join(output, "favicon.ico"));
 // Venus City (Earth 3000): the city map used by /venus-city/world.
 copyIfPresent(path.resolve("earth-3000/public/city"), path.join(output, "city"));
 copyIfPresent(path.resolve(".well-known"), path.join(output, ".well-known"));
