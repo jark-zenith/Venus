@@ -15,6 +15,8 @@ import { Touch } from './Touch'
 import { AccountCircle } from './Account'
 import { cityTime, partOfDay } from '../city/clock'
 import { celebrating } from '../city/launch'
+import { GEMMA } from '../city/tower'
+import { canSpeak, hush, isQuiet, setQuiet, speak } from '../lib/voice'
 
 /** `auto` starts the descent by itself once the city is ready. */
 export default function App({ auto = false }: { auto?: boolean }) {
@@ -66,6 +68,22 @@ function Clock() {
 }
 /** True once the device has shown it is used by touch. */
 function useTouch() { const [on, setOn] = useState(() => matchMedia('(pointer: coarse)').matches); useEffect(() => { const f = (e: PointerEvent) => e.pointerType === 'touch' && setOn(true); addEventListener('pointerdown', f); return () => removeEventListener('pointerdown', f) }, []); return on }
+const met = new Set<string>() // Gemma greets once at the gate and once at her desk, until the page closes
+/** Gemma's welcome, shown and spoken, when someone arrives at Venus Tower and when they come in. */
+function Welcome() {
+  const where = use((s) => (s.inside ? (s.inside.id === 'venus-tower' && !s.inside.at ? 'desk' : '') : s.under || s.riding ? '' : 'gate')) as '' | 'gate' | 'desk', panel = use((s) => s.panel), name = use((s) => s.me?.displayName), [on, setOn] = useState<'' | 'gate' | 'desk'>(''), [quiet, setMute] = useState(isQuiet())
+  useEffect(() => {
+    if (!where || met.has(where)) { setOn(''); return }
+    if (where === 'gate' && Math.hypot(live.player.x + 645.5, live.player.z - 655) > 15) return
+    met.add(where); setOn(where); const id = setTimeout(() => setOn(''), 30000)
+    // Browsers only allow sound after the visitor has clicked or pressed a key.
+    if ((navigator as any).userActivation?.hasBeenActive !== false) void speak(GEMMA[where], 'venus-tower')
+    return () => { clearTimeout(id); hush() }
+  }, [where])
+  useEffect(() => { if (panel && on) { setOn(''); hush() } }, [panel, on])
+  if (!on || panel) return null
+  return <aside className="greet" aria-label="Welcome from Gemma"><p role="status"><b>Gemma, AI receptionist</b><br />{name ? `Hello ${name}. ` : ''}{GEMMA[on]}</p><div className="row"><button onClick={() => { hush(); set({ panel: 'talk', talk: 'venus-tower' }) }}>Talk to Gemma</button>{canSpeak() && <button className="quiet" onClick={() => { const q = !quiet; setQuiet(q); setMute(q); if (!q) void speak(GEMMA[on], 'venus-tower') }}>{quiet ? 'Sound on' : 'Mute'}</button>}<button className="quiet" onClick={() => { hush(); setOn('') }}>Close</button></div></aside>
+}
 function Hud() {
   const touch = useTouch()
   const me = use((s) => s.me)
@@ -87,5 +105,5 @@ function Hud() {
     {station && !door && !inside && !under && !panel && <button className="near" onClick={() => live.down(station)}><kbd>E</kbd><span><b>Subway</b> Go down to {stationOf(station)?.name}</span></button>}
     {stage && !station && !door && !inside && !panel && <button className="near" onClick={() => set({ panel: 'travel' })}><kbd>E</kbd><span><b>Deon Cub stage</b> Take a ride</span></button>}
     {near && !station && !stage && !door && !inside && !panel && <button className="near" onClick={() => set({ panel: near === 'deon-industries' ? 'travel' : 'building', selected: near })}><kbd>E</kbd><span><b>{LANDMARK_NAMES[near] ?? deed?.display_name ?? 'Unnamed building'}</b>{deed?.status === 'available' ? ` For sale, ${formatCredits(deed.price_credits)}` : ''}</span></button>}
-    <Touch keys={touch} />{!panel && !riding && !touch && <p className="hint">W A S D to walk · Shift to run · drag to look</p>}<Credit /><Panels /></>
+    <Welcome /><Touch keys={touch} />{!panel && !riding && !touch && <p className="hint">W A S D to walk · Shift to run · drag to look</p>}<Credit /><Panels /></>
 }

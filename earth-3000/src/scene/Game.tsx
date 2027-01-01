@@ -29,6 +29,8 @@ import { cubFleet, cubKit, deonCub, polishCubs } from './cub'
 import { findBoards } from '../city/ads'
 import { stationAt, STATIONS } from '../city/subway'
 import { buildAds } from './ads'
+import { forecourtSolids, onForecourt } from '../city/forecourt'
+import { forecourt } from './forecourt'
 import { subway, subwayEntrances } from './subway'
 import { CINEMA } from '../city/cinema'
 import { cinemaFront } from './cinema'
@@ -101,8 +103,8 @@ function useWorld() {
         const marks = buildLandmarks(city.landmarks), solids = new SolidGrid([...city.buildings, ...marks.solids])
         const doors = findDoors(city, solids), stages = findStages(city, solids), meshes = await buildCity(city, solids, doors, stages, LEVEL, (k) => !off && set({ progress: 0.2 + k * 0.7 })); if (off) return
         const front = doors.get(CINEMA); if (front) marks.root.add(cinemaFront(front))
-        marks.root.add(subwayEntrances()); const ads = buildAds(findBoards(city, solids, (x, z) => onStage(stages, x, z, 3) || STATIONS.some((s) => Math.hypot(s.x - x, s.z - z) < 12) || [...doors.values()].some((q) => Math.hypot(q.x - x, q.z - z) < 7)))
-        const w: World = { ads, stages, city, solids, meshes, landmarks: marks.root, space, traffic: buildTraffic(city, solids, stages), doors, sea: buildSea(city.coast, LEVEL.sea) }
+        marks.root.add(subwayEntrances(), forecourt()); const ads = buildAds(findBoards(city, solids, (x, z) => onStage(stages, x, z, 3) || onForecourt(x, z, 8) || STATIONS.some((s) => Math.hypot(s.x - x, s.z - z) < 12) || [...doors.values()].some((q) => Math.hypot(q.x - x, q.z - z) < 7)))
+        const w: World = { ads, stages, city, solids: new SolidGrid([...city.buildings, ...marks.solids, ...forecourtSolids()]), meshes, landmarks: marks.root, space, traffic: buildTraffic(city, solids, stages), doors, sea: buildSea(city.coast, LEVEL.sea) }
         setWorld(w)
       } catch (e) { if (!off) set({ phase: 'error', error: e instanceof Error ? e.message : 'The city could not load' }) }
     })()

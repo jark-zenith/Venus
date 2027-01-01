@@ -30,7 +30,7 @@ beforeAll(async () => {
     create schema auth; create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now(), created_at timestamptz default now());
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
     grant usage on schema auth, public to anon, authenticated, service_role; grant execute on function auth.uid() to anon, authenticated, service_role;`)
-  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles', '0011_launch_clock', '0012_welcome_coins', '0013_welcome_phone', '0014_offices_and_stages', '0015_admin_tools', '0016_welcome_20000', '0017_cinema', '0018_privacy_and_reports', '0019_demo_day', '0020_atir_network', '0021_upgrade_requests']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
+  for (const f of ['0001_city_core', '0002_city_seed', '0003_blueprint_landmarks', '0004_deon_industries', '0005_early_access', '0006_city_ai_and_mpesa', '0007_named_hosts', '0008_skyscrapers', '0009_owner_control', '0010_shared_login_and_profiles', '0011_launch_clock', '0012_welcome_coins', '0013_welcome_phone', '0014_offices_and_stages', '0015_admin_tools', '0016_welcome_20000', '0017_cinema', '0018_privacy_and_reports', '0019_demo_day', '0020_atir_network', '0021_upgrade_requests', '0022_venus_tower_business']) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, 'utf8'))
   await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values ('${A}','a@x.test','{"display_name":"Amani"}'),('${B}','b@x.test','{"is_admin":true,"role":"admin"}'),('${O}','owner@x.test','{}')`)
   await db.exec(`insert into city_admins(user_id) values ('${O}'); update city_admins set unlimited=true; update city_settings set public_open=true, opens_at='2020-01-01'`)
   ;[b1, b2] = await q(`select id, price_credits from buildings where status='available' order by price_credits, id limit 2`)
@@ -511,4 +511,16 @@ describe('ATIR Network orders', () => {
     const p = await pack('45 minutes', '3 hours'); await as('service_role'); const t = (phone: string, price: number): [string, unknown[]] => ['select * from atir_create_order($1,$2,$3,$4,$5)', [A, p.id, phone, price, 'till']]; await fails(...t('12345', 22), /Safaricom number/); await fails(...t('0712345678', 1), /price has changed/)
     await as('authenticated', O); await q("select admin_atir_save($1,'minutes','45 minutes','3 hours',25,false,false)", [p.id]); await as('service_role'); await fails(...t('0712345678', 25), /not available/); await as('anon'); expect(await q('select * from atir_packages where id=$1', [p.id])).toEqual([])
   })
+})
+describe('the business in Venus Tower', () => {
+  const run = () => db.exec(readFileSync('supabase/migrations/0022_venus_tower_business.sql', 'utf8'))
+  it('belongs to the city owner, is listed once, and the tower still cannot be bought', async () => {
+    await root(); expect(await q(`select id from enterprises where name='Venus Digital Solutions'`)).toHaveLength(0); await run(); await run()
+    const firms = await q(`select id, owner_id, listed, website, starting_price_usd from enterprises where name='Venus Digital Solutions'`); expect(firms).toHaveLength(1); expect(firms[0]).toMatchObject({ owner_id: O, listed: true, website: 'https://venuswork.co.ke', starting_price_usd: null })
+    expect((await q(`select status, owner_id, enterprise_id from buildings where id='venus-tower'`))[0]).toEqual({ status: 'reserved', owner_id: O, enterprise_id: firms[0].id })
+    await as('authenticated', O); const mine = (await q('select my_city() c'))[0].c; expect(mine.buildings).toContain('venus-tower'); expect(mine.enterprises.map((e: any) => e.name)).toContain('Venus Digital Solutions')
+    await as('authenticated', A); await fails(`select buy_building('venus-tower',500000,$1)`, [key(1)], /not for sale/); expect(await q(`select name from enterprises where name='Venus Digital Solutions'`)).toHaveLength(1)
+  })
+  it('creates nothing when there is no single owner', async () => { await root(); await db.exec('delete from city_admins'); await run(); expect(await q(`select id from enterprises where name='Venus Digital Solutions'`)).toHaveLength(0) })
+  it('teaches Gemma the services but no prices', async () => { await root(); const [g] = await q(`select greeting, persona from city_agents where id='venus-tower'`); expect(g.greeting).toMatch(/Gemma/); expect(g.persona).toMatch(/do not know the current prices/); expect(g.persona).not.toMatch(/KES|KSh/) })
 })
