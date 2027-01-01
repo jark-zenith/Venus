@@ -7,7 +7,7 @@ Gemma is the owner-only AI operations assistant in the React admin workspace at
 ## Access and approval model
 
 - The React page is visible to the Venus owner only.
-- Every Edge Function request authenticates the Supabase user with `auth.getUser()` and checks the user's ID against `public.admin_users`. Gemma does not require staff AAL2; the owner password session used by the admin workspace is accepted.
+- Every Edge Function request authenticates the Supabase user, requires a verified authenticated session, and checks the user's ID against `public.admin_users`.
 - Read operations use allow-listed queries and existing admin RPCs. Gemma has no
   arbitrary SQL execution tool.
 - Every Venus record write is prepared as a ten-minute approval request in the existing
