@@ -80,6 +80,11 @@ Deno.serve(async (req: Request) => {
     if (!a) return reply(404, { error: 'That host is not in the city' })
     if (chat && !env('ANTHROPIC_API_KEY')) return reply(503, { error: 'City chat is not switched on yet' })
     if (!chat && (!env('ELEVENLABS_API_KEY') || !a.elevenlabs_agent_id)) return reply(503, { error: `${a.name}'s voice is not switched on yet` })
+    // Some hosts charge for each reply. Check the purse first; the coins are taken only after there is a real answer.
+    const { data: cost, error: costError } = chat ? await db.rpc('chat_price', { p_user: user, p_agent: a.id }) : { data: null, error: null }
+    if (costError) throw costError
+    if (cost && !cost.can_pay) return reply(402, { error: `${a.name} costs ${cost.price} Venus Coins for each reply, and your wallet does not have enough` })
+    if (cost && cost.price > 0 && body.price !== cost.price) return reply(409, { error: `${a.name} costs ${cost.price} Venus Coins for each reply. Please open the chat again to agree to the price` })
     const { data: turn, error: turnError } = await db.rpc('take_ai_turn', { p_user: user, p_kind: body.action })
     if (turnError) throw turnError
     if (turn === 'no_access') return reply(403, { error: 'Venus City is not open yet' })
@@ -98,7 +103,11 @@ Deno.serve(async (req: Request) => {
       messages: messages!,
     })
     const text = m.stop_reason === 'refusal' ? '' : m.content.flatMap((b: any) => (b.type === 'text' ? [b.text] : [])).join('').trim()
-    return reply(200, { text: text || 'I can\'t help with that one. Ask me something about the city.' })
+    if (!text) return reply(200, { text: 'I can\'t help with that one. Ask me something about the city.', spent: 0 }) // no answer, no charge
+    if (!cost?.price) return reply(200, { text, spent: 0 })
+    const { data: bill, error: billError } = await db.rpc('charge_chat', { p_user: user, p_agent: a.id, p_price: cost.price, p_key: crypto.randomUUID() })
+    if (billError) { if (billError.code === 'P0001') return reply(402, { error: 'Your wallet does not have enough Venus Coins for this reply' }); throw billError }
+    return reply(200, { text, spent: bill.spent, balance: bill.balance })
   } catch (e) {
     console.error('city-ai', body.action, e instanceof Anthropic.APIError ? `Anthropic ${e.status} ${e.message}` : e instanceof Error ? e.message : JSON.stringify(e))
     return reply(502, { error: 'The city\'s AI did not answer. Please try again.' })

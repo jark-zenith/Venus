@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { CINEMA, FILMS, player } from '../src/city/cinema'
 import { SolidGrid } from '../src/city/collision'
 import { parseCity } from '../src/city/data'
 import { doorOf, floorSolids, type FloorInfo, interiorOf, type Interior, landmarkInterior, planFloor, streetFinder, toCity, toPlan } from '../src/city/interior'
@@ -27,6 +28,10 @@ describe('inside the buildings', () => {
     console.log('central', central.length, 'doors', doors.filter((d) => d.door).length, 'interiors', places.length)
     expect(places.length / central.length).toBeGreaterThan(0.9)
     for (const { door } of doors) if (door) expect(solids.inside(door.x + door.nx * 0.9, door.z + door.nz * 0.9)).toBe(false)
+  })
+  it('has a cinema you can walk through, with a host and a spot to watch each film', () => {
+    const i = places.find((p) => p.b.id === CINEMA)!.i, plan = planFloor(i.floors[0], 1, i.host); expect(lost(i, i.floors[0])).toEqual([]); expect(plan.host?.id).toBe('venus-cinema'); expect(plan.spots.filter((s) => s.kind === 'screen').map((s) => s.label)).toEqual(FILMS.map((f) => f.screen))
+    expect(plan.furniture.filter((f) => f.look === 'seat').length).toBeGreaterThan(40); expect(plan.furniture.filter((f) => f.look === 'film')).toHaveLength(2); for (const f of FILMS) expect(player(f.video)).toMatch(/^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?/)
   })
   it('keeps every floor inside its own walls', () => {
     for (const { b, i } of places) for (const f of [i.floors[0], i.floors[i.floors.length - 1]]) for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [X, Z] = toCity(i, f.cx + (x * f.w) / 2, f.cz + (z * f.d) / 2); expect(inPolygon(X, Z, b.pts), b.id).toBe(true) }

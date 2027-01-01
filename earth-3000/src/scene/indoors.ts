@@ -57,6 +57,8 @@ export function indoors(city: City, solids: SolidGrid, doors: Doors, landmarks: 
     else if (s.kind === 'lift') here.lift = callLift(here.lift)
     else if (s.kind === 'cab') { if (here.lift.phase === 'open' || here.lift.phase === 'shut') set({ panel: 'lift' }) }
     else if (s.kind === 'host') set({ panel: 'talk', talk: here.place.host })
+    else if (s.kind === 'screen') set({ panel: 'cinema' })
+    else if (s.kind === 'desk') { if (s.opens === 'owner' && !get().me?.isAdmin) toast('This room is for the city owner'); else set({ panel: s.opens! }) }
     else if (s.kind === 'closed') toast(`${s.label} is closed`)
     else go(here.at + (down || here.at === here.place.floors.length - 1 ? -1 : 1))
   }

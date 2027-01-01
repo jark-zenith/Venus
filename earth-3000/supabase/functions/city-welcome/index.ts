@@ -1,4 +1,4 @@
-// Claims the 2,000 welcome coins after Venus Work reports a confirmed phone number.
+// Claims the 20,000 welcome coins after Venus Work reports a confirmed phone number.
 // The browser never chooses the player or the phone: both come from Venus Work, then the database grants once.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { createRemoteJWKSet, jwtVerify } from 'npm:jose@6'
@@ -23,7 +23,7 @@ Deno.serve(async (req: Request) => {
   const u = r.ok ? await r.json() : null
   if (!u?.id || u.id !== claims.sub || u.is_anonymous) return reply(401, { error: 'Your Venus Work sign-in has expired. Please sign in again' })
   if (!u.email || !u.email_confirmed_at) return reply(403, { error: 'Confirm your email address in Venus Work first' })
-  if (!u.phone || !u.phone_confirmed_at) return reply(403, { error: 'Verify your phone number to claim 2,000 Venus Coins', status: 'unverified' })
+  if (!u.phone || !u.phone_confirmed_at) return reply(403, { error: 'Verify your phone number to claim 20,000 Venus Coins', status: 'unverified' })
 
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } })
   const { data: link, error: linkError } = await db.from('identity_links').select('user_id').eq('venus_user_id', u.id).maybeSingle()

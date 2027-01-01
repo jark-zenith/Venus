@@ -19,6 +19,8 @@ beforeEach(() => {
     hits.push(h); const a = answer(h); if (a !== undefined) return a instanceof Response ? a : json(a)
     if (h.url.includes('/auth/v1/user')) return json({ id: 'u1', email: 'x@x.test' })
     if (h.url.includes('/rpc/take_ai_turn')) return json('ok')
+    if (h.url.includes('/rpc/chat_price')) return json({ price: 2, can_pay: true })
+    if (h.url.includes('/rpc/charge_chat')) return json({ spent: 2, balance: 98 })
     if (h.url.includes('/rpc/city_facts')) return json({ cub_stops: ['Harbour'] })
     if (h.url.includes('/city_agents')) return json(h.url.includes('id=eq') ? [agent] : [agent, { ...agent, id: 'x', name: 'New', elevenlabs_agent_id: null }])
     if (new URL(h.url).host === 'api.anthropic.com') return json({ id: 'm', type: 'message', role: 'assistant', model: 'x', stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text: 'Take a Cub.' }], usage: {} })
@@ -29,9 +31,9 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('city-ai', () => {
-  const ask = { action: 'chat', agent: 'guide', messages: [{ role: 'user', content: 'How do I get around?' }] }
+  const ask = { action: 'chat', agent: 'guide', price: 2, messages: [{ role: 'user', content: 'How do I get around?' }] }
   it('answers a visitor with the host\'s role and the city facts', async () => {
-    const r = await (await load('city-ai'))(post(ask)); expect(r.status).toBe(200); expect(await r.json()).toEqual({ text: 'Take a Cub.' }); expect(r.headers.get('access-control-allow-origin')).toBe('https://venuswork.co.ke')
+    const r = await (await load('city-ai'))(post(ask)); expect(r.status).toBe(200); expect(await r.json()).toEqual({ text: 'Take a Cub.', spent: 2, balance: 98 }); expect(r.headers.get('access-control-allow-origin')).toBe('https://venuswork.co.ke')
     const [h] = to('api.anthropic.com'); expect(h.headers.get('authorization')).toBe('Bearer ak'); expect(h.body.model).toBe('claude-haiku-5-5'); expect(h.body.system[0].text).toContain('You are Zuri.'); expect(h.body.system[1].text).toContain('Harbour'); expect(h.body.messages).toEqual(ask.messages)
   })
   it('spends nothing when signed out, over the limit, badly formed or not set up', async () => {
@@ -43,6 +45,13 @@ describe('city-ai', () => {
       [503, ask, () => { env.ANTHROPIC_API_KEY = '' }]]
     for (const [code, body, arrange] of tries) { answer = () => undefined; arrange(); expect((await f(post(body))).status).toBe(code) }
     expect(to('api.anthropic.com')).toHaveLength(0)
+  })
+  it('charges for a reply only when there is one, at the price the User agreed to', async () => {
+    const f = await load('city-ai'), from = (x: unknown, status = 200) => (h: Hit) => (new URL(h.url).host === 'api.anthropic.com' ? json(x, status) : undefined)
+    answer = from({ error: { type: 'invalid_request_error', message: 'x' } }, 400); expect((await f(post(ask))).status).toBe(502); expect(to('charge_chat')).toHaveLength(0)
+    answer = from({ id: 'm', type: 'message', role: 'assistant', model: 'x', stop_reason: 'refusal', content: [], usage: {} }); expect(await (await f(post(ask))).json()).toMatchObject({ spent: 0 }); expect(to('charge_chat')).toHaveLength(0)
+    hits = []; answer = () => undefined; expect((await f(post({ ...ask, price: undefined }))).status).toBe(409); answer = (h) => (h.url.includes('chat_price') ? json({ price: 2, can_pay: false }) : undefined); expect((await f(post(ask))).status).toBe(402); expect(to('api.anthropic.com')).toHaveLength(0)
+    answer = (h) => (h.url.includes('chat_price') ? json({ price: 0, can_pay: true }) : undefined); expect(await (await f(post({ ...ask, price: 0 }))).json()).toEqual({ text: 'Take a Cub.', spent: 0 }); expect(to('charge_chat')).toHaveLength(0)
   })
   it('hands out a signed voice session, never the key', async () => {
     const r = await (await load('city-ai'))(post({ action: 'call', agent: 'guide' })), t = await r.text(); expect(JSON.parse(t).signed_url).toBe('wss://signed'); expect(t).not.toContain('ek"')
@@ -139,5 +148,30 @@ describe('city-welcome', () => {
   it('refuses an unverified phone and never asks the database to grant', async () => {
     const { f, token } = await setup({ id: sub, email: 'a@x.test', email_confirmed_at: 'x', phone: '+254712345678' })
     const r = await f(post({ token })); expect(r.status).toBe(403); expect(to('claim_welcome_coins')).toHaveLength(0)
+  })
+})
+
+describe('atir-pay', () => {
+  const ref = 'ATIR-' + 'b'.repeat(32), id = '00000000-0000-4000-8000-000000000001', token = 'atir-callback-token-long-enough', buy = { package: id, phone: '0712 345 678', price: 19 }
+  const ready = () => Object.assign(env, { ATIR_MPESA_ENV: 'production', ATIR_MPESA_CONSUMER_KEY: 'atirkey', ATIR_MPESA_CONSUMER_SECRET: 'atirsecret', ATIR_MPESA_SHORTCODE: '4000001', ATIR_MPESA_PASSKEY: 'pass', ATIR_MPESA_CALLBACK_TOKEN: token })
+  const world = (stk: unknown = { ResponseCode: '0', CheckoutRequestID: 'ws_9' }) => (h: Hit) => h.url.includes('atir_create_order') ? json({ id, reference: ref, method: h.body.p_method, price_kes: 19, phone: '+254712345678' }) : h.url.includes('city_settings') ? json({ atir_till: '1788861' }) : h.url.includes('/oauth/') ? json({ access_token: 'at' }) : h.url.includes('processrequest') ? json(stk) : undefined
+  it('shows the till and the amount when ATIR\'s own keys are missing, even if the city has keys', async () => {
+    Object.assign(env, { MPESA_ENV: 'production', MPESA_CONSUMER_KEY: 'city', MPESA_CONSUMER_SECRET: 'city', MPESA_SHORTCODE: '1', MPESA_PASSKEY: 'p', MPESA_CALLBACK_TOKEN: token }); answer = world()
+    expect(await (await (await load('atir-pay'))(post(buy))).json()).toEqual({ id, reference: ref, method: 'till', amount_kes: 19, till: '1788861' }); expect(to('safaricom')).toHaveLength(0)
+    ready(); env.ATIR_MPESA_ENV = 'sandbox'; expect((await (await (await load('atir-pay'))(post(buy))).json()).method).toBe('till'); expect(to('safaricom')).toHaveLength(0)
+  })
+  it('asks the phone for the exact amount, paid to ATIR\'s till', async () => {
+    ready(); answer = world(); const r = await (await load('atir-pay'))(post({ ...buy, amount: 1 })), t = await r.text(); expect(JSON.parse(t)).toMatchObject({ method: 'prompt', amount_kes: 19 }); expect(t).not.toMatch(/atirsecret|long-enough/)
+    const [h] = to('processrequest'); expect(h.body).toMatchObject({ TransactionType: 'CustomerBuyGoodsOnline', Amount: 19, PartyA: '254712345678', PartyB: '1788861', BusinessShortCode: '4000001' }); expect(h.body.CallBackURL).toBe(`https://p.supabase.co/functions/v1/atir-pay-callback?ref=${ref}&token=${token}`); expect(to('atir_save_request')[0].body.p_checkout).toBe('ws_9')
+  })
+  it('passes on the once-a-day rule and closes an order M-Pesa refused', async () => {
+    ready(); const f = await load('atir-pay'); answer = (h) => (h.url.includes('atir_create_order') ? json({ code: 'P0003', message: 'This number has already had this offer today' }, 400) : undefined); const r = await f(post(buy)); expect(r.status).toBe(409); expect((await r.json()).error).toMatch(/already had/)
+    answer = world({ ResponseCode: '1', ResponseDescription: 'no' }); expect((await f(post(buy))).status).toBe(502); expect(to('atir_fail')).toHaveLength(1); expect((await f(post({ ...buy, price: 1.5 }))).status).toBe(400)
+  })
+  it('tells only the owner which keys are missing', async () => { const f = await load('atir-pay'); answer = (h) => (h.url.includes('is_city_admin') ? json(true) : undefined); expect((await (await f(post({ action: 'status' }))).json()).missing).toHaveLength(6); answer = (h) => (h.url.includes('is_city_admin') ? json(false) : undefined); expect((await f(post({ action: 'status' }))).status).toBe(403) })
+  it('believes only a callback with the secret', async () => {
+    ready(); const f = await load('atir-pay-callback'), cb = (code: unknown) => ({ Body: { stkCallback: { CheckoutRequestID: 'ws_9', ResultCode: code, CallbackMetadata: { Item: [{ Name: 'Amount', Value: 19 }, { Name: 'MpesaReceiptNumber', Value: 'TAB1C2D3E4' }] } } } })
+    expect((await f(post(cb(0), `?ref=${ref}&token=wrong`))).status).toBe(403); expect(to('atir_finish')).toHaveLength(0); expect((await f(post(cb(0), `?ref=${ref}&token=${token}`))).status).toBe(200); expect(to('atir_finish')[0].body).toEqual({ p_reference: ref, p_checkout: 'ws_9', p_paid: true, p_receipt: 'TAB1C2D3E4', p_amount_kes: 19 })
+    await f(post(cb(1032), `?ref=${ref}&token=${token}`)); expect(to('atir_finish')[1].body.p_paid).toBe(false)
   })
 })
