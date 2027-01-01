@@ -33,14 +33,16 @@ Deno.serve(async (req) => {
   const expected = Deno.env.get("MPESA_CALLBACK_TOKEN") ?? "";
   if (!expected || !timingSafeEqual(token, expected)) return new Response("Forbidden", { status: 403 });
 
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   // deno-lint-ignore no-explicit-any
   let body: any;
-  try { body = await req.json(); } catch { return ack(); }
+  try { body = await req.json(); } catch {
+    await admin.from("mpesa_callbacks").insert({ checkout_request_id: null, payload: { parse_error: true } });
+    return ack();
+  }
   const cb = body?.Body?.stkCallback;
+  await admin.from("mpesa_callbacks").insert({ checkout_request_id: cb?.CheckoutRequestID ?? null, payload: body });
   if (!cb?.CheckoutRequestID) return ack();
-
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  await admin.from("mpesa_callbacks").insert({ checkout_request_id: cb.CheckoutRequestID, payload: body });
   if (cb.ResultCode === 0) await cacheUsdKesRate(admin, new Date().toISOString());
 
   const { data: pay } = await admin.from("payments").select("id,contract_id,amount_kes,status")
@@ -157,29 +159,18 @@ Deno.serve(async (req) => {
       return ack();
     }
 
-    const { data: meetingIntent } = await admin.from("host_meeting_payment_intents").select("id,amount_kes,status,reference,provider")
-      .eq("checkout_request_id", cb.CheckoutRequestID).maybeSingle();
-    if (!meetingIntent || meetingIntent.provider !== "mpesa" || ["paid", "consumed"].includes(meetingIntent.status)) return ack();
-    if (cb.ResultCode === 0) {
-      const items = (cb.CallbackMetadata?.Item ?? []) as Array<{ Name?: string; Value?: unknown }>;
-      const val = (n: string) => items.find((i) => i.Name === n)?.Value;
-      const amount = Number(val("Amount"));
-      const receipt = String(val("MpesaReceiptNumber") ?? "");
-      if (amount !== Number(meetingIntent.amount_kes) || !receipt) {
-        await admin.from("host_meeting_payment_intents").update({ status: "review_required", gateway_response: "M-Pesa amount or receipt mismatch; manual review required" }).eq("id", meetingIntent.id);
-        await admin.from("audit_log").insert({ action: "MPESA_MISMATCH", entity: "host_meeting_payment_intents", entity_id: meetingIntent.id, meta: { expected: meetingIntent.amount_kes, received: amount } });
-        return ack();
-      }
-      const { error: updateError } = await admin.from("host_meeting_payment_intents").update({
-        status: "paid", mpesa_receipt: receipt, gateway_transaction_id: receipt,
-        gateway_response: String(cb.ResultDesc ?? "M-Pesa payment confirmed").slice(0, 180), verified_at: new Date().toISOString(),
-      }).eq("id", meetingIntent.id).eq("status", "pending");
-      if (updateError) console.error("Could not reconcile meeting M-Pesa payment", updateError);
-      await admin.from("audit_log").insert({ action: "PAYMENT_SUCCEEDED", entity: "host_meeting_payment_intents", entity_id: meetingIntent.id, meta: { provider: "mpesa", receipt } });
-    } else {
-      const status = "failed";
-      await admin.from("host_meeting_payment_intents").update({ status, gateway_response: String(cb.ResultDesc ?? "M-Pesa payment failed").slice(0, 180) }).eq("id", meetingIntent.id).eq("status", "pending");
-    }
+    const items = (cb.CallbackMetadata?.Item ?? []) as Array<{ Name?: string; Value?: unknown }>;
+    const val = (n: string) => items.find((i) => i.Name === n)?.Value;
+    const amount = cb.ResultCode === 0 ? Number(val("Amount")) : null;
+    const receipt = cb.ResultCode === 0 ? String(val("MpesaReceiptNumber") ?? "") : null;
+    const { error: reconcileError } = await admin.rpc("reconcile_host_meeting_mpesa_callback", {
+      p_checkout_request_id: cb.CheckoutRequestID,
+      p_result_code: cb.ResultCode,
+      p_amount: Number.isFinite(amount as number) ? amount : null,
+      p_receipt: receipt,
+      p_result_desc: String(cb.ResultDesc ?? ""),
+    });
+    if (reconcileError) console.error("Could not reconcile meeting M-Pesa payment", reconcileError);
     return ack();
   }
   if (pay.status === "succeeded") return ack(); // already processed

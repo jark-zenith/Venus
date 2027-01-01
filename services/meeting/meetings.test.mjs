@@ -17,6 +17,8 @@ test("validation rejects bad input", () => {
   assert.match(validateCreate({ ...base, password: "123" }).error, /password/);
   assert.match(validateCreate({ ...base, roomId: "../x" }).error, /room/);
   assert.match(validateCreate({ ...base, capacity: 1 }).error, /Capacity/);
+  assert.match(validateCreate({ ...base, capacity: 9 }).error, /Capacity/);
+  assert.match(validateCreate({ ...base, capacity: 14 }).error, /Capacity/);
   assert.equal(validateCreate(base).value.atmosphere, "golden");
 });
 

@@ -26,3 +26,6 @@ export const meetingUrl = (code: string) => `${config.publicAppUrl}/host-meeting
 
 /** The one meeting room hosted in the Venus Tower. */
 export const MEETING_ROOM_ID = "executive-boardroom";
+
+/** Server-enforced participant cap for Host Meeting rooms. */
+export const MAX_MEETING_CAPACITY = 8;
