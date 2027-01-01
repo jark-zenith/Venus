@@ -4,8 +4,15 @@ const cfg=window.VENUS_SUPABASE_CONFIG;
 const sb=window.getVenusSupabaseClient?window.getVenusSupabaseClient():(window.supabase&&cfg?window.supabase.createClient(cfg.url,cfg.publishableKey):null);
 const f=document.getElementById('quote-form'),msg=document.getElementById('quote-msg'),btn=document.getElementById('quote-submit');
 if(!f)return;
+f.method='post';
+f.removeAttribute('action');
 const show=(kind,text)=>{msg.className=kind;msg.textContent=text;msg.focus()};
-if(!sb){show('error','The quote form could not connect. Please refresh the page and try again.');return}
+const unavailable='The quote form could not connect. Please try again, or contact Venus on WhatsApp at +254 180 574 470.';
+if(!sb){
+  show('error',unavailable);
+  f.addEventListener('submit',e=>{e.preventDefault();show('error',unavailable)});
+  return;
+}
 const pre=new URLSearchParams(location.search).get('service');
 if(pre&&[...f.service.options].some(o=>o.value===pre))f.service.value=pre;
 document.querySelectorAll('[data-service]').forEach(b=>b.addEventListener('click',()=>{

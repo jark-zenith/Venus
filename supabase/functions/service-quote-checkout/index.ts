@@ -36,7 +36,7 @@ Deno.serve(async (req) => {
       return json(req, {
         ...summary,
         error: "mpesa_transaction_limit_exceeded",
-        message: "This milestone exceeds the KSh 250,000 M-Pesa limit. Contact Venus to arrange an approved split.",
+        message: "This amount is over the KSh 250,000 M-Pesa limit and cannot be paid by STK in one go. Venus will contact you to arrange payment.",
       }, 400);
     }
     if (installment.status === "pending") {
@@ -114,7 +114,7 @@ Deno.serve(async (req) => {
   if (providerSetting?.enabled !== true) return json(req, { error: "mpesa_provider_disabled" }, 503);
   if (installment.amount_kes > 250000) return json(req, {
     error: "mpesa_transaction_limit_exceeded",
-    message: "This milestone exceeds the KSh 250,000 M-Pesa limit. Contact Venus to arrange an approved split.",
+    message: "This amount is over the KSh 250,000 M-Pesa limit and cannot be paid by STK in one go. Venus will contact you to arrange payment.",
   }, 400);
   const phone = String(body.phone ?? "");
   if (!phone.trim()) return json(req, { error: "invalid_mpesa_phone", message: "Enter the Kenyan M-Pesa number that should receive the STK prompt." }, 400);

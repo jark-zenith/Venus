@@ -53,6 +53,18 @@ test("payment link page inspects expiry, the M-Pesa limit, and failed STK attemp
   assert.match(quotePaymentScript, /inspect: true/);
   assert.match(quotePaymentScript, /This payment link has expired/);
   assert.match(quotePaymentScript, /KES 250,000 M-Pesa limit/);
+  assert.match(quotePaymentScript, /cannot be paid by STK in one go/);
+  assert.match(quotePaymentScript, /Venus will contact you to arrange payment/);
+  assert.doesNotMatch(quotePaymentScript, /split payment links|approved split/);
+  assert.doesNotMatch(checkout, /split payment links|approved split/);
   assert.match(quotePaymentScript, /cancelled or not completed/);
   assert.match(quotePaymentScript, /Try M-Pesa again/);
+});
+
+test("quote form never falls back to a GET submit that puts details in the URL", () => {
+  assert.match(digitalSolutions, /id="quote-form" method="post"/);
+  assert.match(quoteFormScript, /f\.method='post'/);
+  assert.match(quoteFormScript, /removeAttribute\('action'\)/);
+  assert.match(quoteFormScript, /e\.preventDefault\(\)/);
+  assert.match(quoteFormScript, /WhatsApp/);
 });

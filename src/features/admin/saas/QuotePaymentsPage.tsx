@@ -178,7 +178,7 @@ export default function QuotePaymentsPage() {
                                 <Badge>{statusLabels[installment.status] ?? installment.status}</Badge>
                               </div>
                               <p className="mt-1 text-sm text-mut">{formatKES(installment.amount_kes)} · {installment.percentage}%</p>
-                              {installment.amount_kes > 250000 ? <p className="mt-1 text-xs text-er">This milestone exceeds the KES 250,000 M-Pesa limit. Venus does not split it automatically. Arrange split payment links before sending this amount to the customer.</p> : null}
+                              {installment.amount_kes > 250000 ? <p className="mt-1 text-xs text-er">This milestone is over the M-Pesa limit and needs manual arrangement.</p> : null}
                               {installment.paid_at ? <p className="mt-1 text-xs text-mut">Paid {formatDateTime(installment.paid_at)}</p> : null}
                               {installment.paystack_reference ? <p className="mt-1 break-all text-xs text-mut">M-Pesa reference: {installment.paystack_reference}</p> : null}
                               {installment.token_expires_at ? <p className="mt-1 text-xs text-mut">Link {new Date(installment.token_expires_at).getTime() <= Date.now() ? "expired" : "expires"} {formatDateTime(installment.token_expires_at)}</p> : null}

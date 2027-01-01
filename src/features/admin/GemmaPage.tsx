@@ -96,8 +96,12 @@ async function functionErrorMessage(error: unknown): Promise<string> {
   if (error && typeof error === "object" && "context" in error) {
     const context = (error as { context?: unknown }).context;
     if (context instanceof Response) {
-      const payload = await context.clone().json().catch(() => null) as { message?: unknown } | null;
+      const payload = await context.clone().json().catch(() => null) as { message?: unknown; error?: unknown } | null;
+      if (payload?.error === "mfa_required") {
+        return "Admin actions need two-factor authentication. Set up an authenticator app on the owner account, then sign in again.";
+      }
       if (typeof payload?.message === "string" && payload.message.trim()) return payload.message;
+      if (typeof payload?.error === "string" && payload.error.trim()) return payload.error;
     }
   }
   return errorMessage(error);

@@ -124,6 +124,9 @@ test("Gemma lists only the signed-in owner's Grok Bot handoffs", () => {
 
 test("Gemma UI surfaces Edge Function error messages and keeps pending approvals after clearing chat", () => {
   assert.match(page, /functionErrorMessage/);
+  assert.match(page, /payload\?\.error === "mfa_required"/);
+  assert.match(page, /Admin actions need two-factor authentication/);
+  assert.match(page, /payload\?\.error/);
   assert.match(page, /mergePendingActions/);
   assert.match(page, /mode: "pending_actions"/);
   assert.doesNotMatch(page, /setPendingActions\(\[\]\)/);

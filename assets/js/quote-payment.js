@@ -54,7 +54,7 @@
     const providerMessages = {
       mpesa_initialization_failed: data?.message || "Safaricom could not start the M-Pesa prompt. No payment was taken. Check the number and try again.",
       mpesa_provider_disabled: "M-Pesa is paused in Venus Admin. Contact Venus.",
-      mpesa_transaction_limit_exceeded: "This milestone exceeds the KES 250,000 M-Pesa limit. Venus does not split a milestone automatically. Contact Venus so we can send split payment links that stay within the limit.",
+      mpesa_transaction_limit_exceeded: "This amount is over the KES 250,000 M-Pesa limit and cannot be paid by STK in one go. Venus will contact you to arrange payment.",
       legacy_payment_requires_review: "An older payment attempt is still pending. Contact Venus to reconcile it before starting a new M-Pesa payment.",
       payment_link_expired: "This payment link has expired. Please ask Venus for a new secure payment link.",
       invalid_or_expired_payment_link: "This payment link is invalid or has expired. Please ask Venus for a new secure payment link.",
@@ -81,9 +81,9 @@
     wrap.append(phoneLabel, phone, note, button); actions.appendChild(wrap);
   }
 
-  function showLimitSplit(amount) {
+  function showLimitMessage(amount) {
     const formatted = Number(amount || 0).toLocaleString("en-KE");
-    setState("This milestone is KES " + formatted + ", which is above the M-Pesa limit of KES 250,000 per transaction. Venus does not split a milestone automatically. Contact Venus so we can send split payment links that stay within the limit.", "error");
+    setState("This amount is KES " + formatted + ", which is over the KES 250,000 M-Pesa limit and cannot be paid by STK in one go. Venus will contact you to arrange payment.", "error");
     clearActions();
   }
 
@@ -107,7 +107,7 @@
         return;
       }
       if (Number(data.amount_kes) > MPESA_LIMIT_KES || data.error === "mpesa_transaction_limit_exceeded") {
-        showLimitSplit(data.amount_kes);
+        showLimitMessage(data.amount_kes);
         return;
       }
       if (data.status === "pending") {
@@ -182,7 +182,7 @@
         return;
       }
       if (data.error === "mpesa_transaction_limit_exceeded" || Number(data.amount_kes) > MPESA_LIMIT_KES) {
-        showLimitSplit(data.amount_kes);
+        showLimitMessage(data.amount_kes);
         return;
       }
       setState(friendlyError(data, "The payment request is not ready. Please check the message and contact Venus if it requires manual review."), "error");
