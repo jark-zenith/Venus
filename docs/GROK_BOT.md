@@ -13,7 +13,8 @@ no separate Gemma conversation reference.
    the Venus dashboard (for example client outreach, social media marketing,
    research or emailing customers), or uses **Ask Grok Bot** in the Gemma chat.
 2. The `grok-handoff` Edge Function, or Gemma's `handoff_to_grok_bot` tool,
-   checks that the caller is an owner in `public.admin_users`.
+   checks that the caller is an owner in `public.admin_users`. Listing
+   handoffs returns only rows created by that signed-in owner.
 3. The server inserts a row in `public.grok_handoffs` with status `pending`.
 4. The server POSTs JSON to the Grok Bot webhook:
 

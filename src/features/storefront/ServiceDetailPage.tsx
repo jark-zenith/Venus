@@ -361,8 +361,8 @@ function ServiceDetail({ service, others, initialPackage }: { service: Service; 
                 Request a quote without an account
               </ButtonLink>
               <p className="text-xs leading-relaxed text-mut">
-                You review everything before submitting. Venus then sends an approved quotation; payment is only ever requested against
-                that quotation.
+                You review everything before submitting. Venus then sends an approved quotation. After you accept it, pay through the
+                M-Pesa payment link Venus sends with your quote (40/40/20).
               </p>
             </form>
           </Card>

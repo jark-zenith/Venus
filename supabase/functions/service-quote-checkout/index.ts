@@ -5,7 +5,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
   if (req.method !== "POST") return json(req, { error: "method_not_allowed" }, 405);
 
-  let body: { token?: string; phone?: string };
+  let body: { token?: string; phone?: string; inspect?: boolean };
   try { body = await req.json(); } catch { return json(req, { error: "invalid_request" }, 400); }
   const token = String(body.token ?? "");
   if (token.length < 32 || token.length > 128) return json(req, { error: "invalid_payment_link" }, 400);
@@ -18,6 +18,38 @@ Deno.serve(async (req) => {
   if (error || !installment) return json(req, { error: "invalid_or_expired_payment_link" }, 404);
   if (!installment.token_expires_at || new Date(installment.token_expires_at).getTime() <= Date.now()) {
     return json(req, { error: "payment_link_expired" }, 410);
+  }
+  if (body.inspect === true) {
+    const summary = {
+      status: installment.status,
+      stage: installment.stage,
+      percentage: installment.percentage,
+      amount_kes: installment.amount_kes,
+      expires_at: installment.token_expires_at,
+      reference: installment.paystack_reference,
+    };
+    if (installment.status === "paid") return json(req, { ...summary, message: "This installment has already been paid." });
+    if (installment.status === "review_required") {
+      return json(req, { ...summary, error: "payment_review_required", message: "This transaction needs a manual check. Please contact Venus before retrying or making another payment." }, 409);
+    }
+    if (installment.amount_kes > 250000) {
+      return json(req, {
+        ...summary,
+        error: "mpesa_transaction_limit_exceeded",
+        message: "This amount is over the KSh 250,000 M-Pesa limit and cannot be paid by STK in one go. Venus will contact you to arrange payment.",
+      }, 400);
+    }
+    if (installment.status === "pending") {
+      return json(req, {
+        ...summary,
+        provider: "mpesa",
+        message: "An M-Pesa prompt is already active. Check payment status before starting another.",
+      }, 202);
+    }
+    if (installment.status === "failed") {
+      return json(req, { ...summary, message: "The previous M-Pesa prompt was cancelled or not completed. You can try again using this secure link." });
+    }
+    return json(req, { ...summary, message: "This payment link is ready." });
   }
   if (installment.status === "paid") return json(req, { status: "paid", message: "This installment has already been paid." });
   if (installment.status === "review_required") return json(req, { error: "payment_review_required" }, 409);
@@ -82,7 +114,7 @@ Deno.serve(async (req) => {
   if (providerSetting?.enabled !== true) return json(req, { error: "mpesa_provider_disabled" }, 503);
   if (installment.amount_kes > 250000) return json(req, {
     error: "mpesa_transaction_limit_exceeded",
-    message: "This milestone exceeds the KSh 250,000 M-Pesa limit. Contact Venus to arrange an approved split.",
+    message: "This amount is over the KSh 250,000 M-Pesa limit and cannot be paid by STK in one go. Venus will contact you to arrange payment.",
   }, 400);
   const phone = String(body.phone ?? "");
   if (!phone.trim()) return json(req, { error: "invalid_mpesa_phone", message: "Enter the Kenyan M-Pesa number that should receive the STK prompt." }, 400);

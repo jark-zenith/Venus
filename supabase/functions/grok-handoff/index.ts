@@ -61,6 +61,7 @@ Deno.serve(async (req: Request) => {
       const { data, error } = await admin
         .from("grok_handoffs")
         .select(GROK_HANDOFF_SELECT)
+        .eq("created_by", actor.id)
         .order("created_at", { ascending: false })
         .limit(20);
       if (error) throw new Error(error.message);

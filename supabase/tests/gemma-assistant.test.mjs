@@ -110,3 +110,24 @@ test("Gemma live voice sessions require an authenticated Venus owner", () => {
   assert.match(voiceSession, /Access-Control-Allow-Origin/);
   assert.doesNotMatch(voiceSession, /SUPABASE_SERVICE_ROLE_KEY/);
 });
+
+test("Gemma chat does not return approval payloads to the browser", () => {
+  assert.match(edge, /pendingActions\.push\(pending\)/);
+  assert.doesNotMatch(edge, /pendingActions\.push\(\{ \.\.\.pending, payload: proposal\.payload \}\)/);
+});
+
+test("Gemma lists only the signed-in owner's Grok Bot handoffs", () => {
+  const handoff = readFileSync(new URL("../functions/grok-handoff/index.ts", import.meta.url), "utf8");
+  assert.match(edge, /eq\("created_by", actorId\)/);
+  assert.match(handoff, /eq\("created_by", actor\.id\)/);
+});
+
+test("Gemma UI surfaces Edge Function error messages and keeps pending approvals after clearing chat", () => {
+  assert.match(page, /functionErrorMessage/);
+  assert.match(page, /payload\?\.error === "mfa_required"/);
+  assert.match(page, /Admin actions need two-factor authentication/);
+  assert.match(page, /payload\?\.error/);
+  assert.match(page, /mergePendingActions/);
+  assert.match(page, /mode: "pending_actions"/);
+  assert.doesNotMatch(page, /setPendingActions\(\[\]\)/);
+});

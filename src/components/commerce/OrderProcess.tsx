@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 /**
  * How a Venus service order actually progresses. This mirrors the database
  * flow: customers submit a service request, Venus reviews it and sends a written
- * quotation, then confirms payment instructions directly after acceptance.
+ * quotation, then sends an M-Pesa payment link for the 40/40/20 milestones.
  */
 export const ORDER_STEPS: ReadonlyArray<{ title: string; body: string }> = [
   {
@@ -20,8 +20,8 @@ export const ORDER_STEPS: ReadonlyArray<{ title: string; body: string }> = [
     body: "You receive a quotation with the final price. Nothing is charged before this point.",
   },
   {
-    title: "Confirm payment instructions",
-    body: "After you accept the written quotation, Venus confirms the agreed payment method and instructions directly. Online checkout is not required to submit a request.",
+    title: "Pay with the M-Pesa link",
+    body: "After you accept the written quotation, pay through the M-Pesa payment link Venus sends with your quote (40/40/20). Nothing is charged when you submit a request.",
   },
   {
     title: "Stay in touch",

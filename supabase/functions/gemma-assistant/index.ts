@@ -362,7 +362,7 @@ async function readTool(admin: ReturnType<typeof serviceClient>, user: ReturnTyp
     fail(error); return data ?? [];
   }
   if (name === "list_grok_handoffs") {
-    let query = admin.from("grok_handoffs").select(GROK_HANDOFF_SELECT).order("created_at", { ascending: false }).limit(limit);
+    let query = admin.from("grok_handoffs").select(GROK_HANDOFF_SELECT).eq("created_by", actorId).order("created_at", { ascending: false }).limit(limit);
     if (input.status) query = query.eq("status", String(input.status));
     const { data, error } = await query; fail(error); return data ?? [];
   }
@@ -1104,7 +1104,7 @@ Deno.serve(async (req: Request) => {
           } else if (name.startsWith("propose_")) {
             const proposal = await buildProposal(admin, name, input);
             const pending = await createPendingAction(admin, actor.id, proposal);
-            pendingActions.push({ ...pending, payload: proposal.payload });
+            pendingActions.push(pending);
             output = { approval_required: true, action_id: pending.id, summary: pending.summary, message: "No change has been made. The administrator must approve this request." };
           } else if (name === "handoff_to_grok_bot") {
             const handoff = await sendGrokHandoff(admin, {
