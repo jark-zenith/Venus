@@ -260,7 +260,7 @@ export default function CartPage() {
                   Complete the highlighted details before continuing.
                 </Alert>
               ) : null}
-              <Button size="lg" className="mt-5 w-full" onClick={proceed} disabled={!pricingReady || blockingIds.length > 0}>
+              <Button size="lg" className="mt-5 w-full" onClick={proceed} disabled={!pricingReady}>
                 Continue
                 <IconArrowRight size={18} />
               </Button>

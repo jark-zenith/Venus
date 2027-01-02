@@ -1,7 +1,7 @@
 // Regression tests for the browser request basket schema and catalogue-derived billing.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { cartTotals, parseCart, refreshCartItems, serializeCart, type CartItem } from "./cart.ts";
+import { cartTotals, parseCart, refreshCartItems, serializeCart, validateCart, type CartItem } from "./cart.ts";
 
 const monthlyItem: CartItem = {
   id: "cart-item-1",
@@ -47,5 +47,16 @@ describe("request basket storage", () => {
     const items = parseCart(JSON.stringify([legacy]));
     assert.equal(items.length, 1);
     assert.equal(items[0].billingCadence, null);
+  });
+});
+
+describe("cart requirement checks", () => {
+  it("flags short requirements so Continue can show the error on click", () => {
+    const problems = validateCart([{ ...monthlyItem, requirements: "Too short" }]);
+    assert.equal(problems[monthlyItem.id], "Describe what you need in at least 20 characters.");
+  });
+
+  it("accepts requirements that meet the minimum length", () => {
+    assert.deepEqual(validateCart([monthlyItem]), {});
   });
 });

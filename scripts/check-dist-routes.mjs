@@ -112,6 +112,17 @@ const placeholderFiles = listFiles(path.resolve("src"), (name) => /\.(tsx?|html)
 );
 for (const file of placeholderFiles) fail(`Placeholder left in ${path.relative(process.cwd(), file)}`);
 
+// 5. Unknown URLs and /favicon.ico must resolve to real files the host can serve.
+const notFoundPage = path.join(dist, "404.html");
+const designedNotFound = path.join(dist, "404", "index.html");
+if (!existsSync(designedNotFound)) fail("Missing designed 404 page (404/index.html)");
+if (!existsSync(notFoundPage)) fail("Missing dist/404.html for host 404 responses");
+else {
+  const html = readFileSync(notFoundPage, "utf8");
+  if (!html.includes("Page not found")) fail("dist/404.html is not the designed 404 page");
+}
+if (!existsSync(path.join(dist, "favicon.ico"))) fail("Missing dist/favicon.ico");
+
 if (failures.length > 0) {
   console.error(`Route check failed (${failures.length}):\n- ` + failures.join("\n- "));
   process.exit(1);

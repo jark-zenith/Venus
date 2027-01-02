@@ -211,7 +211,7 @@ export async function fetchMoviePreview(limit = 6): Promise<{ listings: MovieLis
       runtimeMinutes: typeof value.runtime_minutes === "number" ? value.runtime_minutes : null,
       episodeCount: typeof value.episode_count === "number" ? value.episode_count : null,
       priceKes: Number(value.price_kes ?? 0),
-      posterUrl: posterPath ? client.storage.from("movie-posters").getPublicUrl(posterPath, { transform: { width: 360, height: 540, quality: 72 } }).data.publicUrl : null,
+      posterUrl: posterPath ? client.storage.from("movie-posters").getPublicUrl(posterPath).data.publicUrl : null,
     } satisfies MovieListing;
   });
     return { listings, total: count ?? listings.length };

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ShopProductCatalogue } from "./ShopProductCatalogue";
 import { Link } from "@/app/router";
 import {
@@ -35,15 +35,18 @@ function movieMeta(listing: MovieListing): string {
 /** Movie Shop preview; purchases use the dedicated M-Pesa email-delivery flow. */
 function MovieCard({ listing }: { listing: MovieListing }) {
   const meta = movieMeta(listing);
+  const [posterFailed, setPosterFailed] = useState(false);
+  const showPoster = Boolean(listing.posterUrl) && !posterFailed;
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface">
-      {listing.posterUrl ? (
+      {showPoster ? (
         <img
-          src={listing.posterUrl}
+          src={listing.posterUrl ?? undefined}
           alt={`${listing.title} poster`}
           loading="lazy"
           decoding="async"
           className="aspect-[2/3] w-full bg-card object-contain"
+          onError={() => setPosterFailed(true)}
         />
       ) : (
         <div aria-hidden="true" className="grid aspect-[2/3] w-full place-items-center bg-card text-mut">
