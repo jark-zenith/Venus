@@ -76,11 +76,23 @@ for (const sourceFile of sourceFiles) {
   const document = new JSDOM(source, { url: "https://venus.invalid" + publicPath }).window.document;
   document.querySelectorAll("script").forEach((script) => script.remove());
 
-  if (!isPrivateLegacyPath(publicPath)) {
+  const pageCsp = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") || "";
+  // Legal pages set default-src 'none', so the React shell never loads. Their
+  // own header, footer and main are the page, and legal.css styles main.
+  const scriptLockedLegalPage = /(?:^|;)\s*default-src\s+'none'/i.test(pageCsp);
+
+  if (!isPrivateLegacyPath(publicPath) && !scriptLockedLegalPage) {
     // Public pages share the React storefront navigation and photo-led hero.
     // Remove the legacy injection targets before prerendering to keep hydration
     // markup identical to LegacyPage's runtime transformation.
     document.querySelectorAll("#site-header, #site-footer").forEach((node) => node.remove());
+    document.querySelectorAll("body > header, body > footer").forEach((node) => node.remove());
+    document.querySelectorAll("main").forEach((main) => {
+      const replacement = document.createElement("div");
+      for (const attribute of Array.from(main.attributes)) replacement.setAttribute(attribute.name, attribute.value);
+      replacement.innerHTML = main.innerHTML;
+      main.replaceWith(replacement);
+    });
     document.querySelectorAll(".page-hero").forEach((hero) => hero.classList.add("venus-storefront-hero"));
   }
 
