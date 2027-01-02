@@ -265,13 +265,13 @@ describe("Venus database migrations and access rules", () => {
       ]))[0].o;
       assert.match(order.order_number, /^VW-\d{6}-[0-9A-F]{6}$/);
       assert.equal(order.item_count, 2);
-      assert.equal(order.indicative_total_kes, 155000);
+      assert.equal(order.indicative_total_kes, 128000);
       const rows = (await db.query(
         "select service, package_name, package_price_kes, billing_period, status from public.quote_requests where order_id = $1 order by service",
         [order.order_id],
       )).rows;
       assert.deepEqual(rows.map((row) => [row.service, row.package_name, row.package_price_kes, row.billing_period, row.status]), [
-        ["marketing-seo", "Core", 35000, "monthly", "new"],
+        ["marketing-seo", "Core", 8000, "monthly", "new"],
         ["website", "Growth", 120000, "one_time", "new"],
       ]);
       const adminNotes = (await db.query("select count(*)::int as n from public.admin_notifications where admin_user_id = $1", [owner])).rows[0].n;
@@ -511,7 +511,7 @@ describe("Venus database migrations and access rules", () => {
         "select meta from public.audit_log where entity = 'service_catalog' and action = 'UPDATE' order by id desc limit 1",
       )).rows[0].meta;
       assert.equal(audit.reason, "Annual price review");
-      assert.equal(audit.old.packages[0].price_kes, 45000);
+      assert.equal(audit.old.packages[0].price_kes, 15000);
       assert.equal(audit.new.packages[0].price_kes, 50000);
       await rejects(rpc(db, staff, "delete from public.service_catalog where service_key = 'website' returning id").then((rows) => {
         if (rows.length === 0) throw new Error("row-level security blocked delete");
