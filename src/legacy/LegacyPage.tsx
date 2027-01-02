@@ -100,10 +100,23 @@ function readLegacyDocument(source: string, publicShell: boolean): LegacyDocumen
   const documentSource = new DOMParser().parseFromString(source, "text/html");
   normalizePageLinks(documentSource);
 
-  if (publicShell) {
+  const pageCsp = documentSource.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content") ?? "";
+  // Legal pages set default-src 'none', so the React shell never loads. Keep
+  // their own header, footer and main; legal.css styles main for side padding.
+  const scriptLockedLegalPage = /(?:^|;)\s*default-src\s+'none'/i.test(pageCsp);
+
+  if (publicShell && !scriptLockedLegalPage) {
     // Public legacy content now sits inside the same React storefront shell.
     // Remove the old mount points so info-pages.js cannot inject a second nav.
     documentSource.querySelectorAll("#site-header, #site-footer").forEach((node) => node.remove());
+    documentSource.querySelectorAll("body > header, body > footer").forEach((node) => node.remove());
+    // The public shell owns the main landmark. Nested main elements are invalid.
+    documentSource.querySelectorAll("main").forEach((main) => {
+      const replacement = documentSource.createElement("div");
+      for (const attribute of Array.from(main.attributes)) replacement.setAttribute(attribute.name, attribute.value);
+      replacement.innerHTML = main.innerHTML;
+      main.replaceWith(replacement);
+    });
     // Reuse the current photo-led Venus storefront hero on every public page.
     documentSource.querySelectorAll(".page-hero").forEach((hero) => hero.classList.add("venus-storefront-hero"));
   }
