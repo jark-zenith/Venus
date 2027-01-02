@@ -48,6 +48,6 @@ export function buildAds(boards: Board[]) {
       if (!showing && ready && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0 && bad < list.length) { showing = true; for (const f of faces) f.o.material = film! }
     },
     state: () => ({ playing: showing, list: list.length }),
-    dispose() { list = []; if (video) { video.onerror = video.onended = null; stop() } film?.map?.dispose(); film?.dispose() },
+    dispose() { list = []; if (video) { video.onerror = video.onended = video.onloadeddata = null; stop() } film?.map?.dispose(); film?.dispose() },
   }
 }
