@@ -1,7 +1,7 @@
 /* Venus information pages — aligned with the current blue Venus homepage */
-:root { --bg:#fff; --ink:#1c1917; --mut:#5e5a55; --line:#e6e0d8; --card:#faf6ef; --acc:#3d7bff; --accd:#2f63d9; --on:#fff; color-scheme:light; }
-@media (prefers-color-scheme:dark) { :root:not([data-theme="light"]) { --bg:#141414; --ink:#f5f3ef; --mut:#aaa7a3; --line:#2c2a28; --card:#1d1c1b; color-scheme:dark; } }
-:root[data-theme="dark"] { --bg:#141414; --ink:#f5f3ef; --mut:#aaa7a3; --line:#2c2a28; --card:#1d1c1b; color-scheme:dark; }
+:root { --bg:#fff; --ink:#1c1917; --mut:#5e5a55; --line:#e6e0d8; --card:#faf6ef; --acc:#2f63d9; --accd:#2454c4; --on:#fff; color-scheme:light; }
+@media (prefers-color-scheme:dark) { :root:not([data-theme="light"]) { --bg:#141414; --ink:#f5f3ef; --mut:#aaa7a3; --line:#2c2a28; --card:#1d1c1b; --acc:#93b4ff; --accd:#b9d2ff; color-scheme:dark; } }
+:root[data-theme="dark"] { --bg:#141414; --ink:#f5f3ef; --mut:#aaa7a3; --line:#2c2a28; --card:#1d1c1b; --acc:#93b4ff; --accd:#b9d2ff; color-scheme:dark; }
 * { box-sizing:border-box; } html { scroll-behavior:smooth; scroll-padding-top:84px; }
 body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; overflow-x:hidden; }
 a { color:inherit; } button { font:inherit; cursor:pointer; color:inherit; } :focus-visible { outline:2px solid var(--acc); outline-offset:3px; } [hidden] { display:none !important; }
@@ -37,7 +37,7 @@ a { color:inherit; } button { font:inherit; cursor:pointer; color:inherit; } :fo
 .page-button { display:inline-flex; min-height:44px; align-items:center; justify-content:center; gap:12px; padding:0 18px; border:1px solid var(--acc); border-radius:999px; background:var(--acc); color:#fff; text-decoration:none; font-weight:650; font-size:14px; transition:background .2s,border-color .2s,transform .2s; }
 .page-button:hover { background:var(--accd); border-color:var(--accd); transform:translateY(-1px); } .text-link { color:var(--acc); font-size:14px; font-weight:650; text-decoration:none; } .text-link:hover { text-decoration:underline; }
 .bottom-cta { display:flex; justify-content:space-between; align-items:center; gap:24px; margin-top:58px; padding:34px; border-radius:22px; background:var(--acc); color:#fff; }
-.bottom-cta .eyebrow { color:rgba(255,255,255,.78); } .bottom-cta h2 { max-width:560px; margin:0; font-size:clamp(24px,4vw,34px); line-height:1.15; letter-spacing:-.03em; } .bottom-cta p:not(.eyebrow) { margin:9px 0 0; color:rgba(255,255,255,.82); }
+.bottom-cta .eyebrow { color:#fff; } .bottom-cta h2 { max-width:560px; margin:0; font-size:clamp(24px,4vw,34px); line-height:1.15; letter-spacing:-.03em; } .bottom-cta p:not(.eyebrow) { margin:9px 0 0; color:#fff; }
 .page-button-dark { background:#0b1b3d; border-color:#0b1b3d; color:#fff; flex:none; } .page-button-dark:hover { background:#07132b; border-color:#07132b; }
 .site-footer { padding:46px 0 28px; border-top:1px solid var(--line); } .footer-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:28px; }
 .footer-column h2 { margin:0 0 12px; font-size:15px; } .footer-column a { display:block; padding:4px 0; color:var(--mut); font-size:14px; text-decoration:none; } .footer-column a:hover,.footer-bottom a:hover { color:var(--acc); }
@@ -99,3 +99,7 @@ a { color:inherit; } button { font:inherit; cursor:pointer; color:inherit; } :fo
 .payment-method-options .page-button{justify-self:start}
 .payment-method-options [hidden]{display:none!important}
 @media(max-width:560px){.payment-method-options .page-button{width:100%}}
+/* Filled controls keep a dark blue so white labels stay above 4.5:1 in both themes. */
+.page-button, .nav-action.primary, .bottom-cta { background:#2f63d9; border-color:#2f63d9; color:#fff; }
+.page-button:hover, .nav-action.primary:hover { background:#2454c4; border-color:#2454c4; color:#fff; }
+.page-button-dark, .page-button-dark:hover { color:#fff; }
