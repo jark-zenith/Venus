@@ -44,7 +44,7 @@ function makeItems(services: Service[], products: ShopProduct[], featuredMovie: 
     title: featuredMovie ? "Discover " + featuredMovie.title : "Discover the Venus Movie Shop.",
     category: "VENUS MOVIE SHOP",
     description: "Browse the Movie Shop catalogue and send an enquiry so Venus can confirm availability and current pricing.",
-    href: "/shop", cta: "Visit the Movie Shop", price: featuredMovie?.priceKes ?? null,
+    href: "/movie-shop", cta: "Visit the Movie Shop", price: featuredMovie?.priceKes ?? null,
     period: null, brand: null, imageUrl: featuredMovie?.posterUrl || "/assets/img/j-1920.jpg",
   };
   return [experience, ...serviceItems, ...productItems, movie];

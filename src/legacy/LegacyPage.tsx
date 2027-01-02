@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo } from "react";
 import parse from "html-react-parser";
+import { RouterProvider } from "@/app/router";
 import { ReportIssueWidget } from "@/components/layout/ReportIssueWidget";
 
 type LegacyScript = {
@@ -235,11 +236,6 @@ export default function LegacyPage() {
       attributeFilter: ["href", "action", "formaction", "data-href"],
     });
 
-    if (!window.__VENUS_LEGACY_SCRIPTS_LOADED__) {
-      window.__VENUS_LEGACY_SCRIPTS_LOADED__ = true;
-      void loadLegacyScripts(page.scripts);
-    }
-
     return () => observer.disconnect();
   }, [page]);
 
@@ -247,11 +243,36 @@ export default function LegacyPage() {
     ? parse(page.bodyHtml)
     : <section className="mx-auto max-w-xl px-5 py-16"><h1>Page not found</h1><p>The page you requested does not exist.</p><a href="/">Return to Venus</a></section>;
 
-  if (!publicShell) return <><ReportIssueWidget position={window.location.pathname.startsWith("/admin") ? "right" : "left"} />{content}</>;
+  // Scripts must start after the page markup is in the document. The public
+  // shell is lazy, so loading them from the outer effect ran careers.js and
+  // similar forms before their fields existed.
+  const scripts = page ? <LegacyScripts scripts={page.scripts} /> : null;
+
+  if (!publicShell) {
+    return (
+      <RouterProvider fullPageNavigation>
+        <ReportIssueWidget position={window.location.pathname.startsWith("/admin") ? "right" : "left"} />
+        {content}
+        {scripts}
+      </RouterProvider>
+    );
+  }
 
   return (
     <Suspense fallback={<div className="min-h-screen px-5 py-16 text-center">Loading Venus…</div>}>
-      <LegacyPublicShell>{content}</LegacyPublicShell>
+      <LegacyPublicShell>
+        {content}
+        {scripts}
+      </LegacyPublicShell>
     </Suspense>
   );
+}
+
+function LegacyScripts({ scripts }: { scripts: LegacyScript[] }) {
+  useEffect(() => {
+    if (window.__VENUS_LEGACY_SCRIPTS_LOADED__) return;
+    window.__VENUS_LEGACY_SCRIPTS_LOADED__ = true;
+    void loadLegacyScripts(scripts);
+  }, [scripts]);
+  return null;
 }

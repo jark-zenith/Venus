@@ -9,6 +9,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { hashTargetId } from "./hashTarget";
 import { matchAppRoute, normalizePath } from "./routes";
 
 /**
@@ -71,7 +72,17 @@ export function RouterProvider({
     if (options?.replace) window.history.replaceState(null, "", next);
     else window.history.pushState(null, "", next);
     setState(readLocation());
-    if (!url.hash) window.scrollTo({ top: 0 });
+    if (url.hash) {
+      const id = hashTargetId(url.hash);
+      const scrollToHash = (attempt = 0) => {
+        const target = id ? document.getElementById(id) : null;
+        if (target) target.scrollIntoView();
+        else if (attempt < 20) window.setTimeout(() => scrollToHash(attempt + 1), 50);
+      };
+      window.requestAnimationFrame(() => scrollToHash());
+    } else {
+      window.scrollTo({ top: 0 });
+    }
   }, [fullPageNavigation]);
 
   const value = useMemo<RouterValue>(
