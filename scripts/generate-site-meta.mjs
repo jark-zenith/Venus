@@ -45,16 +45,29 @@ const serviceCatalog = [
 
 const organizationSchema = {
   "@context": "https://schema.org",
-  "@type": "Organization",
+  "@type": ["Organization", "LocalBusiness"],
   "@id": siteOrigin + "/#organization",
   "name": "Venus Digital Solutions",
   "alternateName": "Venus",
   "url": siteOrigin + "/",
+  "logo": siteOrigin + "/assets/favicon.svg",
+  "image": siteOrigin + "/assets/img/a-1920.jpg",
+  "email": "jarkpruden@gmail.com",
+  "telephone": "+254180574470",
   "description": "Kenya-based digital solutions provider offering website design and development, web apps, mobile apps, e-commerce, UI/UX, branding, AI automation, digital marketing and SEO, cloud and DevOps, cybersecurity, networking and IT support.",
+  "address": {
+    "@type": "PostalAddress",
+    "addressCountry": "KE"
+  },
   "areaServed": {
     "@type": "Country",
     "name": "Kenya"
   },
+  "sameAs": [
+    "https://www.tiktok.com/@teravex.ai",
+    "https://www.youtube.com/channel/UCWXUGP_lL96vNT7MYmG-OjA",
+    "https://www.instagram.com/venus_digitalsolutions/"
+  ],
   "hasOfferCatalog": {
     "@type": "OfferCatalog",
     "name": "Venus Digital Solutions services",
@@ -109,6 +122,19 @@ function escapeAttribute(value) {
     .replace(/</g, "&lt;");
 }
 
+function decodeHtml(value) {
+  const named = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " " };
+  return String(value).replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (match, entity) => {
+    if (entity[0] === "#") {
+      const code = entity[1] === "x" || entity[1] === "X"
+        ? Number.parseInt(entity.slice(2), 16)
+        : Number.parseInt(entity.slice(1), 10);
+      return Number.isInteger(code) && code > 0 && code <= 0x10FFFF ? String.fromCodePoint(code) : match;
+    }
+    return Object.prototype.hasOwnProperty.call(named, entity) ? named[entity] : match;
+  });
+}
+
 function escapeXml(value) {
   return String(value)
     .replace(/&/g, "&amp;")
@@ -128,18 +154,39 @@ function upsertTag(html, pattern, replacement) {
 // React routes marked "index": false in src/app/routes.json (cart, checkout,
 // sign-in, workspace and dashboards) are excluded alongside the legacy ones.
 const appRoutes = JSON.parse(readFileSync(path.resolve("src/app/routes.json"), "utf8"));
-const excludedRoutes = new Set([
+const privateRoutes = new Set([
   "/admin",
   "/account",
   "/verify",
   "/404",
   ...appRoutes.filter((route) => !route.index).map((route) => route.path),
 ]);
+const aliasCanonicals = {
+  "/privacy": "/legal/privacy",
+  "/terms": "/legal/terms",
+};
+const sitemapExcludedRoutes = new Set([
+  ...privateRoutes,
+  "/careers",
+  "/privacy",
+  "/terms",
+]);
 const htmlFiles = listHtmlFiles(outputRoot);
+
+function pageHasNoIndex(file) {
+  const html = readFileSync(file, "utf8");
+  return /<meta\b[^>]*\bname=(["'])robots\1[^>]*\bcontent=(["'])[^"']*noindex/i.test(html)
+    || /<meta\b[^>]*\bcontent=(["'])[^"']*noindex[^"']*\1[^>]*\bname=(["'])robots\2/i.test(html);
+}
+
 const publicRoutes = [...new Set(
   htmlFiles
-    .map(routeForFile)
-    .filter((route) => route && !excludedRoutes.has(route))
+    .map((file) => {
+      const route = routeForFile(file);
+      if (!route || sitemapExcludedRoutes.has(route) || pageHasNoIndex(file)) return null;
+      return route;
+    })
+    .filter(Boolean)
 )].sort((a, b) => (a === "/" ? -1 : b === "/" ? 1 : a.localeCompare(b)));
 
 if (!publicRoutes.includes("/")) {
@@ -148,9 +195,10 @@ if (!publicRoutes.includes("/")) {
 
 for (const file of htmlFiles) {
   const route = routeForFile(file);
-  if (!route || excludedRoutes.has(route)) continue;
+  if (!route || privateRoutes.has(route)) continue;
 
-  const canonicalUrl = new URL(route, siteOrigin).href;
+  const canonicalPath = aliasCanonicals[route] || route;
+  const canonicalUrl = new URL(canonicalPath, siteOrigin).href;
   let html = readFileSync(file, "utf8");
 
   html = upsertTag(
@@ -176,6 +224,27 @@ for (const file of htmlFiles) {
     /<meta\b(?=[^>]*\bproperty=(["'])og:url\1)[^>]*>/i,
     '<meta property="og:url" content="' + escapeAttribute(canonicalUrl) + '">'
   );
+
+  const titleMatch = html.match(/<title>([\s\S]*?)<\/title>/i);
+  const descriptionMatch = html.match(/<meta\b(?=[^>]*\bname=(["'])description\1)[^>]*\bcontent=(["'])([\s\S]*?)\2/i)
+    || html.match(/<meta\b(?=[^>]*\bcontent=(["'])([\s\S]*?)\1)[^>]*\bname=(["'])description\3/i);
+  const pageTitle = decodeHtml(titleMatch ? titleMatch[1].replace(/\s+/g, " ").trim() : "Venus Digital Solutions");
+  const pageDescription = decodeHtml(descriptionMatch
+    ? (descriptionMatch[3] || descriptionMatch[2] || "").replace(/\s+/g, " ").trim()
+    : "Kenya-based digital services from Venus Digital Solutions.");
+  const shareImage = siteOrigin + "/assets/img/a-1920.jpg";
+
+  html = upsertTag(html, /<link\b(?=[^>]*\brel=(["'])icon\1)[^>]*>/i, '<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">');
+  html = upsertTag(html, /<link\b(?=[^>]*\brel=(["'])manifest\1)[^>]*>/i, '<link rel="manifest" href="/assets/site.webmanifest">');
+  html = upsertTag(html, /<meta\b(?=[^>]*\bproperty=(["'])og:type\1)[^>]*>/i, '<meta property="og:type" content="website">');
+  html = upsertTag(html, /<meta\b(?=[^>]*\bproperty=(["'])og:site_name\1)[^>]*>/i, '<meta property="og:site_name" content="Venus Digital Solutions">');
+  html = upsertTag(html, /<meta\b(?=[^>]*\bproperty=(["'])og:title\1)[^>]*>/i, '<meta property="og:title" content="' + escapeAttribute(pageTitle) + '">');
+  html = upsertTag(html, /<meta\b(?=[^>]*\bproperty=(["'])og:description\1)[^>]*>/i, '<meta property="og:description" content="' + escapeAttribute(pageDescription) + '">');
+  html = upsertTag(html, /<meta\b(?=[^>]*\bproperty=(["'])og:image\1)[^>]*>/i, '<meta property="og:image" content="' + escapeAttribute(shareImage) + '">');
+  html = upsertTag(html, /<meta\b(?=[^>]*\bname=(["'])twitter:card\1)[^>]*>/i, '<meta name="twitter:card" content="summary_large_image">');
+  html = upsertTag(html, /<meta\b(?=[^>]*\bname=(["'])twitter:title\1)[^>]*>/i, '<meta name="twitter:title" content="' + escapeAttribute(pageTitle) + '">');
+  html = upsertTag(html, /<meta\b(?=[^>]*\bname=(["'])twitter:description\1)[^>]*>/i, '<meta name="twitter:description" content="' + escapeAttribute(pageDescription) + '">');
+  html = upsertTag(html, /<meta\b(?=[^>]*\bname=(["'])twitter:image\1)[^>]*>/i, '<meta name="twitter:image" content="' + escapeAttribute(shareImage) + '">');
 
   writeFileSync(file, html, "utf8");
 }
