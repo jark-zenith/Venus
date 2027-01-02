@@ -16,7 +16,7 @@
 .careers-portal-heading{max-width:700px;margin-bottom:22px}.careers-portal-heading h2{margin-bottom:8px}.careers-portal-heading>p:last-child{margin:0;color:var(--mut)}
 .careers-message{display:none;margin:0 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:14px}.careers-message.visible{display:block}
 .careers-auth-card,.careers-signed-in{max-width:860px;padding:22px;border:1px solid var(--line);border-radius:18px;background:var(--bg)}
-.careers-auth-tabs{display:flex;gap:8px;margin-bottom:20px}.careers-auth-tabs button{padding:9px 15px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--mut);font-weight:650}.careers-auth-tabs button.active{border-color:var(--acc);background:var(--acc);color:white}
+.careers-auth-tabs{display:flex;gap:8px;margin-bottom:20px}.careers-auth-tabs button{padding:9px 15px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--mut);font-weight:650}.careers-auth-tabs button.active{border-color:#2f63d9;background:#2f63d9;color:#fff}
 #careers-auth-form,.careers-application-form{display:grid;gap:15px}
 #careers-auth-form label,.careers-application-form label{display:grid;gap:7px;font-size:13px;font-weight:650}
 #careers-auth-form input:not([type=checkbox]),.careers-application-form input,.careers-application-form select,.careers-application-form textarea{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
@@ -64,8 +64,8 @@
 .career-role-list li>div{min-width:0}
 .career-role-list li strong{display:block;line-height:1.4}
 .career-role-list li p{margin:5px 0 0;color:var(--mut);font-size:13px;line-height:1.6}
-.career-apply-link{flex:none;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--acc);font:inherit;font-size:12px;font-weight:750;cursor:pointer}
-.career-apply-link:hover{border-color:var(--acc);background:var(--acc);color:#fff}
+.career-apply-link{flex:none;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--acc);font:inherit;font-size:13px;font-weight:750;cursor:pointer}
+.career-apply-link:hover{border-color:#2f63d9;background:#2f63d9;color:#fff}
 .careers-openings-count{display:inline-block;margin-left:6px;padding:3px 7px;border-radius:999px;background:var(--bg);color:var(--mut);font-size:10px;font-weight:700;vertical-align:middle}
 .careers-computer-consent{padding:15px;border:1px solid var(--line);border-radius:13px;background:var(--card);line-height:1.6}
 .careers-computer-consent strong{color:var(--ink)}
