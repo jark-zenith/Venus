@@ -5,7 +5,9 @@ import { ReportIssueWidget } from "@/components/layout/ReportIssueWidget";
 import { RequireAuth } from "@/components/layout/RequireAuth";
 import { Alert, Button, Spinner, ToastProvider } from "@/components/ui";
 import { AuthProvider, useAuth } from "@/lib/auth";
-import { POST_AUTH_NEXT_KEY } from "@/features/auth/shared";
+import { getSupabase } from "@/lib/supabase";
+import { isExpiredRecoveryRedirect } from "@/features/auth/passwordUpdate";
+import { GOOGLE_ROLE_KEY, POST_AUTH_NEXT_KEY } from "@/features/auth/shared";
 import "@/styles/tailwind.css";
 import "@/styles/app.css";
 import { pages } from "./pages";
@@ -92,8 +94,87 @@ function useReturnAfterGoogle() {
   }, [status, pathname, navigate]);
 }
 
+/** Old homepage dialog links such as /?auth=login now open the React sign-in pages. */
+function useLegacyAuthQuery() {
+  const { pathname, search, navigate } = useRouter();
+  useEffect(() => {
+    if (pathname !== "/") return;
+    const auth = new URLSearchParams(search).get("auth");
+    if (auth === "login") navigate("/login", { replace: true });
+    if (auth === "signup") navigate("/signup", { replace: true });
+  }, [pathname, search, navigate]);
+}
+
+/** Recovery emails still return to the homepage, which no longer hosts the password dialog. */
+function usePasswordRecoveryRedirect() {
+  const { navigate } = useRouter();
+  useEffect(() => {
+    let unsubscribe = () => {};
+    let active = true;
+    const openUpdateForm = () => navigate("/login?mode=update", { replace: true });
+    if (isExpiredRecoveryRedirect(window.location.hash, window.location.search)) {
+      navigate("/login?mode=reset&reason=expired", { replace: true });
+    }
+    void getSupabase()
+      .then((client) => {
+        if (!active) return;
+        const { data } = client.auth.onAuthStateChange((event) => {
+          if (event === "PASSWORD_RECOVERY") openUpdateForm();
+        });
+        unsubscribe = () => data.subscription.unsubscribe();
+      })
+      .catch(() => {
+        // Sign-in pages still work if the auth client cannot start.
+      });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [navigate]);
+}
+
+/** Finish Google sign-up on the React homepage; the old homepage script is no longer loaded there. */
+function useCompleteGoogleSignup() {
+  const { status, user, refresh } = useAuth();
+  useEffect(() => {
+    if (status !== "signed_in" || !user || user.app_metadata?.provider !== "google") return;
+    let role: string | null = null;
+    try {
+      role = window.sessionStorage.getItem(GOOGLE_ROLE_KEY);
+    } catch {
+      return;
+    }
+    if (role !== "client" && role !== "team_applicant") return;
+    let active = true;
+    void (async () => {
+      try {
+        const client = await getSupabase();
+        const { error } =
+          role === "client"
+            ? await client.rpc("complete_venus_oauth_profile", { p_account_type: "client" })
+            : await client.rpc("submit_venus_team_application");
+        if (error) throw error;
+        try {
+          window.sessionStorage.removeItem(GOOGLE_ROLE_KEY);
+        } catch {
+          // Ignore unavailable storage.
+        }
+        if (active) await refresh();
+      } catch (failure) {
+        console.error("Venus Google profile completion failed:", failure);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [status, user, refresh]);
+}
+
 function RouteView() {
   useReturnAfterGoogle();
+  useLegacyAuthQuery();
+  usePasswordRecoveryRedirect();
+  useCompleteGoogleSignup();
   const { pathname } = useRouter();
   const route = matchAppRoute(pathname);
   useDocumentMeta(route);

@@ -12,6 +12,10 @@
   const nameFields = document.getElementById("careers-name-fields");
   const confirmWrap = document.getElementById("careers-confirm-wrap");
   const consentWrap = document.getElementById("careers-consent-wrap");
+  if (!authForm || !applicationForm) {
+    showMessage("The careers form could not be loaded. Please refresh the page.", true);
+    return;
+  }
   const roleType = applicationForm.elements.application_type;
   const roleSelect = applicationForm.elements.role_slug;
   const managementConsent = document.getElementById("careers-management-consent");
