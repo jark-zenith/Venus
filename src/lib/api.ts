@@ -880,7 +880,7 @@ export async function changeMyPassword(password: string): Promise<void> {
   }
 }
 
-/** Reset emails return to the homepage, which already handles password recovery. */
+/** Reset emails return to the homepage, which opens the React password form. */
 export async function sendPasswordResetEmail(email: string): Promise<void> {
   const client = await getSupabase();
   const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + "/" });
