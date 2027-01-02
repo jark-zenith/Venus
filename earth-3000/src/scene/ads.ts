@@ -29,25 +29,25 @@ export function buildAds(boards: Board[]) {
     for (const s of [0, 1]) { const home = posters[(i + s * 2) % posters.length], o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), home), d = (b.big ? 0.27 : 0.1) * (s ? -1 : 1); o.position.set(b.x + Math.sin(b.a) * d, y + h / 2, b.z + Math.cos(b.a) * d); o.rotation.y = b.a + s * Math.PI; root.add(o); faces.push({ o, home, big: b.big, x: b.x, z: b.z }) }
   }
   root.add(new THREE.Mesh(m.build(), paint))
-  let list: string[] = [], now = 0, bad = 0, video: HTMLVideoElement | null = null, film: THREE.MeshBasicMaterial | null = null, tick = 0, showing = false
+  let list: string[] = [], now = 0, bad = 0, video: HTMLVideoElement | null = null, film: THREE.MeshBasicMaterial | null = null, tick = 0, showing = false, ready = false
   const still = () => { if (showing) { showing = false; for (const f of faces) f.o.material = f.home } }
-  const load = () => { if (video && list.length) { video.src = list[now % list.length]; video.play().catch(() => {}) } }
-  const stop = () => { still(); video?.pause(); video?.removeAttribute('src'); video?.load() }
+  const load = () => { if (!video || !list.length) return; still(); ready = false; video.pause(); video.src = list[now % list.length]; video.load(); video.play().catch(() => {}) }
+  const stop = () => { still(); ready = false; video?.pause(); video?.removeAttribute('src'); video?.load() }
   return {
     root, boards,
     /** Addresses of the approved videos. One plays at a time, without sound, on every board nearby. */
     play(urls: string[]) {
       if (urls.join() === list.join()) return; list = urls; now = bad = 0; if (!urls.length) { stop(); return }
-      if (!video) { video = document.createElement('video'); video.muted = true; video.playsInline = true; video.crossOrigin = 'anonymous'; video.preload = 'auto'; video.onended = () => { bad = 0; now++; load() }; video.onerror = () => { if (!list.length) return; still(); now++; if (++bad < list.length) load() }; const t = new THREE.VideoTexture(video); t.colorSpace = THREE.SRGBColorSpace; film = new THREE.MeshBasicMaterial({ map: t }) }
+      if (!video) { video = document.createElement('video'); video.muted = true; video.playsInline = true; video.crossOrigin = 'anonymous'; video.preload = 'auto'; video.onloadeddata = () => { ready = video!.readyState >= 2 && video!.videoWidth > 0 && video!.videoHeight > 0; if (ready && film?.map) film.map.needsUpdate = true }; video.onended = () => { still(); ready = false; bad = 0; now++; load() }; video.onerror = () => { ready = false; if (!list.length) return; still(); now++; if (++bad < list.length) load() }; const t = new THREE.VideoTexture(video); t.colorSpace = THREE.SRGBColorSpace; film = new THREE.MeshBasicMaterial({ map: t }) }
       load()
     },
     /** Twice a second: the video runs only while a board is close enough to watch. */
     near(x: number, z: number, dt: number, away: boolean) {
       tick += dt; if (tick < 0.5 || !video || !list.length) return; tick = 0; const close = !away && boards.some((b) => Math.hypot(b.x - x, b.z - z) < 260)
       if (!close) { if (!video.paused) video.pause(); return } if (video.paused && bad < list.length) video.play().catch(() => {})
-      if (!showing && video.readyState >= 2 && bad < list.length) { showing = true; for (const f of faces) f.o.material = film! }
+      if (!showing && ready && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0 && bad < list.length) { showing = true; for (const f of faces) f.o.material = film! }
     },
     state: () => ({ playing: showing, list: list.length }),
-    dispose() { list = []; if (video) { video.onerror = video.onended = null; stop() } film?.map?.dispose(); film?.dispose() },
+    dispose() { list = []; if (video) { video.onerror = video.onended = video.onloadeddata = null; stop() } film?.map?.dispose(); film?.dispose() },
   }
 }

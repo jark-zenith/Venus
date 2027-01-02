@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 
 /** Shared by the sky, the sea and the windows. Updated from the real clock. */
-export const light = { sun: { value: new THREE.Vector3(-0.55, 0.42, 0.5) }, day: { value: 1 }, dusk: { value: 0 }, haze: { value: new THREE.Color().setRGB(0.6, 0.67, 0.74) }, t: { value: 0 } }
+export const light = { sun: { value: new THREE.Vector3(-0.55, 0.42, 0.5) }, day: { value: 1 }, dusk: { value: 0 }, haze: { value: new THREE.Color().setRGB(0.6, 0.67, 0.74) }, t: { value: 0 }, /** Weather: cloud cover, wet ground, strength of the wind, how far the clouds have moved, and the low sun's glow with the mist packed in (see HAZE). */ cloud: { value: 0.4 }, wet: { value: 0 }, gust: { value: 0.5 }, moved: { value: new THREE.Vector2() }, veil: { value: 0 } }
 
 /** Light scattered by the air: blue overhead, pale near the horizon, orange around a low sun. */
 export const SKY = /* glsl */ `
@@ -15,13 +15,15 @@ vec3 skyTone(vec3 n, vec3 sun, float day, float dusk) {
   float g = .8, hg = (1. - g * g) / pow(max(1. + g * g - 2. * g * mu, 1e-3), 1.5);
   return c + mix(vec3(1.,.9,.74), vec3(1.,.5,.2), dusk) * hg * .02 * max(day, dusk);
 }`
-/** Haze that is thicker near the ground and warmer towards a low sun. w = from the camera to the point. */
+/** Haze that is thicker near the ground and warmer towards a low sun. w = from the camera to the point. "glow" is the glow plus two for every step of mist, so mist needs no extra fog setting. */
 export const HAZE = /* glsl */ `
 float hazeAmount(vec3 w, float eye, float glow) {
-  float k = .0011, t = w.y * k, od = length(w) * .0001 * (1. + .7 * glow) * exp(-max(eye, 0.) * k) * (abs(t) > .001 ? (1. - exp(-t)) / t : 1.);
+  float mist = floor(glow * .5 + .0001); glow = clamp(glow - 2. * mist, 0., 1.);
+  float k = .0011, t = w.y * k, od = length(w) * .0001 * (1. + .7 * glow) * (1. + mist * .7) * exp(-max(eye, 0.) * k) * (abs(t) > .001 ? (1. - exp(-t)) / t : 1.);
   return 1. - exp(-od - od * od * .7);
 }
 vec3 hazeTone(vec3 w, vec3 haze, float heading, float glow) {
+  glow = clamp(glow - 2. * floor(glow * .5 + .0001), 0., 1.);
   float a = max(dot(normalize(w.xz + 1e-4), vec2(sin(heading), -cos(heading))), 0.);
   return haze + vec3(.55,.22,.04) * glow * pow(a, 5.);
 }`

@@ -7,6 +7,7 @@ import { callLift, type LiftState, newLift, sendLift, stepLift, tripAt, walkable
 import { type Input, type PlayerState, spawn, stepPlayer } from '../city/player'
 import type { City } from '../city/types'
 import { get, live, set, toast } from '../lib/store'
+import { play } from '../lib/sound'
 import { LANDMARK_NAMES } from './landmarks'
 import { drawFloor, type DrawnFloor } from './rooms'
 
@@ -38,13 +39,13 @@ export function indoors(city: City, solids: SolidGrid, doors: Doors, landmarks: 
   /** Draws the same floor again, when the names on the doors have changed. */
   const repaint = (id: string) => { if (here?.place.id !== id) return; const f = here.place.floors[here.at], drawn = drawFloor(here.place, f, here.plan, plate(id)); root.remove(here.drawn.root); here.drawn.dispose(); root.add(drawn.root); here.drawn = drawn }
   const drop = () => { if (!here) return; root.remove(here.drawn.root); here.drawn.dispose(); shell(here.place.id, true); here = null; set({ inside: null, spot: null, room: '', going: '', board: null }) }
-  const leave = () => { if (!here) return; const { door } = here.place; drop(); live.player = spawn(door.x + door.nx * 2, door.z + door.nz * 2, Math.atan2(door.nx, door.nz)); live.yaw = Math.atan2(door.nx, door.nz) + Math.PI; live.pitch = 0.16; set({ panel: null }) }
+  const leave = () => { if (!here) return; const { door } = here.place; drop(); play('door'); live.player = spawn(door.x + door.nx * 2, door.z + door.nz * 2, Math.atan2(door.nx, door.nz)); live.yaw = Math.atan2(door.nx, door.nz) + Math.PI; live.pitch = 0.16; set({ panel: null }) }
   const enter = (id: string) => {
     if (live.ride) return
     const s = get(); if ((s.shut.includes(id) || s.deeds[id]?.locked) && !s.me?.isAdmin) { toast('This building is locked by the city'); return }
     const door = doors.get(id), mark = city.landmarks.find((l) => l.id === id), b = mark ? undefined : city.buildings.find((q) => q.id === id), place: Interior | null = mark ? landmarkInterior(mark, solids) : b && door ? interiorOf(b, door) : null
     if (!place) { toast('This building has no rooms open yet'); return }
-    drop(); live.player = spawn(place.door.x + place.door.nx * 2, place.door.z + place.door.nz * 2); show(place, 0, 'door'); if (!mark) live.readBoard(id)
+    drop(); live.player = spawn(place.door.x + place.door.nx * 2, place.door.z + place.door.nz * 2); show(place, 0, 'door'); play('door'); if (!mark) live.readBoard(id)
   }
   const go = (at: number) => { if (here && here.place.floors[at]) show(here.place, at, 'stairs') }
   /** A floor picked in the lift: the doors close and it sets off. */
@@ -73,7 +74,7 @@ export function indoors(city: City, solids: SolidGrid, doors: Doors, landmarks: 
       const { place } = h, L = h.plan.lift
       if (L) { // doors, waiting and moving
         const dx = Math.abs(h.me.x - L.x), dz = h.me.z - L.z, car = inCar(h), was = h.lift.phase, r = stepLift(h.lift, Math.min(raw, 0.1), dx < CAR.door / 2 + 0.4 && Math.abs(dz) < 0.62, car || (dx < 1.8 && dz > 0 && dz < 2.6)); h.lift = r.lift
-        if (r.arrive) { show(place, h.lift.to, 'lift'); return this.tick(0, input, cam) }
+        if (r.arrive) { show(place, h.lift.to, 'lift'); play('lift'); return this.tick(0, input, cam) }
         if (!car) h.lift.arrived = false; else if (h.lift.phase === 'open' && !h.lift.arrived && !get().panel && was !== 'opening') { h.lift.arrived = true; set({ panel: 'lift' }) }
         const n = h.lift.phase === 'moving' ? Math.round(h.lift.from + (h.lift.to - h.lift.from) * tripAt(h.lift)) : h.at, up = h.lift.to > h.lift.from, label = place.floors[n].label; h.drawn.doors(h.lift.open); h.drawn.display(h.lift.phase === 'moving' ? `${up ? '▲' : '▼'} ${label}` : h.lift.phase === 'coming' ? '· · ·' : label)
         const going = h.lift.phase === 'moving' ? `${up ? 'Going up' : 'Going down'}, floor ${label}` : h.lift.phase === 'coming' ? 'The lift is coming' : ''; if (going !== get().going) set({ going })

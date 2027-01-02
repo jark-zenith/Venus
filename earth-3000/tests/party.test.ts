@@ -4,8 +4,8 @@ import { celebrating } from '../src/city/launch'
 import { buildParty, dots } from '../src/scene/party'
 
 describe('New Year celebrations', () => {
-  it('runs from midnight on 1 January to the end of 2 January in Nairobi, then stops by itself', () => {
-    for (const [t, on] of [['2026-12-31T20:59:59Z', false], ['2026-12-31T21:00:00Z', true], ['2027-01-02T20:59:59Z', true], ['2027-01-02T21:00:00Z', false]] as const) expect(celebrating(Date.parse(t)), t).toBe(on)
+  it('runs from midnight on 1 January to the end of 3 January in Nairobi, then stops by itself', () => {
+    for (const [t, on] of [['2026-12-31T20:59:59Z', false], ['2026-12-31T21:00:00Z', true], ['2027-01-03T20:59:59Z', true], ['2027-01-03T21:00:00Z', false]] as const) expect(celebrating(Date.parse(t)), t).toBe(on)
   })
   it('writes 2027 inside its frame', () => { const d = dots('2027'); expect(d.length).toBeGreaterThan(150); for (const [x, y] of d) { expect(Math.abs(x)).toBeLessThanOrEqual(1); expect(Math.abs(y)).toBeLessThan(0.4) } })
   it('keeps bursts away from the player, at most two a second, and hides everything indoors', () => {

@@ -6,6 +6,7 @@ import type { Door } from '../city/interior'
 import type { Building, City, Pt } from '../city/types'
 import { onStage, type Stage } from '../city/stages'
 import type { Quality } from '../city/quality'
+import { onForecourt } from '../city/forecourt'
 import { buildGrass, type Plant, PLANTS, plantFor } from './flora'
 import { Mesher, painted, rng, seedOf } from './geometry'
 import { contact, facade, lampGlow, landMaterial, LAYERS, leaf, light, paint } from './materials'
@@ -111,7 +112,7 @@ export async function buildCity(city: City, solids: SolidGrid, doors: Map<string
 
   // Ground: land, beach, then parks, pavements, roads and lines in that order.
   const land = new Mesher(); land.polygon(city.coast, 0, C('#8d9668'))
-  add(mesh(land.build(), landMaterial, -20)).userData.flat = true
+  const island = add(mesh(land.build(), landMaterial, -20)); island.userData.flat = true; island.name = 'island'
   add(mesh(shoreSlope(city.coast), landMaterial, -21)).userData.flat = true
   const beach = new Mesher(); beach.ribbon(city.coast.map(([x, z]) => [x * 0.993, z * 0.993] as Pt), 95, 0.02, C('#e2cd98'), true)
   const urban = new Mesher(); urban.polygon(Array.from({ length: 64 }, (_, i) => [Math.cos(i / 32 * Math.PI) * 2900, Math.sin(i / 32 * Math.PI) * 2900] as Pt), 0.02, C('#87955f')); const downtown = new Mesher(); downtown.polygon(Array.from({ length: 48 }, (_, i) => [city.centre[0] + Math.cos(i / 24 * Math.PI) * (city.radius + 40), city.centre[1] + Math.sin(i / 24 * Math.PI) * (city.radius + 40)] as Pt), 0.02, C('#a59d8d'))
@@ -209,7 +210,7 @@ function addStreetLife(root: THREE.Group, ranged: Ranged[], city: City, solids: 
   const bench = painted([[at(new THREE.BoxGeometry(1.8, 0.1, 0.5), 0, 0.5, 0), '#8a5f3c'], [at(new THREE.BoxGeometry(1.8, 0.5, 0.08), 0, 0.85, -0.24), '#8a5f3c'], [at(new THREE.BoxGeometry(0.1, 0.5, 0.45), -0.75, 0.25, 0), '#33383d'], [at(new THREE.BoxGeometry(0.1, 0.5, 0.45), 0.75, 0.25, 0), '#33383d']])
   const plants = Object.fromEntries(Object.keys(PLANTS).map((k) => [k, []])) as unknown as Record<Plant, any[]>, lamps: any[] = [], benches: any[] = [], r = rng(5)
   const roads = new SolidGrid(city.roads.flatMap((q) => q.pts.slice(1).map((b, i) => { const a = q.pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (-(b[1] - a[1]) / l) * (q.w / 2 + 0.4), nz = ((b[0] - a[0]) / l) * (q.w / 2 + 0.4); return { id: '', x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, r: l / 2 + q.w, pts: [[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]] as Pt[] } })))
-  const free = (x: number, z: number, pad: number) => !onStage(stages, x, z, 0.5) && !roads.inside(x, z) && !solids.inside(x, z) && !solids.nearest(x, z, pad) && city.landmarks.every((l) => Math.hypot(x - l.x, z - l.z) > l.r)
+  const free = (x: number, z: number, pad: number) => !onStage(stages, x, z, 0.5) && !onForecourt(x, z, 1.5) && !roads.inside(x, z) && !solids.inside(x, z) && !solids.nearest(x, z, pad) && city.landmarks.every((l) => Math.hypot(x - l.x, z - l.z) > l.r)
   for (const q of city.roads) {
     let n = 0
     along(q.pts, 11, (x, z, dx, dz) => {

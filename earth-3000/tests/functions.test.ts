@@ -175,3 +175,16 @@ describe('atir-pay', () => {
     await f(post(cb(1032), `?ref=${ref}&token=${token}`)); expect(to('atir_finish')[1].body.p_paid).toBe(false)
   })
 })
+
+describe('city-weather', () => {
+  const metar = (raw: string, minutes = 20, temp = 19) => [{ rawOb: `METAR HKJK 011200Z ${raw}`, temp, wdir: 70, wspd: 10, obsTime: Math.floor(Date.now() / 1000) - minutes * 60 }]
+  const met = (code: string, mm: number) => ({ properties: { timeseries: [{ time: new Date(Date.now() - 20 * 60000).toISOString(), data: { instant: { details: { air_temperature: 16.7, cloud_area_fraction: 35.9, wind_from_direction: 344, wind_speed: 2.5 } }, next_1_hours: { summary: { symbol_code: code }, details: { precipitation_amount: mm } } } }] } })
+  const go = async (air: unknown, norway: unknown = new Response('no', { status: 500 })) => { answer = (h) => (h.url.includes('aviationweather') ? air : h.url.includes('api.met.no') ? norway : undefined); const f = await load('city-weather'); return { f, r: await f(post({})) } }
+  it('uses what the airport saw, when it is fresh', async () => {
+    const { f, r } = await go(metar('07010KT 4000 -TSRA SCT018 BKN080 19/17 Q1021 TEMPO +RA')); const w = await r.json(); expect(w).toMatchObject({ temp: 19, cloud: 0.75, rain: 0.3, thunder: true, observed: true, from: 70, wind: 5.1 }); expect(w.mist).toBeGreaterThan(0.2)
+    expect(to('api.met.no')).toHaveLength(0); await f(post({})); expect(to('aviationweather')).toHaveLength(1); expect(hits[0].headers.get('user-agent')).toBe('weather-display/1.0'); expect(JSON.stringify([...hits[0].headers])).not.toMatch(/Bearer|venus/i)
+  })
+  it('knows a clear sky from a wet one', async () => { expect(await (await go(metar('00000KT CAVOK 24/10 Q1020'))).r.json()).toMatchObject({ cloud: 0, rain: 0, mist: 0, thunder: false }); expect((await (await go(metar('05012KT 9999 +SHRA OVC010 17/16 Q1020 NOSIG'))).r.json()).rain).toBe(1) })
+  it('falls back to the forecast for this hour when the airport is silent or late', async () => { for (const air of [[], metar('07010KT 9999 OVC020 20/17 Q1021', 130)]) expect(await (await go(air, met('lightrain', 0.6))).r.json()).toMatchObject({ temp: 17, cloud: 0.36, rain: 0.3, observed: false }) })
+  it('says so when no source answers, and refuses other methods', async () => { const { f, r } = await go(new Response('no', { status: 500 })); expect(r.status).toBe(503); expect((await f(new Request('https://p.supabase.co/x', { method: 'DELETE' }))).status).toBe(405) })
+})
