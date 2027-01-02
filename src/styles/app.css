@@ -264,6 +264,22 @@
 }
 .venus-showcase-hero .text-ink { color: #f8fbff; }
 .venus-showcase-hero .text-mut { color: rgba(230, 239, 255, .74); }
+/* Secondary hero buttons and the category badge sit on light fills. The hero
+   text override otherwise paints their labels near-white on white. */
+.venus-showcase-hero :is(a, button).bg-surface {
+  color: var(--v-ink);
+  background-color: var(--v-surface);
+  border-color: var(--v-line);
+}
+.venus-showcase-hero .bg-card {
+  color: #f8fbff;
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.venus-showcase-hero .bg-acc-soft {
+  color: #d6e6ff;
+  background-color: rgba(47, 99, 217, 0.38);
+}
 .venus-showcase-copy { min-width: 0; padding: clamp(8px, 2vw, 24px) 0; }
 .venus-poster-stage { display: grid; justify-items: center; gap: 13px; min-width: 0; }
 .venus-poster-frame { width: min(100%, 420px); perspective: 1200px; }
