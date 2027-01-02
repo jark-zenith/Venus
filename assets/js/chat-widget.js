@@ -176,7 +176,7 @@
     panel.hidden = !isOpen;
     document.body.classList.toggle("venus-ivy-open", isOpen);
     launcher.setAttribute("aria-expanded", String(isOpen));
-    launcher.setAttribute("aria-label", isOpen ? "Close Ivy assistant" : "Open Ivy assistant");
+    launcher.setAttribute("aria-label", isOpen ? "Ask Ivy, close assistant" : "Ask Ivy");
     if (isOpen && panel.dataset.mode === "chat" && messageInput) {
       window.setTimeout(function () { messageInput.focus(); }, 40);
     }
@@ -488,7 +488,7 @@
     root = document.createElement("div");
     root.id = ROOT_ID;
     root.innerHTML =
-      '<button class="venus-chat-launcher" type="button" aria-label="Open Ivy assistant" aria-expanded="false" aria-controls="venus-chat-panel">' +
+      '<button class="venus-chat-launcher" type="button" aria-label="Ask Ivy" aria-expanded="false" aria-controls="venus-chat-panel">' +
         '<span class="venus-chat-launcher-icon" aria-hidden="true">✦</span>' +
         '<span class="venus-chat-launcher-label">Ask Ivy</span>' +
       '</button>' +
