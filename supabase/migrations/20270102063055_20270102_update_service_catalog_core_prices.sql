@@ -12,11 +12,13 @@ BEGIN
       'ai','marketing-seo','it-support','cloud-devops','security'
     );
 
-  IF matched_services <> 11 THEN
-    RAISE EXCEPTION 'Expected 11 active service rows for approved pricing; found %', matched_services;
+  -- Production has all 11 rows. A fresh local/PGlite database may have none
+  -- because the live catalogue is provisioned separately; allow that no-op.
+  IF matched_services NOT IN (0, 11) THEN
+    RAISE EXCEPTION 'Expected either 0 or 11 active service rows for approved pricing; found %', matched_services;
   END IF;
 
-  IF EXISTS (
+  IF matched_services = 11 AND EXISTS (
     SELECT 1
     FROM public.service_catalog AS catalog
     WHERE catalog.is_active = true
