@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo } from "react";
-import { ReportIssueWidget } from "@/components/layout/ReportIssueWidget";
 import { parseLegacyHtml } from "./parseLegacyHtml";
+import { RouterProvider } from "@/app/router";
+import { ReportIssueWidget } from "@/components/layout/ReportIssueWidget";
 
 type LegacyScript = {
   src: string | null;
@@ -243,18 +244,17 @@ export default function LegacyPage() {
     : <section className="mx-auto max-w-xl px-5 py-16"><h1>Page not found</h1><p>The page you requested does not exist.</p><a href="/">Return to Venus</a></section>;
 
   // Scripts must start after the page markup is in the document. The public
-  // shell is lazy, so loading them from the outer effect ran movie-shop.js
-  // and similar page scripts while the "Loading Venus…" fallback had replaced
-  // the prerendered content. #149 uses the same mount-after-content pattern.
+  // shell is lazy, so loading them from the outer effect ran careers.js and
+  // similar forms before their fields existed.
   const scripts = page ? <LegacyScripts scripts={page.scripts} /> : null;
 
   if (!publicShell) {
     return (
-      <>
+      <RouterProvider fullPageNavigation>
         <ReportIssueWidget position={window.location.pathname.startsWith("/admin") ? "right" : "left"} />
         {content}
         {scripts}
-      </>
+      </RouterProvider>
     );
   }
 
