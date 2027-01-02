@@ -24,7 +24,7 @@ test("legal and quote payment pages describe the working M-Pesa link flow", () =
   }
   assert.match(terms, /Last updated 31 December 2026/);
   assert.match(refunds, /Last updated 31 December 2026/);
-  assert.match(privacy, /Last updated 31 December 2026/);
+  assert.match(privacy, /Last updated 1 January 2027/);
   assert.match(terms, /40% deposit, 40% on completion and 20% at handover/);
   assert.match(refunds, /Paystack is disabled for new payments/);
   assert.match(privacy, /Safaricom processes M-Pesa payments/);
