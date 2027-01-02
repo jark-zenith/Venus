@@ -242,7 +242,7 @@ export default function LoginPage() {
             ? recoveryUnavailable
               ? "Request a new password reset link to continue."
               : "Enter a new password for your Venus account."
-            : "Follow your orders, quotations, payments and projects. Venus keeps your session on this device so you can return without signing in each time."
+            : "Follow your orders, quotations, payments and projects. Venus keeps your session in this browser tab and signs you out after 30 minutes of inactivity."
       }
       footer={
         <>
