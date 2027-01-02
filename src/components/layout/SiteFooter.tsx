@@ -64,7 +64,7 @@ export function SiteFooter() {
               <ul className="mt-4 grid gap-2.5">
                 {column.links.map(([label, to]) => (
                   <li key={to}>
-                    <Link to={to} className="text-sm text-mut hover:text-ink">
+                    <Link to={to} className="inline-flex min-h-11 items-center text-sm text-mut hover:text-ink">
                       {label}
                     </Link>
                   </li>
@@ -74,13 +74,13 @@ export function SiteFooter() {
           ))}
         </div>
         <div className="mt-10 flex flex-wrap items-center gap-5 border-t border-line pt-6" aria-label="Social media">
-          <a href="https://www.tiktok.com/@teravex.ai" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-mut transition-colors hover:text-ink">
+          <a href="https://www.tiktok.com/@teravex.ai" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-mut transition-colors hover:text-ink">
             TikTok
           </a>
-          <a href="https://www.youtube.com/channel/UCWXUGP_lL96vNT7MYmG-OjA" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-mut transition-colors hover:text-ink">
+          <a href="https://www.youtube.com/channel/UCWXUGP_lL96vNT7MYmG-OjA" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-mut transition-colors hover:text-ink">
             YouTube
           </a>
-          <a href="https://www.instagram.com/venus_digitalsolutions/" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-mut transition-colors hover:text-ink">
+          <a href="https://www.instagram.com/venus_digitalsolutions/" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-mut transition-colors hover:text-ink">
             Instagram
           </a>
         </div>

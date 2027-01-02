@@ -69,7 +69,7 @@ function ServiceCard({ service, inBasket }: { service: Service; inBasket: boolea
             ) : null}
           </div>
         </div>
-        <h3 className="mt-4 text-lg font-semibold tracking-tight text-ink">{service.title}</h3>
+        <h2 className="mt-4 text-lg font-semibold tracking-tight text-ink">{service.title}</h2>
         <p className="mt-2 flex-1 text-sm leading-relaxed text-mut">{service.description}</p>
         {service.packages.length > 0 ? (
           <p className="mt-4 text-xs text-mut">
@@ -138,7 +138,7 @@ export default function ServicesPage() {
       <Container className="py-10 sm:py-12">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h2 className="text-xl font-semibold tracking-tight text-ink">All services</h2>
+            <h1 className="text-xl font-semibold tracking-tight text-ink">All services</h1>
             {hasMonthly ? (
               <p className="mt-1 text-sm text-mut">
                 Services marked <span className="font-semibold text-ink">Billed monthly</span> show a price per month. Everything else is a
@@ -213,7 +213,7 @@ export default function ServicesPage() {
               <div className="grid gap-10">
                 {groups.map((group) => (
                   <section key={group.category ?? "all"} aria-label={group.category ?? undefined}>
-                    {group.category ? <h3 className="mb-4 text-base font-semibold text-ink">{group.category}</h3> : null}
+                    {group.category ? <h2 className="mb-4 text-base font-semibold text-ink">{group.category}</h2> : null}
                     <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                       {group.services.map((service) => (
                         <li key={service.key}>
