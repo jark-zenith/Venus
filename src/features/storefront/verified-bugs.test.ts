@@ -28,7 +28,7 @@ describe("verified storefront and form bugs", () => {
   });
 
   it("tells visitors to sign in each time Venus is opened", () => {
-    assert.match(login, /Sign in each time you open Venus\./);
+    assert.match(login, /keeps your session in this browser tab and signs you out after 30 minutes of inactivity/);
     assert.doesNotMatch(login, /return without signing in each time/);
   });
 
