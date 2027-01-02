@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo } from "react";
-import parse from "html-react-parser";
+import { parseLegacyHtml } from "./parseLegacyHtml";
 import { RouterProvider } from "@/app/router";
 import { ReportIssueWidget } from "@/components/layout/ReportIssueWidget";
 
@@ -253,7 +253,7 @@ export default function LegacyPage() {
   }, [page]);
 
   const content = page
-    ? parse(page.bodyHtml)
+    ? parseLegacyHtml(page.bodyHtml)
     : <section className="mx-auto max-w-xl px-5 py-16"><h1>Page not found</h1><p>The page you requested does not exist.</p><a href="/">Return to Venus</a></section>;
 
   // Scripts must start after the page markup is in the document. The public

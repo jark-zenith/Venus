@@ -27,7 +27,7 @@
     const genres = Array.isArray(p.genres) ? p.genres.join(" · ") : String(p.genres || "");
     const posterInfo = poster(p.poster_path);
     return '<article class="movie-shop-card">' +
-      (posterInfo?.url ? '<img class="movie-shop-poster" src="' + esc(posterInfo.url) + '" alt="' + esc(p.title) + ' poster" loading="' + (index < 2 ? "eager" : "lazy") + '" decoding="async" fetchpriority="' + (index === 0 ? "high" : "auto") + '" width="420" height="630">' : '<div class="movie-shop-poster-placeholder">🎬</div>') +
+      (posterInfo?.url ? '<img class="movie-shop-poster" src="' + esc(posterInfo.url) + '" alt="' + esc(p.title) + ' poster" loading="' + (index < 2 ? "eager" : "lazy") + '" decoding="async" fetchPriority="' + (index === 0 ? "high" : "auto") + '" width="420" height="630">' : '<div class="movie-shop-poster-placeholder">🎬</div>') +
       '<div class="movie-shop-card-body"><div class="movie-shop-badges"><span class="movie-shop-badge">' + esc(p.release_year || "Movie") + '</span>' +
       (p.product_type === "season" ? '<span class="movie-shop-badge">Season</span>' : '') + '</div><h3>' + esc(p.title) + '</h3>' +
       '<p class="movie-shop-meta">' + esc(genres || "Movie") + (p.runtime_minutes ? " · " + esc(p.runtime_minutes) + " min" : "") + '</p>' +

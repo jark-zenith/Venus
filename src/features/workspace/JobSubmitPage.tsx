@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Button, Card, CardContent, Input, PageHeader, Textarea, useToast } from "@/components/ui";
 import { getSupabase } from "@/lib/supabase";
 import { AudienceGate } from "./components";
+import { jobDeadlineError, jobDeadlineMin, jobTitleError } from "./job-submit";
 
 const MAX_FILES = 3;
 const MAX_FILE_SIZE = 15 * 1024 * 1024;
@@ -35,6 +36,10 @@ function JobSubmitForm() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    const titleProblem = jobTitleError(title);
+    if (titleProblem) { setError(titleProblem); return; }
+    const deadlineProblem = jobDeadlineError(deadline);
+    if (deadlineProblem) { setError(deadlineProblem); return; }
     const amount = Number(budget);
     if (!Number.isSafeInteger(amount) || amount < 100 || amount > 10_000_000) { setError("Enter an estimated budget between KSh 100 and KSh 10,000,000."); return; }
     if (description.trim().length < 30) { setError("Please provide at least 30 characters describing the work."); return; }
@@ -77,14 +82,14 @@ function JobSubmitForm() {
     <Card><CardContent className="p-5 sm:p-7">
       <form className="grid gap-5" onSubmit={event=>void submit(event)}>
         <div className="grid gap-5 sm:grid-cols-2">
-          <label className="grid gap-2 text-sm font-medium text-ink">Job title<Input required minLength={5} maxLength={140} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Build an online booking website" /></label>
+          <label className="grid gap-2 text-sm font-medium text-ink">Job title<Input required maxLength={140} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Build an online booking website" /></label>
           <label className="grid gap-2 text-sm font-medium text-ink">Category<select required value={category} onChange={e=>setCategory(e.target.value)} className="w-full rounded-xl border border-line bg-card px-3 py-3 text-sm text-ink"><option>Web development</option><option>Software and mobile apps</option><option>AI and automation</option><option>Design and creative</option><option>Digital marketing</option><option>Video and content</option><option>Cloud and IT support</option><option>Other online work</option></select></label>
         </div>
         <label className="grid gap-2 text-sm font-medium text-ink">Project brief and expected outcome<Textarea required minLength={30} maxLength={8000} rows={7} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Explain what needs to be done, the outcome you expect, key requirements, deliverables and any useful context." /></label>
         <label className="grid gap-2 text-sm font-medium text-ink">Required skills (optional)<Input value={skills} onChange={e=>setSkills(e.target.value)} placeholder="React, UI design, SEO — separate skills with commas" /></label>
         <div className="grid gap-5 sm:grid-cols-2">
           <label className="grid gap-2 text-sm font-medium text-ink">Estimated budget (KSh)<Input required type="number" min="100" max="10000000" step="1" value={budget} onChange={e=>setBudget(e.target.value)} placeholder="50000" /></label>
-          <label className="grid gap-2 text-sm font-medium text-ink">Preferred completion date (optional)<Input type="date" min={new Date().toISOString().slice(0,10)} value={deadline} onChange={e=>setDeadline(e.target.value)} /></label>
+          <label className="grid gap-2 text-sm font-medium text-ink">Preferred completion date (optional)<Input type="date" min={jobDeadlineMin()} value={deadline} onChange={e=>setDeadline(e.target.value)} /></label>
           <label className="grid gap-2 text-sm font-medium text-ink">Work arrangement (optional)<select value={arrangement} onChange={e=>setArrangement(e.target.value)} className="w-full rounded-xl border border-line bg-card px-3 py-3 text-sm text-ink"><option value="remote">Remote</option><option value="onsite">On-site</option><option value="hybrid">Hybrid</option></select></label>
           <label className="grid gap-2 text-sm font-medium text-ink">Experience level (optional)<select value={experience} onChange={e=>setExperience(e.target.value)} className="w-full rounded-xl border border-line bg-card px-3 py-3 text-sm text-ink"><option value="">Not specified</option><option>Entry level</option><option>Intermediate</option><option>Experienced</option><option>Specialist</option></select></label>
         </div>
