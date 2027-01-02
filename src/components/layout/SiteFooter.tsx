@@ -40,6 +40,7 @@ const COLUMNS: ReadonlyArray<{ title: string; links: ReadonlyArray<[string, stri
       ["Cookies", "/legal/cookies"],
       ["Refunds", "/legal/refunds"],
       ["Acceptable use", "/legal/acceptable-use"],
+      ["Freelancer status", "/legal/freelancer-agreement"],
     ],
   },
 ];
@@ -84,7 +85,7 @@ export function SiteFooter() {
           </a>
         </div>
         <p className="mt-6 border-t border-line pt-6 text-xs text-mut">
-          © 2026 Venus Digital Solutions · Operated by an individual sole proprietor
+          © 2027 Venus Digital Solutions · Operated by an individual sole proprietor
         </p>
       </Container>
     </footer>

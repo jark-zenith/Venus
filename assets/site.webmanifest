@@ -1,0 +1,18 @@
+{
+  "name": "Venus Digital Solutions",
+  "short_name": "Venus",
+  "description": "Kenya-based digital services from Venus Digital Solutions.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1b3d",
+  "theme_color": "#3d7bff",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
